@@ -1,0 +1,183 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import stringWidth from "string-width";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createHarness } from "./harness";
+import { drive, screen } from "./pty";
+
+type H = Awaited<ReturnType<typeof createHarness>>;
+type D = Awaited<ReturnType<typeof drive>>;
+
+const base = join(".ril", "evidence", "S8", process.env.EVIDENCE_VERSION ?? "local", "t2");
+const model = "anthropic/claude-opus-5.5";
+const cols = 100;
+const rowsN = 30;
+const parts = ["# Plan\nuse `parse` now\n", "```\nlet x = 1\n```\n", "- one\n- 字é wide\n", "\x1b[31mraw\x1b[0m\nlast", " partial"];
+const frames = parts.map((t) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: t } }] })}\n\n`));
+const split = frames.slice(0, -1).map((_, i) => frames.slice(0, i + 1).reduce((a, b) => a + b, 0));
+const reply = { text: parts, split, gapMs: 600, usage: { prompt_tokens: 2000, completion_tokens: 40 } };
+const probes = Array.from({ length: 6 }, () => ({ after: 50 }));
+const steps = [
+  { until: "> ", send: "go" },
+  { after: 300, send: "\r" },
+  ...probes,
+  { after: 600 },
+  { after: 600 },
+  { after: 600 },
+  { until: "out 40" },
+  { after: 300, send: "/exit" },
+  { after: 300, send: "\r" },
+];
+const enter = 1;
+const gaps = [7, 8, 9, 10];
+const endMark = 12;
+const fence = (l: string) => l.startsWith("│ ");
+const expected: ((l: string) => boolean)[] = [
+  (l) => l === "# Plan" || l === "Plan",
+  (l) => l === "use `parse` now" || l === "use parse now",
+  fence,
+  (l) => fence(l) && l.includes("let x = 1"),
+  fence,
+  (l) => l === "- one",
+  (l) => l === "- 字e wide",
+  (l) => l === "^[[31mraw^[[0m",
+  (l) => l === "last partial",
+];
+const committedAt = [2, 5, 7, 8];
+
+let h: H;
+let R: D;
+let work = "";
+
+const sessions = () => {
+  const root = join(h.home, ".mizero", "sessions");
+  return existsSync(root) ? readdirSync(root).map((id) => join(root, id)) : [];
+};
+const upto = (m?: number) => {
+  const b = Buffer.from(R.stdout);
+  return b.subarray(0, m ?? b.length).toString();
+};
+const view = (i?: number) => screen(upto(i === undefined ? undefined : R.marks[i]), cols, rowsN);
+const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/200k · in ${inn} out ${out} · ${work}`;
+const rows = (s: string) => {
+  const cs = Array.from(s);
+  const out: string[] = [];
+  for (let i = 0; i < cs.length; i += cols) out.push(cs.slice(i, i + cols).join("").trimEnd());
+  return out;
+};
+const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
+const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
+const spin = /[⠀-⣿] esc to stop · /u;
+const region = (lines: string[]) => {
+  const go = lines.indexOf("> go");
+  const st = lines.findIndex((l, i) => i > go && (/esc to stop/.test(l) || l.startsWith(`${model} ·`)));
+  return { go, st, body: go >= 0 && st > go ? lines.slice(go + 1, st) : [] };
+};
+const matches = (body: string[], n: number) => body.length >= n && expected.slice(0, n).every((f, i) => f(body[i]));
+
+beforeAll(async () => {
+  h = await createHarness([reply]);
+  work = realpathSync(h.work);
+  R = await drive(h, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols, rows: rowsN, steps, timeoutMs: 15000 });
+}, 60000);
+
+afterAll(async () => {
+  mkdirSync(base, { recursive: true });
+  const dir = h && sessions()[0];
+  if (dir) for (const f of ["transcript.json", "journal.jsonl", "meta.json"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(base, f));
+  if (R) {
+    const from = R.marks[enter] ?? 0;
+    const first = probes.findIndex((_, i) => R.marks[enter + 1 + i] !== undefined && spin.test(Buffer.from(R.stdout).subarray(from, R.marks[enter + 1 + i]).toString()));
+    const at = Buffer.from(R.stdout).subarray(from).toString().search(spin);
+    writeFileSync(join(base, "timing.json"), JSON.stringify({ enterToSpinnerMsUpperBound: first < 0 ? null : (first + 1) * 50, probeStepMs: 50, bytesFromEnterToSpinner: at < 0 ? null : Buffer.byteLength(Buffer.from(R.stdout).subarray(from).toString().slice(0, at)) }, null, 2));
+  }
+  await h?.cleanup(base);
+}, 30000);
+
+test("every step fired", () => {
+  expect(R.marks.length).toBe(steps.length);
+});
+
+test("path 1: first draw is the idle status line, dim, then '> ' at 100 columns", () => {
+  const v = view(0);
+  expect(same(v.lines, [...rows(status("0", "0", "0")), ">"])).toBe(true);
+  expect(upto(R.marks[0]).includes(`\x1b[2m${model} ·`)).toBe(true);
+});
+
+test("rule 13/15: within 300 ms of Enter the recording holds a braille frame then 'esc to stop · '", () => {
+  const b = Buffer.from(R.stdout).subarray(R.marks[enter], R.marks[gaps[0]]).toString();
+  expect(spin.test(b)).toBe(true);
+});
+
+test("rule 2: at each gap mark the committed lines are exactly the completed lines and only the partial line is live, directly above the status", () => {
+  gaps.forEach((m, k) => {
+    const { go, st, body } = region(view(m).lines);
+    const n = committedAt[k];
+    expect(go, `mark ${m} go`).toBeGreaterThanOrEqual(0);
+    expect(matches(body, n), `mark ${m} committed ${JSON.stringify(body)}`).toBe(true);
+    expect(body.slice(n), `mark ${m} live`).toEqual(k === 3 ? ["last"] : []);
+    expect(st, `mark ${m} status`).toBe(go + 1 + body.length);
+  });
+});
+
+test("'last' is live before 'last partial' is committed", () => {
+  expect(region(view(gaps[3]).lines).body.at(-1)).toBe("last");
+  expect(upto(R.marks[gaps[3]]).includes("last partial")).toBe(false);
+  expect(view(endMark).lines.includes("last partial")).toBe(true);
+});
+
+test("rule 1: committed rows at an earlier mark are unchanged at every later mark", () => {
+  const ms = [...gaps, endMark];
+  ms.forEach((a, i) => {
+    const va = view(a).lines;
+    const { go } = region(va);
+    const n = go + 1 + (committedAt[i] ?? expected.length);
+    for (const b of ms.slice(i + 1)) expect(view(b).lines.slice(0, n), `mark ${a} vs ${b}`).toEqual(va.slice(0, n));
+  });
+});
+
+test("rule 10: Plan bold, parse cyan, fence lines dim with '│ ', '- one' plain", () => {
+  const raw = R.stdout;
+  expect(/\x1b\[1m(?:# )?Plan/.test(raw)).toBe(true);
+  expect(/\x1b\[36m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
+  expect((raw.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(3);
+  expect(/\x1b\[2m│ [^\n]*let x = 1/.test(raw)).toBe(true);
+  const line = raw.split("\n").find((l) => l.includes("- one")) ?? "";
+  expect(line.length > 0).toBe(true);
+  expect(sgr(line).length).toBe(0);
+});
+
+test("ANSI bytes in the reply are shown as '^[' and never written raw", () => {
+  expect(view(endMark).lines.includes("^[[31mraw^[[0m")).toBe(true);
+  expect(R.stdout.includes("\x1b[31m")).toBe(false);
+});
+
+test("wide and combining characters: the 字é line fits and no screen line is wider than 100", () => {
+  expect(R.stdout.includes("字é wide")).toBe(true);
+  expect(view(endMark).lines.includes("- 字e wide")).toBe(true);
+  for (let i = 0; i < R.marks.length; i++) for (const l of view(i).lines) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
+});
+
+test("end: scrollback holds bold '> go' then each reply line once, status shows 2k/200k in 2k out 40 with no spinner", () => {
+  const v = view(endMark);
+  const s = rows(status("2k", "2k", "40"));
+  const { go, body } = region(v.lines);
+  expect(go).toBe(0);
+  expect(body.length).toBe(expected.length);
+  expect(matches(body, expected.length)).toBe(true);
+  expect(same(v.lines.slice(go + 1 + body.length), [...s, ">"])).toBe(true);
+  expect(v.lines.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
+  expect(upto(R.marks[endMark]).includes("\x1b[1m> go")).toBe(true);
+});
+
+test("exit 0 with the terminal restored and no live region left", () => {
+  const v = view();
+  expect({ exit: R.exit, icanon: R.icanon, echo: R.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/200k")) }).toEqual({
+    exit: 0,
+    icanon: true,
+    echo: true,
+    cursorVisible: true,
+    input: false,
+    status: false,
+  });
+});

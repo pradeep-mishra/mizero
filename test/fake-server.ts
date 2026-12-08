@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 export type Step = {
-  text?: string;
+  text?: string | string[];
   reasoning?: string;
   toolCalls?: { id: string; name: string; arguments: string }[];
   usage?: object;
@@ -14,6 +14,7 @@ export type Step = {
   delayMs?: number;
   close?: boolean;
   noDone?: boolean;
+  gapMs?: number;
 };
 
 type Msg = { role?: string; tool_call_id?: string; tool_calls?: ({ id: string } | null)[] };
@@ -51,7 +52,7 @@ function payload(s: Step): string {
   const frame = (choice: object) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`;
   let out = "";
   if (s.reasoning) out += frame({ index: 0, delta: { reasoning: s.reasoning } });
-  if (s.text) out += frame({ index: 0, delta: { content: s.text } });
+  for (const t of [s.text ?? []].flat()) if (t) out += frame({ index: 0, delta: { content: t } });
   for (const [index, c] of (s.toolCalls ?? []).entries()) {
     const head = { index, id: c.id, type: "function", function: { name: c.name, arguments: "" } };
     out += frame({ index: 0, delta: { tool_calls: [head] } });
@@ -109,7 +110,7 @@ export async function startFakeServer(script: Step[]) {
           return;
         }
         res.write(data.subarray(bounds[i], bounds[i + 1]));
-        if (i < bounds.length - 2) await sleep(10);
+        if (i < bounds.length - 2) await sleep(step.gapMs ?? 10);
       }
       res.end();
     });
