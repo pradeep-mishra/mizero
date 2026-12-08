@@ -176,6 +176,22 @@ describe("abort", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  test("abort while fn runs, then a retryable error, rejects at once with no second call", async () => {
+    const withRetry = await load();
+    const { opts, ac } = setup();
+    const fn = vi.fn(async () => {
+      ac.abort();
+      throw retryable({ retryAfterMs: 5000 });
+    });
+    const p = withRetry(fn, opts);
+    let settled = false;
+    const assertion = expect(p).rejects.toBeDefined().finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(settled).toBe(true);
+    await assertion;
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   test("an already aborted signal makes no call", async () => {
     const withRetry = await load();
     const { opts, ac } = setup();

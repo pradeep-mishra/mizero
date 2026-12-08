@@ -179,6 +179,32 @@ describe("stream", () => {
     expect(ev[ev.length - 1]).toEqual({ type: "done", finish: "tool_calls" });
   });
 
+  test("tool calls with no index are keyed by id and stay separate", async () => {
+    const { provider } = await setup([
+      sse(
+        {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  { id: "a1", function: { name: "bash", arguments: '{"command":"echo 1"}' } },
+                  { id: "a2", function: { name: "bash", arguments: '{"command":"echo 2"}' } },
+                ],
+              },
+            },
+          ],
+        },
+        { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+      ),
+    ]);
+    const calls = (await run(provider)).filter((e) => e.type === "tool_call");
+    expect(calls).toEqual([
+      { type: "tool_call", call: { id: "a1", name: "bash", arguments: '{"command":"echo 1"}' } },
+      { type: "tool_call", call: { id: "a2", name: "bash", arguments: '{"command":"echo 2"}' } },
+    ]);
+  });
+
   test("finish reason length maps to length", async () => {
     const { provider } = await setup([{ text: "cut", finishReason: "length" }]);
     const ev = await run(provider);
@@ -234,6 +260,20 @@ describe("stream faults", () => {
     expect(events.some((e) => e.type === "tool_call" && e.call.id === "")).toBe(false);
     expect(err).toBeInstanceOf(ProviderError);
     expect(err?.kind).toBe("rejected_input");
+  });
+});
+
+describe("stream faults, nameless call", () => {
+  test("a tool call with an id but no name is rejected_input", async () => {
+    const { provider } = await setup([
+      sse(
+        { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "c9", function: { arguments: '{"command":"ls"}' } }] } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+      ),
+    ]);
+    const e = await fail(provider);
+    expect(e).toBeInstanceOf(ProviderError);
+    expect(e.kind).toBe("rejected_input");
   });
 });
 
