@@ -44,11 +44,9 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
     return pc.dim(`${lead}${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${tilde(s.cwd)}`);
   };
   const prompt = () => (asking ? [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}`] : []);
-  const draw = () => r.setLive([...(partial ? [visible(partial)] : []), ...prompt(), status(), ...input.lines()]);
-  const commit = (lines: string[]) => {
-    r.commit(lines);
-    draw();
-  };
+  const frame = () => [...(partial ? [visible(partial)] : []), ...prompt(), status(), ...input.lines()];
+  const draw = () => r.setLive(frame());
+  const commit = (lines: string[]) => r.commit(lines, frame());
   const flush = () => {
     const p = partial;
     partial = "";

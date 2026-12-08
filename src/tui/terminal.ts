@@ -42,13 +42,18 @@ export function startTerminal(onKey: (k: Key) => void, onResize: () => void) {
   process.stdin.resume();
   out.on("resize", onResize);
   out.write("\x1b[?2004h");
+  const size = () => {
+    const s = [out.columns, out.rows];
+    (out as unknown as { _handle: { getWindowSize(s: number[]): number } })._handle.getWindowSize(s);
+    return s;
+  };
   return {
     write: (s: string) => out.write(s),
     get columns() {
-      return out.columns || 80;
+      return size()[0] || 80;
     },
     get rows() {
-      return out.rows || 24;
+      return size()[1] || 24;
     },
     stop() {
       clearTimeout(timer);

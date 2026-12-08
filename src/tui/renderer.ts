@@ -26,11 +26,18 @@ export function wrap(line: string, cols: number) {
 export function createRenderer(out: Out) {
   let live: string[] = [];
   let rows: string[] = [];
-  const layout = (lines: string[]) => lines.flatMap((l) => wrap(l, out.columns)).slice(-out.rows);
+  let w = out.columns;
+  const layout = (lines: string[]) => lines.flatMap((l) => wrap(l, w)).slice(-out.rows);
   const up = (n: number) => (n > 0 ? `\x1b[${n}A` : "") + "\r\x1b[J";
   const top = () => {
     const s = rows.length ? up(rows.length - 1) : "";
     rows = [];
+    return s;
+  };
+  const fit = () => {
+    const c = out.columns;
+    const s = c === w ? "" : ((rows = rows.flatMap((l) => wrap(l, c))), top());
+    w = c;
     return s;
   };
   const paint = () => {
@@ -46,17 +53,17 @@ export function createRenderer(out: Out) {
   return {
     setLive(lines: string[]) {
       live = lines;
-      out.write(paint());
+      out.write(fit() + paint());
     },
-    commit(lines: string[]) {
-      out.write(top() + lines.flatMap((l) => wrap(l, out.columns)).join("\r\n") + "\r\n" + paint());
+    commit(lines: string[], next = live) {
+      live = next;
+      out.write(fit() + top() + lines.flatMap((l) => wrap(l, w)).join("\r\n") + "\r\n" + paint());
     },
     resize() {
-      rows = rows.flatMap((l) => wrap(l, out.columns));
-      out.write(top() + paint());
+      out.write(fit() + paint());
     },
     clear() {
-      out.write(top());
+      out.write(fit() + top());
       live = [];
     },
   };
