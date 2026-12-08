@@ -6,9 +6,9 @@ import { loadConfig } from "./config";
 import { createChatCompletions } from "./llm/providers/chat-completions";
 import { ProviderError } from "./llm/types";
 import { journal } from "./session/journal";
-import { createSession } from "./session/store";
+import { createSession, loadSession } from "./session/store";
 
-export async function headless(prompt: string, o: { json: boolean; model?: string }) {
+export async function headless(prompt: string, o: { json: boolean; model?: string; resume?: string }) {
   const ac = new AbortController();
   let code = 130;
   const stop = (c: number) => () => {
@@ -26,10 +26,10 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
   try {
     const { config, auth, keyVar } = await loadConfig({ model: o.model });
     await auth();
-    const cwd = process.cwd();
-    const session = await createSession({ cwd, model: config.model });
+    const session = o.resume === undefined ? { ...(await createSession({ cwd: process.cwd(), model: config.model })), messages: [] } : await loadSession(o.resume || undefined);
+    const cwd = session.meta.trackedCwd;
     dir = session.dir;
-    journal(dir, "start", { model: config.model, cwd, resumed: false });
+    journal(dir, "start", { model: config.model, cwd, resumed: o.resume !== undefined });
     const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
     const reply = await submit(
       {
@@ -37,10 +37,10 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
         model: config.model,
         system,
         maxOutputTokens: config.maxOutputTokens,
-        messages: [],
+        messages: session.messages,
         dir,
         cwd,
-        turn: 0,
+        turn: session.meta.turns,
         timeoutS: config.bashTimeoutS,
         maxChars: config.toolOutputMaxChars,
         keyVar,

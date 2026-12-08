@@ -7,6 +7,7 @@ const flag = (name: string) => {
   const i = args.indexOf(name);
   return i < 0 ? undefined : (args[i + 1] ?? "");
 };
+const resume = flag("--resume");
 
 if (args.includes("--version")) console.log(pkg.version);
 else if (args.includes("-p")) {
@@ -15,5 +16,5 @@ else if (args.includes("-p")) {
   if (bad) {
     console.error(`error: ${bad}`);
     process.exitCode = 1;
-  } else await headless(prompt, { json: args.includes("--json"), model: flag("--model") });
+  } else await headless(prompt, { json: args.includes("--json"), model: flag("--model"), resume: resume?.startsWith("-") ? "" : resume });
 }
