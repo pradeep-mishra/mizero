@@ -17,8 +17,14 @@ function sources(dir: string): string[] {
 function commentTokens(text: string): number {
   const s = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text);
   let n = 0;
+  const open: boolean[] = [];
   for (let k = s.scan(); k !== ts.SyntaxKind.EndOfFileToken; k = s.scan()) {
-    if (k === ts.SyntaxKind.SingleLineCommentTrivia || k === ts.SyntaxKind.MultiLineCommentTrivia) n++;
+    if (k === ts.SyntaxKind.OpenBraceToken) open.push(false);
+    else if (k === ts.SyntaxKind.CloseBraceToken && open.pop()) {
+      k = s.reScanTemplateToken(false);
+      if (k === ts.SyntaxKind.TemplateMiddle) open.push(true);
+    } else if (k === ts.SyntaxKind.TemplateHead) open.push(true);
+    else if (k === ts.SyntaxKind.SingleLineCommentTrivia || k === ts.SyntaxKind.MultiLineCommentTrivia) n++;
   }
   return n;
 }
@@ -35,6 +41,10 @@ test("comments: scanner finds comment trivia in a fixture", () => {
   expect(commentTokens("#!/usr/bin/env node\nconst a = 1;\n")).toBe(0);
   expect(commentTokens("const a = 1; // x\n")).toBe(1);
   expect(commentTokens("/* x */\nconst a = 1;\n")).toBe(1);
+  expect(commentTokens("const u = `${base}//x`;\n")).toBe(0);
+  expect(commentTokens("const u = `${a}//${{ b: `${c}//y` }.b}//z`;\n")).toBe(0);
+  expect(commentTokens("const u = `${base}//x`; // x\n")).toBe(1);
+  expect(commentTokens("const u = `${base}//x`; /* x */\n")).toBe(1);
 });
 
 test("comments: comment tokens: 0 in every source file and bin/mizero", () => {
