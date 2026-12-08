@@ -183,3 +183,33 @@ test("a command killed by a signal shows the signal name", async () => {
   expect(content).toContain("SIGKILL");
   expect(content).not.toContain("exit null");
 });
+
+test("a tracked cwd replaced by a file: next calls return text, run in an existing dir, and keep working", async () => {
+  const { dir } = await session();
+  const x = join(work, "x");
+  const first = await run(dir, cmd(`mkdir ${x}; cd ${x}`));
+  expect(first.cwd).toBe(x);
+  await run(dir, cmd(`rmdir ${x}; touch ${x}`), 1, 2);
+  expect(statSync(x).isFile()).toBe(true);
+  const next = await run(dir, cmd("pwd; echo still-runs"), 1, 3, { cwd: first.cwd });
+  expect(next.content).not.toContain("ENOTDIR");
+  expect(next.content).toContain("still-runs");
+  expect(next.content).toMatch(/\[exit 0, \d+(\.\d+)?s\]\s*$/);
+  expect(statSync(next.content.split("\n")[0]).isDirectory()).toBe(true);
+  expect(statSync(next.cwd).isDirectory()).toBe(true);
+  const again = await run(dir, cmd("echo again-runs"), 1, 4, { cwd: next.cwd });
+  expect(again.content).toContain("again-runs");
+  expect(again.content).toMatch(/\[exit 0, \d+(\.\d+)?s\]\s*$/);
+});
+
+test("no file descriptor leak when the tracked cwd is a file", async () => {
+  const { dir } = await session();
+  const x = join(work, "x");
+  writeFileSync(x, "");
+  const { runBash } = await import("../src/tools/bash");
+  const call = (n: number) => runBash(cmd("true"), { dir, turn: 1, call: n, cwd: x, timeoutS: 10, maxChars: 30000 }).catch(() => null);
+  await call(0);
+  const before = readdirSync("/dev/fd").length;
+  for (let i = 1; i <= 5; i++) await call(i);
+  expect(readdirSync("/dev/fd").length).toBe(before);
+});
