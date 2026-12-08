@@ -69,7 +69,7 @@ const kill = async (sig: NodeJS.Signals) => {
     markerGone: gone,
     endRow: journal(h).some((x) => x?.type === "end"),
     input: lines.includes(">"),
-    status: lines.some((l) => l.includes("/200k")),
+    status: lines.some((l) => l.includes("/400k")),
   };
 };
 
@@ -138,7 +138,7 @@ test("rule 19: SIGHUP 3 s into a bash call restores the terminal, kills the comm
 });
 
 test("rule 13: with cwd $HOME/proj the status line ends with ~/proj", () => {
-  const line = view(C, 0).lines.find((l) => l.includes("/200k")) ?? "";
+  const line = view(C, 0).lines.find((l) => l.includes("/400k")) ?? "";
   expect([line.length > 0, line.endsWith(" · ~/proj")]).toEqual([true, true]);
 });
 

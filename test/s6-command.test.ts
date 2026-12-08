@@ -148,7 +148,7 @@ test("path 5: the next? request is the summary message, then the kept messages, 
   expect("tools" in body(hA, 28)).toBe(true);
 });
 
-test("tail budget: kept tail is min(20000, (200000 - 16000) / 2) = 20000 tokens by chars / 4, within 10%", () => {
+test("tail budget: kept tail is min(20000, (400000 - 16000) / 2) = 20000 tokens by chars / 4, within 10%", () => {
   const n = Math.round(kept().reduce((a, m) => a + size(m), 0));
   expect(n >= 18000 && n <= 22000 ? "ok" : n).toBe("ok");
 });

@@ -76,7 +76,7 @@ const upto = (r: D, m?: number) => {
   return b.subarray(0, m ?? b.length).toString();
 };
 const view = (r: D, i?: number) => screen(upto(r, i === undefined ? undefined : r.marks[i]), 80, 24);
-const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/200k · in ${inn} out ${out} · ${work}`;
+const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/400k · in ${inn} out ${out} · ${work}`;
 const rows = (s: string) => {
   const cs = Array.from(s);
   const out: string[] = [];
@@ -87,7 +87,7 @@ const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
 const restored = (r: D) => {
   const v = view(r);
-  return { steps: r.marks.length, exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/200k") || l.startsWith(model)) };
+  return { steps: r.marks.length, exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k") || l.startsWith(model)) };
 };
 
 test("run A: every step fired", () => {

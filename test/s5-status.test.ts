@@ -66,13 +66,13 @@ test("path 1: request 2 ends with the tool result then the turn 1 status note", 
   const w = wire(1);
   expect(w.at(-2)?.role).toBe("tool");
   expect(w.at(-1)?.role).toBe("user");
-  expect(excerpt(w.at(-1))).toMatch(note("turn 1 · context 1.2k/200k · in 1.2k out 5"));
+  expect(excerpt(w.at(-1))).toMatch(note("turn 1 · context 1.2k/400k · in 1.2k out 5"));
 });
 
 test("path 1: transcript.json ends with the turn 2 status note", () => {
   const last = transcripts[0]?.at(-1);
   expect(last?.role).toBe("user");
-  expect(excerpt(last)).toMatch(note("turn 2 · context 5.7k/200k · in 6.9k out 12"));
+  expect(excerpt(last)).toMatch(note("turn 2 · context 5.7k/400k · in 6.9k out 12"));
 });
 
 test("path 1: meta.json has turns 2, inputTokens 6912, outputTokens 12", () => {
@@ -83,8 +83,8 @@ test("break-it: --resume exits 0 and its request holds both earlier status notes
   expect(status[1]).toBe(0);
   expect(h.server.requests.length).toBe(3);
   const notes = wire(2).filter((m) => m.role === "user").map(excerpt);
-  expect(notes.some((s) => note("turn 1 · context 1.2k/200k · in 1.2k out 5").test(s))).toBe(true);
-  expect(notes.some((s) => note("turn 2 · context 5.7k/200k · in 6.9k out 12").test(s))).toBe(true);
+  expect(notes.some((s) => note("turn 1 · context 1.2k/400k · in 1.2k out 5").test(s))).toBe(true);
+  expect(notes.some((s) => note("turn 2 · context 5.7k/400k · in 6.9k out 12").test(s))).toBe(true);
 });
 
 test("break-it: after --resume with contextWindow 50000 the turn count continues to 3", () => {

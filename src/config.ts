@@ -6,7 +6,7 @@ const DEFAULTS = {
   provider: "chat-completions",
   baseURL: "https://openrouter.ai/api/v1",
   model: "anthropic/claude-opus-5.5",
-  contextWindow: 200000,
+  contextWindow: 400000,
   maxOutputTokens: 32000,
   bashTimeoutS: 120,
   toolOutputMaxChars: 30000,

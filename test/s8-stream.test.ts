@@ -58,7 +58,7 @@ const upto = (m?: number) => {
   return b.subarray(0, m ?? b.length).toString();
 };
 const view = (i?: number) => screen(upto(i === undefined ? undefined : R.marks[i]), cols, rowsN);
-const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/200k · in ${inn} out ${out} · ${work}`;
+const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/400k · in ${inn} out ${out} · ${work}`;
 const rows = (s: string) => {
   const cs = Array.from(s);
   const out: string[] = [];
@@ -158,7 +158,7 @@ test("wide and combining characters: the 字é line fits and no screen line is w
   for (let i = 0; i < R.marks.length; i++) for (const l of view(i).lines) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
 });
 
-test("end: scrollback holds bold '> go' then each reply line once, status shows 2k/200k in 2k out 40 with no spinner", () => {
+test("end: scrollback holds bold '> go' then each reply line once, status shows 2k/400k in 2k out 40 with no spinner", () => {
   const v = view(endMark);
   const s = rows(status("2k", "2k", "40"));
   const { go, body } = region(v.lines);
@@ -172,7 +172,7 @@ test("end: scrollback holds bold '> go' then each reply line once, status shows 
 
 test("exit 0 with the terminal restored and no live region left", () => {
   const v = view();
-  expect({ exit: R.exit, icanon: R.icanon, echo: R.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/200k")) }).toEqual({
+  expect({ exit: R.exit, icanon: R.icanon, echo: R.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k")) }).toEqual({
     exit: 0,
     icanon: true,
     echo: true,

@@ -187,7 +187,7 @@ test("401: journal holds error {kind: auth, status: 401}, then 'again' gets 'fin
 
 test("missing key: the TUI opens, 'hi' commits one error line equal to headless's naming the config file and MIZERO_API_KEY, no request, /exit exits 0", () => {
   const first = view(NK.r, 0).lines;
-  expect([first.some((l) => l.includes("/200k")), first.includes(">")]).toEqual([true, true]);
+  expect([first.some((l) => l.includes("/400k")), first.includes(">")]).toEqual([true, true]);
   expect([NK.line.includes("~/.mizero/config.json"), NK.line.includes("MIZERO_API_KEY")]).toEqual([true, true]);
   const v = view(NK.r).lines;
   expect(errorLines(v).length).toBe(1);

@@ -88,7 +88,7 @@ test("every step fired in both runs", () => {
 test("path 4: while reasoning streams the status reads '<frame> thinking… 1.2k tokens · esc to stop · ' then the usual status", () => {
   const work = realpathSync(hA.work);
   const ls = view(A, 2);
-  const want = new RegExp(`^[⠀-⣿] thinking… 1\\.2k tokens · esc to stop · ${model.replace(/\./g, "\\.")} · 0/200k · in 0 out 0 · `, "u");
+  const want = new RegExp(`^[⠀-⣿] thinking… 1\\.2k tokens · esc to stop · ${model.replace(/\./g, "\\.")} · 0/400k · in 0 out 0 · `, "u");
   expect(ls.some((l) => want.test(l)), JSON.stringify(ls)).toBe(true);
   expect(ls.join("").includes(work.slice(0, 20))).toBe(true);
 });

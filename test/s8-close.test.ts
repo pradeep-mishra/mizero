@@ -93,7 +93,7 @@ test("1: 'mizero | cat' never leaves bracketed paste on", () => {
 
 test("2: a cwd holding ESC bytes shows as caret text on the status line and is never written raw", () => {
   const before = screen(Buffer.from(C.stdout).subarray(0, C.marks[3]).toString(), cols, rows).lines;
-  expect(before.findLast((l) => l.includes("/200k"))).toMatch(/work\/d\^\[\[7mX$/);
+  expect(before.findLast((l) => l.includes("/400k"))).toMatch(/work\/d\^\[\[7mX$/);
   expect(C.stdout.includes("\x1b[7m")).toBe(false);
   expect(restored(C)).toEqual(ok);
 });

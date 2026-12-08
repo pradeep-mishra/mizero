@@ -2,6 +2,11 @@
   "name": "mizero",
   "version": "0.1.0",
   "type": "module",
+  "author": {
+    "name": "Pradeep Mishra",
+    "email": "pradeep23oct@gmail.com",
+    "url": "https://prmworks.com"
+  },
   "bin": {
     "mizero": "bin/mizero"
   },

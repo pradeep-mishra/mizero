@@ -34,7 +34,7 @@ mizero reads `~/.mizero/config.json`. Every field is optional. Every value below
   "baseURL": "https://openrouter.ai/api/v1",
   "apiKey": "$OPENROUTER_API_KEY",
   "model": "anthropic/claude-opus-5.5",
-  "contextWindow": 200000,
+  "contextWindow": 400000,
   "maxOutputTokens": 32000,
   "bashTimeoutS": 120,
   "toolOutputMaxChars": 30000,

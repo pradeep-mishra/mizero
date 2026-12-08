@@ -106,7 +106,7 @@ const msgs = (h: H, i: number) => JSON.parse(h.server.requests[i].body).messages
 const text = (c: unknown) => (typeof c === "string" ? c : (c as { text: string }[]).map((p) => p.text).join(""));
 const restored = (r: D) => {
   const v = view(r);
-  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/200k")) };
+  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k")) };
 };
 const clean = { exit: 0, icanon: true, echo: true, cursorVisible: true, input: false, status: false };
 

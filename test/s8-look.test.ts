@@ -106,7 +106,7 @@ const liveTop = (lines: string[]) => {
   return t;
 };
 const statusRows = (ctx: string, inn: string, out: string) => {
-  const cs = Array.from(`${model} · ${ctx}/200k · in ${inn} out ${out} · ${work}`);
+  const cs = Array.from(`${model} · ${ctx}/400k · in ${inn} out ${out} · ${work}`);
   const out_: string[] = [];
   for (let i = 0; i < cs.length; i += cols) out_.push(cs.slice(i, i + cols).join("").trimEnd());
   return out_;

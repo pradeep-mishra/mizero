@@ -130,7 +130,7 @@ test("rule 19: '/model' alone commits one error line naming an example and sends
 
 test("path 10: /exit exits 0 restored, no status or input line left, new journal ends end done", () => {
   const v = view();
-  expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/200k")) }).toEqual({
+  expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k")) }).toEqual({
     exit: 0,
     icanon: true,
     echo: true,
