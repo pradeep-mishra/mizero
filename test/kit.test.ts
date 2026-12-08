@@ -457,6 +457,12 @@ test("harness closes the child's stdin so cat returns at once", async () => {
   expect(r.status).toBe(0);
 });
 
+test("harness openStdin keeps the child's stdin open so cat waits", async () => {
+  const h = await harness();
+  const r = await h.run(["-c", "cat"], { bin: "/bin/sh", timeoutMs: 1000, openStdin: true });
+  expect(r.timedOut).toBe(true);
+});
+
 const origin = (url: string) => new URL(url).origin;
 
 test("server answers 404 to any request but POST <base>/chat/completions and logs method, path and headers", async () => {

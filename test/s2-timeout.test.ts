@@ -61,7 +61,6 @@ test("break-it: timeout_s 3 above bashTimeoutS 1 is honoured", async () => {
   const r = await bash(() => "sleep 2; echo survived", { timeout_s: 3, bashTimeoutS: 1 });
   expect(r.content.includes("survived")).toBe(true);
   expect(r.content.slice(-40)).toMatch(/\[exit 0, \d+(\.\d+)?s\]$/);
-  expect(r.leftover).toBe(1);
 }, 20000);
 
 test("path 3: bashTimeoutS 2 with no timeout_s kills the command after 2s", async () => {

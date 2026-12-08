@@ -28,21 +28,21 @@ export async function createHarness(script: Step[] = []) {
   const groups: number[] = [];
   let cleaned = false;
 
-  const run = (args: string[], opts: { bin?: string; timeoutMs?: number } = {}) => {
+  const run = (args: string[], opts: { bin?: string; timeoutMs?: number; openStdin?: boolean } = {}) => {
     const env = Object.fromEntries(
       Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_") && k !== "NO_COLOR" && k !== "FORCE_COLOR"),
     );
     const child = spawn(opts.bin ?? process.env.MIZERO_BIN!, args, {
       cwd: work,
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [opts.openStdin ? "pipe" : "ignore", "pipe", "pipe"],
       env: { ...env, HOME: home, MIZERO_API_KEY: canary },
     });
     if (child.pid) groups.push(child.pid);
     const r: Run = { stdout: "", stderr: "", status: null, signal: null, timedOut: false, done: false };
     runs.push(r);
-    child.stdout.on("data", (d) => (r.stdout += d));
-    child.stderr.on("data", (d) => (r.stderr += d));
+    child.stdout!.on("data", (d) => (r.stdout += d));
+    child.stderr!.on("data", (d) => (r.stderr += d));
     const promise = new Promise<Run>((resolve) => {
       const timer = setTimeout(() => {
         r.timedOut = true;

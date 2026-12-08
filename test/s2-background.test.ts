@@ -11,25 +11,26 @@ afterEach(async () => {
 
 const answer = "All done.";
 
-async function runOne(command: (marker: string) => string) {
+async function runOne(command: (marker: string) => string, openStdin = false) {
   const step: Step = {};
   const h = await createHarness([step, { text: answer }]);
   harnesses.push(h);
   step.toolCalls = [{ id: "call_b", name: "bash", arguments: JSON.stringify({ command: command(h.marker), description: "Run the shell check" }) }];
   const start = Date.now();
-  const r = await h.run(["-p", "go"], { timeoutMs: 10000 });
+  const r = await h.run(["-p", "go"], { timeoutMs: 10000, openStdin });
   const wall = Date.now() - start;
   const reqs = h.server.requests;
-  const tool = reqs.length > 1 ? JSON.parse(reqs[1].body).messages.find((m: any) => m.role === "tool" && m.tool_call_id === "call_b") : undefined;
-  const content = typeof tool?.content === "string" ? tool.content : JSON.stringify(tool?.content ?? "");
-  const gap = reqs.length > 1 ? reqs[1].time - reqs[0].time : Infinity;
-  return { h, r, wall, content, gap };
+  const content: string = JSON.parse(reqs[1].body).messages.find((m: any) => m.role === "tool" && m.tool_call_id === "call_b").content;
+  return { h, r, wall, content, gap: reqs[1].time - reqs[0].time };
 }
 
 const suffix = (content: string) => content.match(/\[exit (\S+), (\d+(?:\.\d+)?)s\]$/);
 
-test("path 4: nohup background job returns at once with [exit 0, Xs] under 2 s, run under 5 s", async () => {
-  const { h, r, wall, content } = await runOne((m) => `nohup ${m} > /dev/null 2>&1 &`);
+test.each([
+  ["nohup background job", (m: string) => `nohup ${m} > /dev/null 2>&1 &`],
+  ["background job holding the output", (m: string) => `${m} &`],
+])("path 4: %s returns at once with [exit 0, Xs] under 2 s, run under 5 s", async (_n, command) => {
+  const { h, r, wall, content } = await runOne(command);
   const s = suffix(content.trimEnd());
   expect(s !== null).toBe(true);
   expect(s?.[1]).toBe("0");
@@ -47,8 +48,8 @@ test("path 4: nohup background job returns at once with [exit 0, Xs] under 2 s, 
 test.each([
   ["cat; echo eof-$?", "eof-0"],
   ["read x; echo read-$?", "read-1"],
-])("path 6: %s sees end of stdin at once", async (command, expected) => {
-  const { r, content, gap } = await runOne(() => command);
+])("path 6: %s sees end of stdin at once while mizero's stdin is open", async (command, expected) => {
+  const { r, content, gap } = await runOne(() => command, true);
   expect(content.split("\n").some((l: string) => l.trim() === expected)).toBe(true);
   expect(gap).toBeLessThan(2000);
   expect(r.timedOut).toBe(false);

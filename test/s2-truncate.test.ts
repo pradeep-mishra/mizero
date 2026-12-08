@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 
 const harnesses: { cleanup(): Promise<void> }[] = [];
