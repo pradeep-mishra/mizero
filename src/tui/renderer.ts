@@ -24,25 +24,39 @@ export function wrap(line: string, cols: number) {
 }
 
 export function createRenderer(out: Out) {
-  let height = 0;
   let live: string[] = [];
-  const top = () => (height > 1 ? `\x1b[${height - 1}A` : "") + "\r\x1b[J";
-  const draw = () => {
-    const rows = live.flatMap((l) => wrap(l, out.columns)).slice(-out.rows);
-    height = rows.length;
-    return rows.join("\r\n");
+  let rows: string[] = [];
+  const layout = (lines: string[]) => lines.flatMap((l) => wrap(l, out.columns)).slice(-out.rows);
+  const up = (n: number) => (n > 0 ? `\x1b[${n}A` : "") + "\r\x1b[J";
+  const top = () => {
+    const s = rows.length ? up(rows.length - 1) : "";
+    rows = [];
+    return s;
+  };
+  const paint = () => {
+    const next = layout(live);
+    let i = 0;
+    while (i < rows.length && rows[i] === next[i]) i++;
+    if (i === rows.length && i === next.length) return "";
+    i = Math.max(0, Math.min(i, next.length - 1, rows.length - 1));
+    const s = (rows.length ? up(rows.length - 1 - i) : "") + next.slice(i).join("\r\n");
+    rows = next;
+    return s;
   };
   return {
     setLive(lines: string[]) {
       live = lines;
-      out.write(top() + draw());
+      out.write(paint());
     },
     commit(lines: string[]) {
-      out.write(top() + lines.flatMap((l) => wrap(l, out.columns)).join("\r\n") + "\r\n" + draw());
+      out.write(top() + lines.flatMap((l) => wrap(l, out.columns)).join("\r\n") + "\r\n" + paint());
+    },
+    resize() {
+      rows = rows.flatMap((l) => wrap(l, out.columns));
+      out.write(top() + paint());
     },
     clear() {
       out.write(top());
-      height = 0;
       live = [];
     },
   };

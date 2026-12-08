@@ -25,7 +25,7 @@ export function decode(input: string) {
   return { keys, rest: "" };
 }
 
-export function startTerminal(onKey: (k: Key) => void) {
+export function startTerminal(onKey: (k: Key) => void, onResize: () => void) {
   const out = process.stdout;
   let rest = "";
   let timer: NodeJS.Timeout | undefined;
@@ -40,6 +40,7 @@ export function startTerminal(onKey: (k: Key) => void) {
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", read);
   process.stdin.resume();
+  out.on("resize", onResize);
   out.write("\x1b[?2004h");
   return {
     write: (s: string) => out.write(s),
@@ -52,6 +53,7 @@ export function startTerminal(onKey: (k: Key) => void) {
     stop() {
       clearTimeout(timer);
       process.stdin.off("data", read);
+      out.off("resize", onResize);
       process.stdin.setRawMode(false);
       process.stdin.pause();
       out.write("\x1b[?2004l\x1b[?25h");

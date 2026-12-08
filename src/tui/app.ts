@@ -20,7 +20,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
   let s: Session;
   const open = async (resume?: string, model = o.model) => {
     s = await setup({ model, resume, keyLater: true });
-    if (o.confirm) s.approve = (command) => new Promise((resolve) => ((asking = { command, resolve }), draw()));
+    if (o.confirm) s.approve = (command) => (ac.signal.aborted ? Promise.resolve(true) : new Promise((resolve) => ((asking = { command, resolve }), draw())));
   };
   try {
     await open(o.resume);
@@ -62,9 +62,13 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
   const fail = (line: string) => commit([`${pc.bold(pc.red("error:"))} ${line}`]);
   const onEvent = (e: AgentEvent) => {
     if (e.type === "reasoning") return (reasoning += e.delta), draw();
+    if (e.type === "retry") {
+      partial = reasoning = "";
+      md = createMarkdown();
+      return commit([pc.dim(`retrying (attempt ${e.attempt + 1})`)]);
+    }
     think();
     if (e.type === "notice") commit([pc.dim(e.text)]);
-    else if (e.type === "retry") (partial = ""), draw();
     else if (e.type === "text") {
       const lines = (partial + e.delta).split("\n");
       partial = lines.pop()!;
@@ -149,7 +153,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
     }
     draw();
   };
-  const t = startTerminal(onKey);
+  const t = startTerminal(onKey, () => r.resize());
   const r = createRenderer(t);
   process.on("SIGTERM", () => exit(143, "aborted"));
   process.on("SIGINT", () => exit(130, "aborted"));
