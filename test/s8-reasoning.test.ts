@@ -1,0 +1,122 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createHarness } from "./harness";
+import { drive, screen } from "./pty";
+
+type H = Awaited<ReturnType<typeof createHarness>>;
+type D = Awaited<ReturnType<typeof drive>>;
+
+const base = join(".ril", "evidence", "S8", process.env.EVIDENCE_VERSION ?? "local", "t4");
+const model = "anthropic/claude-opus-5.5";
+const cols = 100;
+const rows = 30;
+const line = (tag: string, n: number) => (tag + "abcdefghij".repeat(n)).slice(0, n);
+const thoughts = [line("R1:", 1599), line("R2:", 1599), line("R3:", 1600)];
+const reasoning = thoughts.join("\n");
+const split = [Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { reasoning } }] })}\n\n`)];
+const thought = "thought for 1.2k tokens (ctrl+o to expand)";
+const stepsA = [
+  { until: "> ", send: "go" },
+  { after: 300, send: "\r" },
+  { after: 500 },
+  { until: "answer" },
+  { after: 400, send: "\x0f" },
+  { after: 500, send: "\x0f" },
+  { after: 500, send: "/exit" },
+  { after: 300, send: "\r" },
+];
+const stepsB = [
+  { until: "> ", send: "go" },
+  { after: 300, send: "\r" },
+  { until: "plain" },
+  { after: 400, send: "\x0f" },
+  { after: 500, send: "/exit" },
+  { after: 300, send: "\r" },
+];
+const term = { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols, rows, timeoutMs: 15000 };
+
+let hA: H;
+let hB: H;
+let A: D;
+let B: D;
+
+const keep = (h: H, out: string) => {
+  const root = join(h.home, ".mizero", "sessions");
+  const dir = existsSync(root) ? readdirSync(root).map((id) => join(root, id))[0] : undefined;
+  mkdirSync(out, { recursive: true });
+  if (dir) for (const f of ["transcript.json", "journal.jsonl", "meta.json"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(out, f));
+};
+
+beforeAll(async () => {
+  hA = await createHarness([{ reasoning, text: "answer", split, gapMs: 800 }]);
+  A = await drive(hA, { ...term, steps: stepsA });
+  hB = await createHarness([{ text: "plain" }]);
+  B = await drive(hB, { ...term, steps: stepsB });
+}, 60000);
+
+afterAll(async () => {
+  if (hA) keep(hA, join(base, "a"));
+  if (hB) keep(hB, join(base, "b"));
+  await hA?.cleanup(join(base, "a"));
+  await hB?.cleanup(join(base, "b"));
+}, 30000);
+
+const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
+const view = (r: D, i?: number) => screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows).lines;
+const starts = (ls: string[], tag: string) => ls.findIndex((l) => l.startsWith("  " + tag));
+
+test("every step fired in both runs", () => {
+  expect([A.marks.length, B.marks.length]).toEqual([stepsA.length, stepsB.length]);
+});
+
+test("path 4: while reasoning streams the status reads '<frame> thinking… 1.2k tokens · esc to stop · ' then the usual status", () => {
+  const work = realpathSync(hA.work);
+  const ls = view(A, 2);
+  const want = new RegExp(`^[⠀-⣿] thinking… 1\\.2k tokens · esc to stop · ${model.replace(/\./g, "\\.")} · 0/200k · in 0 out 0 · `, "u");
+  expect(ls.some((l) => want.test(l)), JSON.stringify(ls)).toBe(true);
+  expect(ls.join("").includes(work.slice(0, 20))).toBe(true);
+});
+
+test("path 4 / rule 12: after the turn one dim 'thought for 1.2k tokens (ctrl+o to expand)' sits before 'answer'", () => {
+  const ls = view(A, 4);
+  const go = ls.indexOf("> go");
+  const t = ls.indexOf(thought);
+  const a = ls.indexOf("answer");
+  expect([go >= 0, t > go, a > t]).toEqual([true, true, true]);
+  expect(ls.filter((l) => l === thought).length).toBe(1);
+  expect(bytes(A, 0, A.marks[4]).includes(`\x1b[2m${thought}`)).toBe(true);
+  expect(bytes(A, 0, A.marks[4]).includes("R1:")).toBe(false);
+});
+
+test("path 4: the first Ctrl+O commits the 3 reasoning lines dim, indented 2, below 'answer', and nothing above changes", () => {
+  const before = view(A, 4);
+  const after = view(A, 5);
+  const a = before.indexOf("answer");
+  expect(a).toBeGreaterThanOrEqual(0);
+  expect(after.slice(0, a + 1)).toEqual(before.slice(0, a + 1));
+  const at = ["R1:", "R2:", "R3:"].map((tag) => starts(after, tag));
+  expect(at.every((i) => i > a)).toBe(true);
+  expect([...at].sort((x, y) => x - y)).toEqual(at);
+  const added = bytes(A, A.marks[4], A.marks[5]);
+  for (const tag of ["R1:", "R2:", "R3:"]) expect(new RegExp(`\\x1b\\[2m(?: {2})?${tag}`).test(added), tag).toBe(true);
+  expect(added.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "").replace(/\s/g, "")).toContain(thoughts.join(""));
+});
+
+test("break-it: the second Ctrl+O commits nothing", () => {
+  expect(view(A, 6)).toEqual(view(A, 5));
+  expect(bytes(A, A.marks[5], A.marks[6]).includes("R1:")).toBe(false);
+  expect(view(A).filter((l) => l.startsWith("  R1:")).length).toBe(1);
+});
+
+test("path 4: with no reasoning, no 'thought for' line and Ctrl+O commits nothing", () => {
+  expect(B.stdout.includes("thought for")).toBe(false);
+  expect(view(B, 4)).toEqual(view(B, 3));
+});
+
+test("exit 0 with the terminal restored in both runs", () => {
+  for (const r of [A, B]) {
+    const v = screen(bytes(r), cols, rows);
+    expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible }).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true });
+  }
+});

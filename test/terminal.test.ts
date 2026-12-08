@@ -8,46 +8,87 @@ const t = (text: string) => ({ kind: "text", text });
 const enter = { kind: "enter" };
 const backspace = { kind: "backspace" };
 const ctrlC = { kind: "ctrl-c" };
+const up = { kind: "up" };
+const down = { kind: "down" };
+const done = (...keys: object[]) => ({ keys, rest: "" });
 
 describe("decode", () => {
   test("printable run is one text key", async () => {
-    expect(await decode("ab")).toEqual([t("ab")]);
+    expect(await decode("ab")).toEqual(done(t("ab")));
   });
 
   test("CR splits text around Enter", async () => {
-    expect(await decode("a\rb")).toEqual([t("a"), enter, t("b")]);
+    expect(await decode("a\rb")).toEqual(done(t("a"), enter, t("b")));
   });
 
   test("DEL is Backspace", async () => {
-    expect(await decode("\x7f")).toEqual([backspace]);
+    expect(await decode("\x7f")).toEqual(done(backspace));
   });
 
   test("ETX is Ctrl+C", async () => {
-    expect(await decode("\x03")).toEqual([ctrlC]);
+    expect(await decode("\x03")).toEqual(done(ctrlC));
   });
 
   test("non-ASCII text stays one text key", async () => {
-    expect(await decode("é字")).toEqual([t("é字")]);
+    expect(await decode("é字")).toEqual(done(t("é字")));
   });
 
-  test("CSI arrow gives nothing", async () => {
-    expect(await decode("\x1b[A")).toEqual([]);
+  test("CSI right arrow gives nothing", async () => {
+    expect(await decode("\x1b[C")).toEqual(done());
   });
 
   test("SS3 function key gives nothing", async () => {
-    expect(await decode("\x1bOP")).toEqual([]);
-  });
-
-  test("lone ESC gives nothing", async () => {
-    expect(await decode("\x1b")).toEqual([]);
+    expect(await decode("\x1bOP")).toEqual(done());
   });
 
   test("escape sequence inside text is dropped whole", async () => {
-    expect(await decode("x\x1b[Ay")).toEqual([t("x"), t("y")]);
+    expect(await decode("x\x1b[Cy")).toEqual(done(t("x"), t("y")));
   });
 
   test("other control bytes give nothing", async () => {
-    const others = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31];
-    for (const c of others) expect([c, (await decode(String.fromCharCode(c))).length]).toEqual([c, 0]);
+    const others = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31];
+    for (const c of others) expect([c, await decode(String.fromCharCode(c))]).toEqual([c, done()]);
+  });
+
+  test("t4: SI (0x0f) is one ctrl-o key", async () => {
+    expect(await decode("\x0f")).toEqual(done({ kind: "ctrl-o" }));
+  });
+
+  test("t5: ESC CR is one alt-enter key", async () => {
+    expect(await decode("\x1b\r")).toEqual(done({ kind: "alt-enter" }));
+  });
+
+  test("t5: CSI A and SS3 A are up", async () => {
+    expect(await decode("\x1b[A")).toEqual(done(up));
+    expect(await decode("\x1bOA")).toEqual(done(up));
+  });
+
+  test("t5: CSI B and SS3 B are down", async () => {
+    expect(await decode("\x1b[B")).toEqual(done(down));
+    expect(await decode("\x1bOB")).toEqual(done(down));
+  });
+
+  test("t5: a bracketed paste is one paste key with CR and CRLF as newlines", async () => {
+    expect(await decode("\x1b[200~a\rb\r\nc\x1b[201~")).toEqual(done({ kind: "paste", text: "a\nb\nc" }));
+  });
+
+  test("t5: a paste split over two inputs is held as rest until its end marker", async () => {
+    const first = await decode("x\x1b[200~ab");
+    expect(first).toEqual({ keys: [t("x")], rest: "\x1b[200~ab" });
+    expect(await decode(first.rest + "c\rd\x1b[201~y")).toEqual(done({ kind: "paste", text: "abc\nd" }, t("y")));
+  });
+
+  test("t5: a paste holding ESC and a lone '[' keeps both bytes", async () => {
+    expect(await decode("\x1b[200~a\x1b[b[\x1b[201~")).toEqual(done({ kind: "paste", text: "a\x1b[b[" }));
+  });
+
+  test("t6: a lone ESC is held as unfinished rest with no key", async () => {
+    expect(await decode("\x1b")).toEqual({ keys: [], rest: "\x1b" });
+    expect(await decode("ab\x1b")).toEqual({ keys: [t("ab")], rest: "\x1b" });
+  });
+
+  test("t6: a held ESC decoded with the next chunk is still an arrow", async () => {
+    const first = await decode("\x1b");
+    expect(await decode(first.rest + "[A")).toEqual(done(up));
   });
 });

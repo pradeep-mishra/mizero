@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { Step } from "./fake-server";
@@ -112,4 +112,19 @@ test("t5: with two sessions, --resume picks the later and --resume <older id> pi
   const older = h.server.requests[3]?.body ?? "";
   expect([older.includes("alpha-prompt"), older.includes("gamma-prompt")]).toEqual([true, false]);
   expect(ids(h)).toEqual(list);
+}, 40000);
+
+test("t9: -p --resume ignores stray files in the sessions folder, resumes the -p session and meta.model follows --model", async () => {
+  const h = await harness([{ text: "a" }, { text: "b" }]);
+  expect((await h.run(["-p", "alpha-prompt"], { timeoutMs: 15000 })).status).toBe(0);
+  const [id] = ids(h);
+  const root = join(h.home, ".mizero", "sessions");
+  writeFileSync(join(root, "zzzz-notes.txt"), "notes");
+  writeFileSync(join(root, "99999999-999999-ffff"), "");
+  const r = await h.run(["--resume", "--model", "test/resumed", "-p", "x"], { timeoutMs: 15000 });
+  expect(r.status).toBe(0);
+  const body = parse(h.server.requests[1]?.body ?? "") ?? {};
+  expect([JSON.stringify(body.messages ?? []).includes("alpha-prompt"), body.model]).toEqual([true, "test/resumed"]);
+  expect(ids(h)).toEqual([id, "99999999-999999-ffff", "zzzz-notes.txt"].sort());
+  expect(parse(readFileSync(join(root, id ?? "none", "meta.json"), "utf8"))?.model).toBe("test/resumed");
 }, 40000);
