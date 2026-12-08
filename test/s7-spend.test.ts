@@ -84,3 +84,36 @@ test("t6: charge taking the total above 20 throws", () => {
   charge(file, 19);
   expect(() => charge(file, 1.01)).toThrow();
 });
+
+test("t6: a charge above 20 throws and still saves the new total, so canStart is false", () => {
+  const file = tempFile();
+  charge(file, 14.9);
+  expect(() => charge(file, 6)).toThrow();
+  expect(readTotal(file)).toBeCloseTo(20.9, 9);
+  expect(canStart(readTotal(file))).toBe(false);
+});
+
+test("t6: charge NaN throws and leaves the spend file unchanged", () => {
+  const file = tempFile();
+  charge(file, 4.1);
+  const before = readFileSync(file, "utf8");
+  expect(() => charge(file, NaN)).toThrow();
+  expect(readFileSync(file, "utf8")).toBe(before);
+});
+
+test("t6: spendOf skips a half-written last line and sums the good rows", () => {
+  const text = '{"type":"usage","input":1000,"output":10}\n{"type":"usage","input":1000,"output":10}\n{"type":"usa';
+  expect(spendOf(text)).toBeCloseTo(2 * (1000 * 4 + 10 * 20) / 1e6, 9);
+});
+
+test("t6: usage streamed before a mid-stream failure is journaled for that try", async () => {
+  const text = await journalOf(
+    [
+      { text: "Part", usage: { prompt_tokens: 1000000, completion_tokens: 0 }, noDone: true, close: true, split: [1e9] },
+      { text: "Done.", usage: { prompt_tokens: 1000, completion_tokens: 10 } },
+    ],
+    "cut",
+  );
+  expect(types(text).filter((t) => t === "usage").length).toBe(2);
+  expect(spendOf(text)).toBeCloseTo(4 + (1000 * 4 + 10 * 20) / 1e6, 9);
+}, 60000);
