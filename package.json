@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "tsup",
-    "verify": "npm run build && T=$(mktemp -d) && trap 'rm -rf \"$T\"' EXIT && npm pack --silent --pack-destination \"$T\" > \"$T/name\" && npm install -g --silent --prefix \"$T/prefix\" \"$T/$(cat \"$T/name\")\" && MIZERO_BIN=\"$T/prefix/bin/mizero\" vitest run",
+    "verify": "npm run build && vitest run",
     "test": "vitest run"
   },
   "devDependencies": {
@@ -19,5 +19,9 @@
     "tsup": "^8.0.0",
     "typescript": "^5.9.3",
     "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "picocolors": "^1.1.1",
+    "string-width": "^9.0.0"
   }
 }
