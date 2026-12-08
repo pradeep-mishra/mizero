@@ -192,6 +192,51 @@ describe("stream", () => {
   });
 });
 
+const sse = (...frames: object[]) => ({
+  status: 200,
+  headers: { "content-type": "text/event-stream" },
+  body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("") + "data: [DONE]\n\n",
+});
+
+describe("stream faults", () => {
+  test("an error chunk mid-stream raises a retryable ProviderError", async () => {
+    const { provider } = await setup([
+      sse({ choices: [{ index: 0, delta: { content: "par" } }] }, { error: { message: "upstream boom" } }),
+    ]);
+    const e = await fail(provider);
+    expect(e).toBeInstanceOf(ProviderError);
+    expect(e.kind).toBe("retryable");
+  });
+
+  test("finish_reason error raises a retryable ProviderError", async () => {
+    const { provider } = await setup([
+      sse({ choices: [{ index: 0, delta: { content: "par" }, finish_reason: "error" }] }),
+    ]);
+    const e = await fail(provider);
+    expect(e).toBeInstanceOf(ProviderError);
+    expect(e.kind).toBe("retryable");
+  });
+
+  test("a tool call without an id is rejected_input, never emitted with an empty id", async () => {
+    const { provider } = await setup([
+      sse(
+        { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { name: "bash", arguments: '{"command":"ls"}' } }] } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+      ),
+    ]);
+    const events: StreamEvent[] = [];
+    let err: ProviderError | undefined;
+    try {
+      for await (const e of provider.stream({ model: "m1", system: "SYS", messages: [{ role: "user", content: "hi" }], tools: [tool], maxOutputTokens: 100, signal: new AbortController().signal })) events.push(e);
+    } catch (e) {
+      err = e as ProviderError;
+    }
+    expect(events.some((e) => e.type === "tool_call" && e.call.id === "")).toBe(false);
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err?.kind).toBe("rejected_input");
+  });
+});
+
 describe("errors", () => {
   test.each([
     [429, "retryable"],
@@ -222,6 +267,14 @@ describe("errors", () => {
 
   test("400 with too long wording is overflow", async () => {
     const { provider } = await setup([{ status: 400, body: "prompt is too long: 300000 tokens" }]);
+    expect((await fail(provider)).kind).toBe("overflow");
+  });
+
+  test.each([
+    "This request exceeds the maximum context window of 200000 tokens",
+    "input exceeds maximum context",
+  ])("400 saying %j is overflow", async (body) => {
+    const { provider } = await setup([{ status: 400, body }]);
     expect((await fail(provider)).kind).toBe("overflow");
   });
 
