@@ -199,7 +199,7 @@ When the context nears `contextWindow - 16000` tokens, or the provider says the 
 
 ## When it fails
 
-Every error is one line starting with `error:`. Paths print in full, not with `~`.
+Every error is one line starting with `error:`. Paths under your home folder may print with `~`.
 
 | Error | Fix |
 |---|---|
