@@ -1,4 +1,4 @@
-Trusted: no
+Trusted: yes (3291b15da9d7a9dad12191dedf626005217ef2cb)
 # verify: mizero proof kit
 
 Feature maps: `.ril/docs/verification/feature-map/S1.md` to `S8.md`. Spec: `.ril/docs/spec.md`. Design: `.ril/docs/design.md`. Look rules: `.ril/docs/design-language.md`. Screens: `.ril/docs/screens.md`, references in `.ril/docs/mockups/chosen/`.
