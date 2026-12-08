@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeServer, type Step } from "./fake-server";
 
-type Run = { stdout: string; stderr: string; status: number | null; signal: string | null; timedOut: boolean };
+type Run = { stdout: string; stderr: string; status: number | null; signal: string | null; timedOut: boolean; done: boolean };
 
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -22,30 +22,30 @@ export async function createHarness(script: Step[] = []) {
   const canary = `sk-or-v1-canary-${randomBytes(8).toString("hex")}`;
   const marker = `sleep 60.${Math.floor(Math.random() * 1e9)}`;
   const server = await startFakeServer(script);
-  writeFileSync(join(home, ".mizero", "config.json"), JSON.stringify({ baseURL: server.url }));
+  const config = join(home, ".mizero", "config.json");
+  writeFileSync(config, JSON.stringify({ baseURL: server.url, apiKey: canary }));
   const runs: Run[] = [];
   const groups: number[] = [];
   let cleaned = false;
 
-  const run = (args: string[], opts: { bin?: string; timeoutMs?: number } = {}) =>
-    new Promise<Run>((resolve) => {
-      const env = Object.fromEntries(
-        Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_") && k !== "NO_COLOR" && k !== "FORCE_COLOR"),
-      );
-      const child = spawn(opts.bin ?? process.env.MIZERO_BIN!, args, {
-        cwd: work,
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: { ...env, HOME: home, MIZERO_API_KEY: canary },
-      });
-      if (child.pid) groups.push(child.pid);
-      let timedOut = false;
-      let stdout = "";
-      let stderr = "";
-      child.stdout.on("data", (d) => (stdout += d));
-      child.stderr.on("data", (d) => (stderr += d));
+  const run = (args: string[], opts: { bin?: string; timeoutMs?: number } = {}) => {
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_") && k !== "NO_COLOR" && k !== "FORCE_COLOR"),
+    );
+    const child = spawn(opts.bin ?? process.env.MIZERO_BIN!, args, {
+      cwd: work,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...env, HOME: home, MIZERO_API_KEY: canary },
+    });
+    if (child.pid) groups.push(child.pid);
+    const r: Run = { stdout: "", stderr: "", status: null, signal: null, timedOut: false, done: false };
+    runs.push(r);
+    child.stdout.on("data", (d) => (r.stdout += d));
+    child.stderr.on("data", (d) => (r.stderr += d));
+    const promise = new Promise<Run>((resolve) => {
       const timer = setTimeout(() => {
-        timedOut = true;
+        r.timedOut = true;
         try {
           process.kill(-child.pid!, "SIGKILL");
         } catch {
@@ -54,24 +54,27 @@ export async function createHarness(script: Step[] = []) {
       }, opts.timeoutMs ?? 4000);
       const done = (status: number | null, signal: string | null) => {
         clearTimeout(timer);
-        const r = { stdout, stderr, status, signal, timedOut };
-        runs.push(r);
+        Object.assign(r, { status, signal, done: true });
         resolve(r);
       };
       child.on("error", (e) => {
-        stderr += String(e);
+        r.stderr += String(e);
         done(null, null);
       });
       child.on("close", done);
     });
+    return Object.assign(promise, { pid: child.pid!, kill: (signal?: NodeJS.Signals) => child.kill(signal) });
+  };
 
   const verify = async () => {
     const problems: string[] = [];
     const leaked =
       runs.some((r) => r.stdout.includes(canary) || r.stderr.includes(canary)) ||
-      [...files(home), ...files(work)].some((f) => readFileSync(f).includes(canary));
+      [...files(home).filter((f) => f !== config), ...files(work)].some((f) => readFileSync(f).includes(canary));
     if (leaked) problems.push("canary key found in output or under home or work");
     if (server.requests.some((r) => r.body.includes(canary))) problems.push("canary key found in a request body");
+    if (runs.some((r) => !r.done)) problems.push("a run is still in flight");
+    if (server.requests.some((r) => r.status === 404)) problems.push("a request hit the wrong method or path");
     if (runs.some((r) => r.timedOut)) problems.push("a run hung past its timeout");
     if (server.requests.some((r) => r.extra)) problems.push("a request arrived after the script ran out");
     if (server.requests.some((r) => r.invariant)) problems.push("invariant: server answered a pairing violation");

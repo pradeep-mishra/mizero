@@ -16,7 +16,7 @@ export type Step = {
   noDone?: boolean;
 };
 
-type Msg = { role?: string; tool_call_id?: string; tool_calls?: { id: string }[] };
+type Msg = { role?: string; tool_call_id?: string; tool_calls?: ({ id: string } | null)[] };
 
 const roles = new Set(["system", "user", "assistant", "tool"]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -38,8 +38,10 @@ function broken(body: string): boolean {
     }
     if (pending.size) return true;
     if (m.role === "assistant" && m.tool_calls?.length) {
-      pending = new Set(m.tool_calls.map((c) => c.id));
-      if (pending.size !== m.tool_calls.length) return true;
+      const ids = m.tool_calls.map((c) => c?.id);
+      if (ids.some((i) => typeof i !== "string")) return true;
+      pending = new Set(ids as string[]);
+      if (pending.size !== ids.length) return true;
     }
   }
   return pending.size > 0;
@@ -64,15 +66,22 @@ function payload(s: Step): string {
 }
 
 export async function startFakeServer(script: Step[]) {
-  const requests: { time: number; body: string; status: number; invariant: boolean; extra: boolean }[] = [];
+  const requests: { time: number; body: string; status: number; invariant: boolean; extra: boolean; method: string; path: string; headers: Record<string, string | string[] | undefined> }[] = [];
   const queue = [...script];
+  let base = "";
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", async () => {
       const body = Buffer.concat(chunks).toString("utf8");
-      const entry = { time: Date.now(), body, status: 200, invariant: false, extra: false };
+      const entry = { time: Date.now(), body, status: 200, invariant: false, extra: false, method: req.method ?? "", path: req.url ?? "", headers: req.headers };
       requests.push(entry);
+      if (req.method !== "POST" || req.url !== base + "/chat/completions") {
+        entry.status = 404;
+        res.writeHead(404);
+        res.end();
+        return;
+      }
       if (broken(body)) {
         entry.status = 400;
         entry.invariant = true;
@@ -91,21 +100,23 @@ export async function startFakeServer(script: Step[]) {
       }
       res.writeHead(200, { "content-type": "text/event-stream", ...step.headers });
       const data = Buffer.from(payload(step));
-      const cuts = step.split ?? (step.close ? [Math.floor(data.length / 2)] : []);
+      const cuts = step.split?.length ? step.split : (step.close ? [Math.floor(data.length / 2)] : []);
       const bounds = [0, ...cuts, data.length];
       for (let i = 0; i < bounds.length - 1; i++) {
-        res.write(data.subarray(bounds[i], bounds[i + 1]));
         if (step.close) {
-          res.socket?.destroy();
+          res.flushHeaders();
+          res.write(data.subarray(bounds[i], bounds[i + 1]), () => res.socket?.destroy());
           return;
         }
+        res.write(data.subarray(bounds[i], bounds[i + 1]));
         if (i < bounds.length - 2) await sleep(10);
       }
       res.end();
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const url = "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/v1";
+  base = "/v1";
+  const url = "http://127.0.0.1:" + (server.address() as AddressInfo).port + base;
   return {
     url,
     requests,
