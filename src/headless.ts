@@ -6,18 +6,22 @@ import { loadConfig } from "./config";
 import { createChatCompletions } from "./llm/providers/chat-completions";
 import { ProviderError } from "./llm/types";
 import { journal } from "./session/journal";
-import { createSession, loadSession } from "./session/store";
+import { createSession, loadSession, saveMeta } from "./session/store";
 import { saveTranscript } from "./session/transcript";
 
-export async function setup(o: { model?: string; resume?: string }, onDir?: (dir: string) => void): Promise<Session> {
+export async function setup(o: { model?: string; resume?: string; keyLater?: boolean }, onDir?: (dir: string) => void): Promise<Session> {
   const { config, auth, keyVar } = await loadConfig({ model: o.model });
-  await auth();
+  if (!o.keyLater) await auth();
   const session = o.resume === undefined ? { ...(await createSession({ cwd: process.cwd(), model: config.model })), messages: [], notice: "" } : await loadSession(o.resume || undefined);
   if (session.notice) process.stderr.write(`${session.notice}\n`);
   const cwd = session.meta.trackedCwd;
   const dir = session.dir;
   onDir?.(dir);
-  if (o.resume !== undefined) session.meta.transcriptHash = await saveTranscript(join(dir, "transcript.json"), session.messages);
+  if (o.resume !== undefined) {
+    session.meta.model = config.model;
+    session.meta.transcriptHash = await saveTranscript(join(dir, "transcript.json"), session.messages);
+    await saveMeta(dir, session.meta);
+  }
   journal(dir, "start", { model: config.model, cwd, resumed: o.resume !== undefined });
   const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
   return {

@@ -23,4 +23,4 @@ else if (args.includes("-p")) {
 } else if (!process.stdin.isTTY) {
   console.error('error: mizero needs an interactive terminal; for a one-shot run use mizero -p "your prompt"');
   process.exitCode = 1;
-} else await app();
+} else await app({ confirm: args.includes("--confirm"), model: flag("--model"), resume: resume?.startsWith("-") ? "" : resume });

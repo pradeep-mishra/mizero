@@ -30,7 +30,10 @@ export async function createSession(o: { cwd: string; model: string }) {
 const root = () => join(process.env.HOME || homedir(), ".mizero", "sessions");
 
 export async function loadSession(id?: string) {
-  const ids = (await readdir(root()).catch(() => [])).sort();
+  const ids = (await readdir(root(), { withFileTypes: true }).catch(() => []))
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
   const name = id ?? ids.at(-1);
   if (!name) throw new Error(`no session to resume in ${root()}`);
   if (!ids.includes(name)) throw new Error(`no session named ${name} in ${root()}`);

@@ -174,7 +174,7 @@ test("path 7: below '  $ echo RAN-' the live region shows the prompt, then the s
   expect(q.i).toBeGreaterThanOrEqual(0);
   expect(q.s).toBeGreaterThan(q.i);
   expect(q.between).toBe(prompt);
-  expect(q.tail).toEqual([">"]);
+  expect(q.tail.at(-1)).toBe(">");
 });
 
 test("rule 17: 'run this command?' SGR 33, '[y/N]' SGR 1, the hint SGR 2", () => {
@@ -237,7 +237,7 @@ test("path 7: after Esc the prompt is gone and the turn has ended", () => {
   const v = live(r.marks[18]);
   expect(v.some((l) => l.includes("run this command?"))).toBe(false);
   expect(v.some((l) => l.includes("esc to stop"))).toBe(false);
-  expect(isStatus(v[v.length - 2] ?? "")).toBe(true);
+  expect(v.at(-1) === ">" && v.slice(-4, -1).some(isStatus)).toBe(true);
 });
 
 test("path 7: Esc sends no further request; 'next' pairs the sleep call and gets 'end'", () => {

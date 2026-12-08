@@ -71,7 +71,7 @@ const keep = (h: H, out: string) => {
 };
 
 beforeAll(async () => {
-  hA = await createHarness([{ text: parts, split, gapMs: 1500 }, { text: "after reply" }]);
+  hA = await createHarness([{ text: parts, split, gapMs: 1500 }, { text: "after reply", delayMs: 1000 }]);
   A = await drive(hA, { ...term, steps: stepsA, timeoutMs: 15000 });
   const slow: Step = {};
   hB = await createHarness([slow, { text: "ok reply" }]);

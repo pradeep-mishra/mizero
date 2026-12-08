@@ -24,6 +24,7 @@ export type Session = {
   keyVar?: string;
   usage?: StreamEvent & { type: "usage" };
   meta: Meta;
+  approve?: (command: string) => Promise<boolean>;
 };
 
 export function plain(e: Error) {
@@ -165,8 +166,10 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     for (const c of r.toolCalls) {
       const a = parseBashArgs(c.arguments);
       emit({ type: "tool_start", id: c.id, description: typeof a === "string" ? "" : a.description, command: typeof a === "string" ? "" : a.command });
-      const out =
-        c.name === "bash"
+      const ok = c.name !== "bash" || typeof a === "string" || !s.approve || (await s.approve(a.command));
+      const out = !ok
+        ? { content: "[refused by user]", cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" }
+        : c.name === "bash"
           ? await runBash(c.arguments, { dir: s.dir, turn: s.turn, call: ++call, cwd: s.cwd, timeoutS: s.timeoutS, maxChars: s.maxChars, keyVar: s.keyVar, signal }, a)
           : { content: `error: unknown tool ${c.name}`, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" };
       s.meta.trackedCwd = s.cwd = out.cwd;
