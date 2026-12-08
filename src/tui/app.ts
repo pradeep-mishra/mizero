@@ -5,12 +5,13 @@ import { compactNow, plain, type Session, submit } from "../agent/loop";
 import { k } from "../agent/status";
 import { setup } from "../headless";
 import { journal } from "../session/journal";
+import { createMarkdown, visible } from "./markdown";
 import { createRenderer } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
 const tilde = (p: string, h = homedir()) => (p === h || p.startsWith(h + "/") ? "~" + p.slice(h.length) : p);
 
-const clean = (text: string) => text.replace(/\t/g, "  ").replace(/\x1b\[[\d;?]*[ -/]*[@-~]|[\x00-\x09\x0b-\x1f\x7f]/g, "");
+const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 
 export async function app() {
   let s: Session;
@@ -24,8 +25,35 @@ export async function app() {
   const queue: string[] = [];
   let input = "";
   let busy = false;
-  const status = () => pc.dim(`${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${tilde(s.cwd)}`);
-  const draw = () => r.setLive([status(), "> " + input]);
+  let partial = "";
+  let spin = 0;
+  let md = createMarkdown();
+  const status = () => pc.dim(`${busy ? `${frames[spin % frames.length]} esc to stop · ` : ""}${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${tilde(s.cwd)}`);
+  const draw = () => r.setLive([...(partial ? [visible(partial)] : []), status(), "> " + input]);
+  const commit = (lines: string[]) => {
+    r.commit(lines);
+    draw();
+  };
+  const flush = () => {
+    if (partial) commit([md(partial)]);
+    partial = "";
+  };
+  const onEvent = (e: AgentEvent) => {
+    if (e.type === "notice") commit([pc.dim(e.text)]);
+    else if (e.type === "text") {
+      const lines = (partial + e.delta).split("\n");
+      partial = lines.pop()!;
+      if (lines.length) commit(lines.map(md));
+      else draw();
+    } else if (e.type === "tool_start") {
+      flush();
+      commit([pc.bold("● " + visible(e.description)), pc.dim("  $ " + visible(e.command))]);
+    } else if (e.type === "tool_end") {
+      const lines = e.output.split("\n").filter((l) => l.trim());
+      const last = lines.pop() ?? "";
+      commit([...lines.slice(-6), last].map((l) => pc.dim("  " + visible(l))));
+    }
+  };
   const exit = (code: number) => {
     ac.abort();
     r.clear();
@@ -35,17 +63,20 @@ export async function app() {
   };
   const run = async () => {
     busy = true;
+    const timer = setInterval(() => (spin++, draw()), 80);
     for (let text; (text = queue.shift()) !== undefined; ) {
-      r.commit([pc.bold("> " + text)]);
-      const emit = (e: AgentEvent) => e.type === "notice" && r.commit([pc.dim(e.text)]);
-      const out = await (text === "/compact" ? compactNow(s, emit, ac.signal).then(() => "") : submit(s, text, emit, ac.signal)).then(
-        (reply) => (reply ? clean(reply).replace(/\n+$/, "").split("\n") : []),
-        (e) => [`${pc.bold(pc.red("error:"))} ${plain(e)}`],
+      commit([pc.bold("> " + text)]);
+      md = createMarkdown();
+      const err = await (text === "/compact" ? compactNow(s, onEvent, ac.signal) : submit(s, text, onEvent, ac.signal)).then(
+        () => "",
+        (e) => `${pc.bold(pc.red("error:"))} ${plain(e)}`,
       );
-      draw();
-      if (out.length) r.commit(out);
+      flush();
+      if (err) commit([err]);
     }
+    clearInterval(timer);
     busy = false;
+    draw();
   };
   const onKey = (key: Key) => {
     if (key.kind === "text") input += key.text;
