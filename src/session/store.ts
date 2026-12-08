@@ -3,13 +3,31 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-export async function createSession(_opts: { cwd: string; model: string }) {
+export type Meta = {
+  id: string;
+  cwd: string;
+  model: string;
+  createdAt: string;
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  transcriptHash: string;
+  trackedCwd: string;
+};
+
+export async function createSession(o: { cwd: string; model: string }) {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   const id = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${randomBytes(2).toString("hex")}`;
   const dir = join(process.env.HOME || homedir(), ".mizero", "sessions", id);
   await mkdir(join(dir, "outputs"), { recursive: true });
-  return { id, dir };
+  const meta: Meta = { id, cwd: o.cwd, model: o.model, createdAt: d.toISOString(), turns: 0, inputTokens: 0, outputTokens: 0, transcriptHash: "", trackedCwd: o.cwd };
+  await saveMeta(dir, meta);
+  return { id, dir, meta };
+}
+
+export function saveMeta(dir: string, meta: Meta) {
+  return writeAtomic(join(dir, "meta.json"), JSON.stringify(meta, null, 2));
 }
 
 export async function writeAtomic(path: string, data: string) {

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { MAX_TRIES, withRetry } from "../llm/retry";
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
+import { type Meta, saveMeta } from "../session/store";
 import { saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import type { AgentEvent } from "./events";
@@ -19,7 +20,7 @@ export type Session = {
   maxChars: number;
   keyVar?: string;
   usage?: StreamEvent & { type: "usage" };
-  transcriptHash?: string;
+  meta: Meta;
 };
 
 export function plain(e: Error) {
@@ -53,7 +54,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
           if (e.type === "text" || e.type === "reasoning") emit(e);
         }
         if (usage) journal(s.dir, "usage", { input: usage.input, output: usage.output, cachedInput: usage.cachedInput });
-        return { content, reasoning, toolCalls, finish };
+        return { content, reasoning, toolCalls, finish, usage };
       },
       {
         signal,
@@ -63,9 +64,12 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         },
       },
     );
+    s.meta.turns = s.turn;
+    s.meta.inputTokens += r.usage?.input ?? 0;
+    s.meta.outputTokens += r.usage?.output ?? 0;
     await saveTranscript(join(s.dir, "transcript.last_good.json"), s.messages);
     s.messages.push({ role: "assistant", content: r.content, ...(r.reasoning && { reasoning: r.reasoning }), ...(r.toolCalls.length && { toolCalls: r.toolCalls }) });
-    s.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
     let call = 0;
     for (const c of r.toolCalls) {
       const a = parseBashArgs(c.arguments);
@@ -74,12 +78,14 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         c.name === "bash"
           ? await runBash(c.arguments, { dir: s.dir, turn: s.turn, call: ++call, cwd: s.cwd, timeoutS: s.timeoutS, maxChars: s.maxChars, keyVar: s.keyVar, signal }, a)
           : { content: `error: unknown tool ${c.name}`, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" };
-      s.cwd = out.cwd;
+      s.meta.trackedCwd = s.cwd = out.cwd;
       journal(s.dir, "tool", { id: c.id, command: typeof a === "string" ? "" : a.command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
       s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
+      await saveMeta(s.dir, s.meta);
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
-    if (r.toolCalls.length) s.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    if (r.toolCalls.length) s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    await saveMeta(s.dir, s.meta);
     signal.throwIfAborted();
     const joined = reply + r.content;
     if (!r.toolCalls.length && r.finish !== "length") return joined;

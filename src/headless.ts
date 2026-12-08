@@ -27,7 +27,8 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
     const { config, auth, keyVar } = await loadConfig({ model: o.model });
     await auth();
     const cwd = process.cwd();
-    ({ dir } = await createSession({ cwd, model: config.model }));
+    const session = await createSession({ cwd, model: config.model });
+    dir = session.dir;
     journal(dir, "start", { model: config.model, cwd, resumed: false });
     const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
     const reply = await submit(
@@ -43,6 +44,7 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
         timeoutS: config.bashTimeoutS,
         maxChars: config.toolOutputMaxChars,
         keyVar,
+        meta: session.meta,
       },
       prompt,
       emit,
