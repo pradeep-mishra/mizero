@@ -9,7 +9,13 @@ import { createSession } from "./session/store";
 
 export async function headless(prompt: string, o: { json: boolean; model?: string }) {
   const ac = new AbortController();
-  process.on("SIGINT", () => ac.abort());
+  let code = 130;
+  const stop = (c: number) => () => {
+    code = c;
+    ac.abort();
+  };
+  process.on("SIGINT", stop(130));
+  process.on("SIGTERM", stop(143));
   const emit = (e: AgentEvent) => {
     if (o.json) process.stdout.write(JSON.stringify(e) + "\n");
     else if (e.type === "tool_start") process.stderr.write(`$ ${e.command}\n`);
@@ -41,7 +47,10 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
     if (o.json) emit({ type: "done", reply });
     else process.stdout.write(reply + "\n");
   } catch (e) {
-    if (ac.signal.aborted) return void (process.exitCode = 130);
+    if (ac.signal.aborted) {
+      if (o.json) emit({ type: "error", kind: "aborted", message: "aborted" });
+      return void (process.exitCode = code);
+    }
     const message = (e as Error).message;
     if (o.json) emit({ type: "error", kind: e instanceof ProviderError ? e.kind : "fatal", message });
     else process.stderr.write(`error: ${message}\n`);

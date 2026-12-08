@@ -20,6 +20,7 @@ export type Session = {
 
 export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
   s.messages.push({ role: "user", content: text });
+  let reply = "";
   for (;;) {
     s.turn++;
     const r = await withRetry(
@@ -55,6 +56,8 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
     signal.throwIfAborted();
-    if (!r.toolCalls.length && r.finish !== "length") return r.content;
+    const joined = reply + r.content;
+    if (!r.toolCalls.length && r.finish !== "length") return joined;
+    reply = r.toolCalls.length ? "" : joined;
   }
 }
