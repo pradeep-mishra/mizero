@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -11,7 +11,7 @@ const dirs: string[] = [];
 
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();
-  for (const h of harnesses.splice(0)) await h.cleanup();
+  for (const h of harnesses.splice(0)) await h.cleanup().catch(() => {});
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -235,7 +235,7 @@ test("harness catches a leftover marker process and cleanup kills it", async () 
   const h = await harness();
   await sh(h, `${h.marker} >/dev/null 2>&1 &`);
   await expect(h.verify()).rejects.toThrow(/leftover/);
-  await h.cleanup();
+  await h.cleanup().catch(() => {});
   expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
 });
 
@@ -254,4 +254,142 @@ test("harness removes $R after saving evidence", async () => {
   const all = saved.map((f) => readFileSync(f, "utf8")).join("\n");
   expect(all).toContain("evidence-line");
   expect(all).toContain("req-body-xyz");
+});
+
+const a = (...ids: string[]) => ({ role: "assistant", content: "", tool_calls: ids.map(call) });
+const t = (id: string) => ({ role: "tool", tool_call_id: id, content: "x" });
+
+test("server answers 200 to valid tool exchanges, one batch or several", async () => {
+  const s = await serve([{ text: "a" }, { text: "b" }]);
+  for (const messages of [
+    [user, a("c1"), t("c1")],
+    [user, a("c1"), t("c1"), a("c2", "c3"), t("c3"), t("c2")],
+  ]) {
+    const res = await post(s.url, chat(messages));
+    expect(res.status).toBe(200);
+    await res.text();
+  }
+});
+
+test.each([
+  ["a duplicate result", [user, a("c1"), t("c1"), t("c1")]],
+  ["a stale result in a later batch", [user, a("c1"), t("c1"), a("c2"), t("c1"), t("c2")]],
+  ["a tool message after a user message", [user, a("c1"), t("c1"), user, t("c1")]],
+  ["an invalid role", [user, { role: "robot" }]],
+  ["a missing role", [user, { content: "x" }]],
+])("server answers 400 invariant to %s", async (_n, messages) => {
+  const s = await serve([{ text: "x" }]);
+  const res = await post(s.url, chat(messages));
+  expect(res.status).toBe(400);
+  expect(await res.text()).toContain("invariant");
+  expect(s.requests[0].invariant).toBe(true);
+});
+
+const withEnv = async (vars: Record<string, string | undefined>, fn: () => Promise<void>) => {
+  const old = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  for (const [k, v] of Object.entries(vars)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  try {
+    await fn();
+  } finally {
+    for (const [k, v] of Object.entries(old)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
+};
+
+test.each([
+  ["exit 2", 'printf "#!/bin/sh\nexit 2\n"'],
+  ["exit 3", 'printf "#!/bin/sh\nexit 3\n"'],
+  ["a missing binary", null],
+])("harness fails the leftover check when pgrep gives %s", async (_n, script) => {
+  const h = await harness();
+  const bin = mkdtempSync(join(tmpdir(), "kit-bin-"));
+  dirs.push(bin);
+  if (script) {
+    const r = spawnSync("sh", ["-c", `${script} > "${join(bin, "pgrep")}" && chmod +x "${join(bin, "pgrep")}"`]);
+    expect(r.status).toBe(0);
+  }
+  await withEnv({ PATH: bin }, async () => {
+    await expect(h.verify()).rejects.toThrow();
+  });
+});
+
+test("harness fails verify after a run killed by the timeout", async () => {
+  const h = await harness();
+  const r = await h.run(["-c", "sleep 5"], { bin: "/bin/sh", timeoutMs: 200 });
+  expect(r.signal).toBe("SIGKILL");
+  await expect(h.verify()).rejects.toThrow();
+});
+
+test("harness timeout kills the whole process group and run returns promptly", async () => {
+  const h = await harness();
+  const t0 = Date.now();
+  await h.run(["-c", `${h.marker} & ${h.marker}`], { bin: "/bin/sh", timeoutMs: 300 });
+  expect(Date.now() - t0).toBeLessThan(3000);
+  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+}, 15000);
+
+test("harness child env has no MIZERO_* but the canary, and no colour variables", async () => {
+  const h = await harness();
+  await withEnv(
+    { MIZERO_BASE_URL: "http://example.invalid/v1", MIZERO_MODEL: "x", MIZERO_BIN: "/bin/true", NO_COLOR: "1", FORCE_COLOR: "1" },
+    async () => {
+      const r = (await sh(h, "env")) as { stdout: string };
+      const names = r.stdout.split("\n").map((l) => l.split("=")[0]);
+      expect(names.filter((n) => n.startsWith("MIZERO_"))).toEqual(["MIZERO_API_KEY"]);
+      expect(names).not.toContain("NO_COLOR");
+      expect(names).not.toContain("FORCE_COLOR");
+      expect(r.stdout).toContain(`MIZERO_API_KEY=${h.canary}`);
+    },
+  );
+});
+
+test("harness cleanup runs verify so a forgotten verify still fails, and still tears down", async () => {
+  const h = await harness();
+  await sh(h, 'echo "$MIZERO_API_KEY"');
+  await expect(h.cleanup()).rejects.toThrow(/canary/);
+  expect(existsSync(h.root)).toBe(false);
+});
+
+test("harness cleanup passes after a clean run without verify being called", async () => {
+  const h = await harness([{ text: "ok" }]);
+  await sh(h, "echo hi");
+  await (await post(h.server.url, chat([user]))).text();
+  await expect(h.cleanup()).resolves.not.toThrow();
+});
+
+test("harness fails on the canary inside a fake-server request body", async () => {
+  const h = await harness([{ text: "ok" }]);
+  await (await post(h.server.url, chat([{ role: "user", content: `key ${h.canary}` }]))).text();
+  await expect(h.verify()).rejects.toThrow(/canary/);
+});
+
+test("harness flags a request after the script is exhausted", async () => {
+  const h = await harness([{ text: "ok" }]);
+  await (await post(h.server.url, chat([user]))).text();
+  await expect(h.verify()).resolves.not.toThrow();
+  await (await post(h.server.url, chat([user]))).text();
+  await expect(h.verify()).rejects.toThrow();
+});
+
+test("harness verify does not follow symlinks under home", async () => {
+  const h = await harness();
+  const outside = mkdtempSync(join(tmpdir(), "kit-outside-"));
+  dirs.push(outside);
+  writeFileSync(join(outside, "secret.txt"), h.canary);
+  mkdirSync(join(h.home, ".mizero", "sessions"), { recursive: true });
+  symlinkSync(join(outside, "secret.txt"), join(h.home, ".mizero", "sessions", "link.txt"));
+  await expect(h.verify()).resolves.not.toThrow();
+});
+
+test("harness evidence holds each run's exit code and signal", async () => {
+  const h = await harness();
+  const ev = mkdtempSync(join(tmpdir(), "kit-evidence-"));
+  dirs.push(ev);
+  await sh(h, "exit 42");
+  await sh(h, "kill -TERM $$");
+  await h.cleanup(ev);
+  const all = files(ev)
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
+  expect(all).toContain("42");
+  expect(all).toContain("SIGTERM");
 });
