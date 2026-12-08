@@ -54,7 +54,12 @@ test("comments: comment tokens: 0 in every source file and bin/mizero", () => {
   expect(total).toBe(0);
 });
 
-test("deps: dependency key sets match verify.md", () => {
+test("comments: no # comment line in test/pty_drive.py", () => {
+  const lines = readFileSync("test/pty_drive.py", "utf8").split("\n");
+  expect(lines.filter((l) => /^\s*#/.test(l) || l.includes(" #"))).toEqual([]);
+});
+
+test("deps:dependency key sets match verify.md", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(["picocolors", "string-width"]);
   const allowed = new Set(["typescript", "tsup", "vitest", "@types/node"]);

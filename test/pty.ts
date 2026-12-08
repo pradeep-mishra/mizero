@@ -1,0 +1,57 @@
+import { fileURLToPath } from "node:url";
+import stringWidth from "string-width";
+import type { createHarness } from "./harness";
+
+type Step = { until?: string; after?: number; send?: string; cols?: number; rows?: number };
+type Spec = { bin: string; args: string[]; cols: number; rows: number; steps: Step[]; timeoutMs: number };
+type Result = { exit: number; marks: number[]; icanon: boolean; echo: boolean };
+
+const driver = fileURLToPath(new URL("./pty_drive.py", import.meta.url));
+
+export async function drive(h: Awaited<ReturnType<typeof createHarness>>, spec: Spec) {
+  const r = await h.run([driver, JSON.stringify(spec)], { bin: "python3", timeoutMs: spec.timeoutMs + 3000 });
+  return { ...r, ...(JSON.parse(r.stderr.trim().split("\n").pop()!) as Result) };
+}
+
+export function screen(bytes: string, cols: number, rows: number) {
+  const buf: string[][] = [[]];
+  let top = 0;
+  let y = 0;
+  let x = 0;
+  let cursorVisible = true;
+  const down = () => {
+    y++;
+    buf[y] ??= [];
+    if (y - top >= rows) top++;
+  };
+  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+    const n = Number(params) || 1;
+    if (cmd === "A") y = Math.max(top, y - n);
+    else if (cmd === "B") for (let i = 0; i < n && y < top + rows - 1; i++) down();
+    else if (cmd === "C") x = Math.min(cols - 1, x + n);
+    else if (cmd === "D") x = Math.max(0, x - n);
+    else if (cmd === "G") x = Math.min(cols - 1, n - 1);
+    else if (cmd === "K") buf[y].length = params === "2" ? 0 : Math.min(x, buf[y].length);
+    else if (cmd === "J") {
+      buf[y].length = Math.min(x, buf[y].length);
+      buf.length = y + 1;
+    } else if (params === "?25") cursorVisible = cmd === "h";
+    else if (cmd) continue;
+    else if (t === "\r") x = 0;
+    else if (t === "\n") down();
+    else if (t === "\b") x = Math.max(0, x - 1);
+    else {
+      const w = stringWidth(t);
+      if (!w) continue;
+      if (x + w > cols) {
+        x = 0;
+        down();
+      }
+      buf[y][x] = t;
+      if (w === 2) buf[y][x + 1] = "";
+      x += w;
+    }
+  }
+  const lines = buf.map((r) => Array.from(r, (c) => c ?? " ").join("").trimEnd());
+  return { lines, cursor: { row: y - top, col: x }, cursorVisible };
+}

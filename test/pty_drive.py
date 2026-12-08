@@ -1,0 +1,49 @@
+import fcntl, json, os, pty, select, signal, struct, sys, termios, time
+
+spec = json.loads(sys.argv[1])
+
+
+def size(fd, rows, cols):
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+
+pid, fd = pty.fork()
+if pid == 0:
+    size(0, spec["rows"], spec["cols"])
+    os.execvp(spec["bin"], [spec["bin"]] + spec.get("args", []))
+
+rec = b""
+marks = []
+steps = spec["steps"]
+last = time.time()
+deadline = last + spec["timeoutMs"] / 1000
+while time.time() < deadline:
+    if len(marks) < len(steps):
+        s = steps[len(marks)]
+        seen = "until" not in s or s["until"].encode() in rec[marks[-1] if marks else 0:]
+        if seen and time.time() - last >= s.get("after", 0) / 1000:
+            marks.append(len(rec))
+            last = time.time()
+            if "cols" in s or "rows" in s:
+                size(fd, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
+            if "send" in s:
+                os.write(fd, s["send"].encode())
+            continue
+    if select.select([fd], [], [], 0.02)[0]:
+        try:
+            data = os.read(fd, 65536)
+        except OSError:
+            data = b""
+        if not data:
+            break
+        rec += data
+        sys.stdout.buffer.write(data)
+        sys.stdout.flush()
+
+try:
+    os.killpg(pid, signal.SIGKILL)
+except OSError:
+    pass
+status = os.waitpid(pid, 0)[1]
+attr = termios.tcgetattr(fd)
+sys.stderr.write(json.dumps({"exit": os.waitstatus_to_exitcode(status), "marks": marks, "icanon": bool(attr[3] & termios.ICANON), "echo": bool(attr[3] & termios.ECHO)}) + "\n")
