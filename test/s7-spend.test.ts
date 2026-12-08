@@ -101,6 +101,14 @@ test("t6: charge NaN throws and leaves the spend file unchanged", () => {
   expect(readFileSync(file, "utf8")).toBe(before);
 });
 
+test("t6: charge with a negative amount throws and leaves the spend file unchanged", () => {
+  const file = tempFile();
+  charge(file, 4.1);
+  const before = readFileSync(file, "utf8");
+  expect(() => charge(file, -1)).toThrow();
+  expect(readFileSync(file, "utf8")).toBe(before);
+});
+
 test("t6: spendOf skips a half-written last line and sums the good rows", () => {
   const text = '{"type":"usage","input":1000,"output":10}\n{"type":"usage","input":1000,"output":10}\n{"type":"usa';
   expect(spendOf(text)).toBeCloseTo(2 * (1000 * 4 + 10 * 20) / 1e6, 9);
