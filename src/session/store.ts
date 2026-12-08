@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { valid } from "./transcript";
@@ -56,5 +56,6 @@ export async function writeAtomic(path: string, data: string) {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   await writeFile(tmp, data);
+  if ((await stat(path).catch(() => null))?.isDirectory()) await rm(path, { recursive: true });
   await rename(tmp, path);
 }
