@@ -251,3 +251,19 @@ test("plain headless: a compacting run prints one stderr line with the compactio
   const hits = F.stderr.split("\n").filter((l) => l.includes("compacted the conversation"));
   expect([F.status, F.h.server.requests.length, hits.length]).toEqual([0, 29, 1]);
 });
+
+let G: Awaited<ReturnType<typeof go>>;
+
+beforeAll(async () => {
+  G = await go(56000, live((k) => (k < 50 ? { toolCalls: [call(`w${k}`)] } : { text: final })));
+}, 200000);
+
+afterAll(async () => {
+  await save(G, join(base, "large-window"));
+}, 30000);
+
+test("path 7: contextWindow 56000, 50 steps, no usage: the request after the first summary keeps a 18,000-22,000 token tail", () => {
+  const s = summaryIdx(G.h)[0] ?? -1;
+  const kept = Math.round(wire(G.h, s + 1).slice(1).reduce((n, m) => n + size(m), 0));
+  expect([G.status, s >= 0, kept >= 18000 && kept <= 22000 ? "ok" : kept, G.h.server.requests.some((r) => r.invariant), G.events.at(-1)?.reply === final]).toEqual([0, true, "ok", false, true]);
+});
