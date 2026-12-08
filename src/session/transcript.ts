@@ -24,6 +24,13 @@ export async function saveTranscript(path: string, messages: Message[]) {
   return sha(data);
 }
 
+export function place(out: Message[], m: Message & { role: "tool" }) {
+  let i = out.findIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
+  if (i < 0) return;
+  while (out[i + 1]?.role === "tool") i++;
+  out.splice(i + 1, 0, m);
+}
+
 export async function reload(dir: string, hash: string, messages: Message[], saved: number) {
   if (!hash) return;
   try {
@@ -34,12 +41,7 @@ export async function reload(dir: string, hash: string, messages: Message[], sav
     const out = [...file];
     for (const m of messages.slice(saved)) {
       if (m.role !== "tool") out.push(m);
-      else {
-        let i = out.findIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
-        if (i < 0) continue;
-        while (out[i + 1]?.role === "tool") i++;
-        out.splice(i + 1, 0, m);
-      }
+      else place(out, m);
     }
     journal(dir, "transcript_edit", { before: saved, after: file.length });
     return { messages: out, note: `[harness] transcript.json was edited: ${saved} messages before, ${file.length} after` };
