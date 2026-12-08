@@ -23,27 +23,30 @@ async function readFileConfig(path: string): Promise<Record<string, unknown>> {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw new Error(`cannot read ${path}`);
   }
+  let data: unknown;
   try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`invalid JSON in ${path}`);
-  }
+    data = JSON.parse(text);
+  } catch {}
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`invalid JSON in ${path}`);
+  return data as Record<string, unknown>;
 }
 
 export async function loadConfig(flags: Partial<Config> = {}) {
   const env = process.env;
-  const { apiKey, ...file } = await readFileConfig(join(env.HOME ?? homedir(), ".mizero", "config.json"));
+  const { apiKey, ...file } = await readFileConfig(join(env.HOME || homedir(), ".mizero", "config.json"));
   const fromEnv = {
     ...(env.MIZERO_PROVIDER && { provider: env.MIZERO_PROVIDER }),
     ...(env.MIZERO_BASE_URL && { baseURL: env.MIZERO_BASE_URL }),
     ...(env.MIZERO_MODEL && { model: env.MIZERO_MODEL }),
   };
-  const config: Config = { ...DEFAULTS, ...(file as Partial<Config>), ...fromEnv, ...flags };
+  const config: Config = { ...DEFAULTS, ...(file as Partial<Config>), ...fromEnv, ...Object.fromEntries(Object.entries(flags).filter(([, v]) => v !== undefined)) };
   if (config.provider !== "chat-completions") throw new Error(`unknown provider: ${config.provider}`);
-  const keyVar = typeof apiKey === "string" && apiKey.startsWith("$") ? apiKey.slice(1) : undefined;
+  const ref = typeof apiKey === "string" && apiKey.startsWith("$");
+  const keyVar = ref ? (apiKey as string).slice(1) || undefined : undefined;
+  const key = env.MIZERO_API_KEY || (ref ? keyVar && env[keyVar] : typeof apiKey === "string" ? apiKey : undefined);
+  const missing = `no API key: set ${keyVar ? `$${keyVar}, ` : ""}apiKey in ~/.mizero/config.json or MIZERO_API_KEY`;
   const auth = async () => {
-    const key = env.MIZERO_API_KEY || (keyVar ? env[keyVar] : typeof apiKey === "string" ? apiKey : undefined);
-    if (!key) throw new Error("no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY");
+    if (!key) throw new Error(missing);
     return { authorization: `Bearer ${key}` };
   };
   return { config, auth, keyVar };
