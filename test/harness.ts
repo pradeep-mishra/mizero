@@ -41,8 +41,8 @@ export async function createHarness(script: Step[] = []) {
     if (child.pid) groups.push(child.pid);
     const r: Run = { stdout: "", stderr: "", status: null, signal: null, timedOut: false, done: false };
     runs.push(r);
-    child.stdout!.on("data", (d) => (r.stdout += d));
-    child.stderr!.on("data", (d) => (r.stderr += d));
+    child.stdout!.setEncoding("utf8").on("data", (d) => (r.stdout += d));
+    child.stderr!.setEncoding("utf8").on("data", (d) => (r.stderr += d));
     const promise = new Promise<Run>((resolve) => {
       const timer = setTimeout(() => {
         r.timedOut = true;

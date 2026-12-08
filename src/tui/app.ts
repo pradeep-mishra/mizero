@@ -9,7 +9,7 @@ import { ProviderError } from "../llm/types";
 import { journal } from "../session/journal";
 import { createInput } from "./input";
 import { createMarkdown, visible } from "./markdown";
-import { createRenderer } from "./renderer";
+import { createRenderer, wrap } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
 const tilde = (p: string, h = homedir()) => (p === h || p.startsWith(h + "/") ? "~" + p.slice(h.length) : p);
@@ -143,7 +143,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
     else if (key.kind === "down") input.down();
     else if (key.kind === "esc") busy && ac.abort();
     else if (key.kind === "ctrl-o") {
-      if (thought) commit(thought.split("\n").map((l) => pc.dim("  " + visible(l))));
+      if (thought) commit(thought.split("\n").flatMap((l) => wrap(visible(l), t.columns - 2).map((w) => pc.dim("  " + w))));
       thought = "";
     } else if (input.text === "/exit") return exit(0, busy ? "aborted" : "done");
     else if (input.text) {
