@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import pc from "picocolors";
 import type { AgentEvent } from "../agent/events";
 import { compactNow, plain, type Session, submit } from "../agent/loop";
@@ -6,6 +7,10 @@ import { setup } from "../headless";
 import { journal } from "../session/journal";
 import { createRenderer } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
+
+const tilde = (p: string, h = homedir()) => (p === h || p.startsWith(h + "/") ? "~" + p.slice(h.length) : p);
+
+const clean = (text: string) => text.replace(/\t/g, "  ").replace(/\x1b\[[\d;?]*[ -/]*[@-~]|[\x00-\x09\x0b-\x1f\x7f]/g, "");
 
 export async function app() {
   let s: Session;
@@ -19,7 +24,7 @@ export async function app() {
   const queue: string[] = [];
   let input = "";
   let busy = false;
-  const status = () => pc.dim(`${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${s.cwd}`);
+  const status = () => pc.dim(`${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${tilde(s.cwd)}`);
   const draw = () => r.setLive([status(), "> " + input]);
   const exit = (code: number) => {
     ac.abort();
@@ -34,11 +39,11 @@ export async function app() {
       r.commit([pc.bold("> " + text)]);
       const emit = (e: AgentEvent) => e.type === "notice" && r.commit([pc.dim(e.text)]);
       const out = await (text === "/compact" ? compactNow(s, emit, ac.signal).then(() => "") : submit(s, text, emit, ac.signal)).then(
-        (reply) => (reply ? reply.split("\n") : []),
+        (reply) => (reply ? clean(reply).replace(/\n+$/, "").split("\n") : []),
         (e) => [`${pc.bold(pc.red("error:"))} ${plain(e)}`],
       );
       draw();
-      r.commit(out);
+      if (out.length) r.commit(out);
     }
     busy = false;
   };
@@ -59,5 +64,7 @@ export async function app() {
   const t = startTerminal(onKey);
   const r = createRenderer(t);
   process.on("SIGTERM", () => exit(143));
+  process.on("SIGINT", () => exit(130));
+  process.on("SIGHUP", () => exit(129));
   draw();
 }
