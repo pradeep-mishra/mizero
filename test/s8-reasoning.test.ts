@@ -34,12 +34,23 @@ const stepsB = [
   { after: 500, send: "/exit" },
   { after: 300, send: "\r" },
 ];
+const long = Array.from({ length: 36 }, (_, i) => `word${String(i).padStart(2, "0")}`).join(" ");
+const stepsC = [
+  { until: "> ", send: "go" },
+  { after: 300, send: "\r" },
+  { until: "answer" },
+  { after: 400, send: "\x0f" },
+  { after: 500, send: "/exit" },
+  { after: 300, send: "\r" },
+];
 const term = { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols, rows, timeoutMs: 15000 };
 
 let hA: H;
 let hB: H;
 let A: D;
 let B: D;
+let hC: H;
+let C: D;
 
 const keep = (h: H, out: string) => {
   const root = join(h.home, ".mizero", "sessions");
@@ -53,13 +64,17 @@ beforeAll(async () => {
   A = await drive(hA, { ...term, steps: stepsA });
   hB = await createHarness([{ text: "plain" }]);
   B = await drive(hB, { ...term, steps: stepsB });
-}, 60000);
+  hC = await createHarness([{ reasoning: long, text: "answer" }]);
+  C = await drive(hC, { ...term, steps: stepsC });
+}, 90000);
 
 afterAll(async () => {
   if (hA) keep(hA, join(base, "a"));
   if (hB) keep(hB, join(base, "b"));
+  if (hC) keep(hC, join(base, "c"));
   await hA?.cleanup(join(base, "a"));
   await hB?.cleanup(join(base, "b"));
+  await hC?.cleanup(join(base, "c"));
 }, 30000);
 
 const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
@@ -109,13 +124,36 @@ test("break-it: the second Ctrl+O commits nothing", () => {
   expect(view(A).filter((l) => l.startsWith("  R1:")).length).toBe(1);
 });
 
+test("path 4: a reasoning line wider than the window expands to rows that are all dim, indented 2, at most 100 wide", () => {
+  expect(C.marks.length).toBe(stepsC.length);
+  const ls = view(C, 4);
+  const a = ls.indexOf("answer");
+  expect(a).toBeGreaterThanOrEqual(0);
+  const want = long.replace(/ /g, "");
+  const block: string[] = [];
+  for (let i = a + 1, got = ""; got.length < want.length && i < ls.length; i++) {
+    block.push(ls[i]);
+    got += ls[i].replace(/ /g, "");
+  }
+  expect(block.join("").replace(/ /g, "")).toBe(want);
+  expect(block.length).toBeGreaterThan(1);
+  for (const r of block) expect([r.startsWith("  "), r.length <= cols], JSON.stringify(r)).toEqual([true, true]);
+  let dim = false;
+  const plain: string[] = [];
+  for (const [, p, ch] of bytes(C, C.marks[3], C.marks[4]).matchAll(/\x1b\[([\d;]*)m|\x1b\[[?\d;]*[A-Za-z]|([\s\S])/gu)) {
+    if (p !== undefined) for (const c of p.split(";")) dim = c === "2" ? true : c === "" || c === "0" || c === "22" ? false : dim;
+    else if (ch && ch.trim() && !dim) plain.push(ch);
+  }
+  expect(plain.join("")).not.toContain("word");
+});
+
 test("path 4: with no reasoning, no 'thought for' line and Ctrl+O commits nothing", () => {
   expect(B.stdout.includes("thought for")).toBe(false);
   expect(view(B, 4)).toEqual(view(B, 3));
 });
 
 test("exit 0 with the terminal restored in both runs", () => {
-  for (const r of [A, B]) {
+  for (const r of [A, B, C]) {
     const v = screen(bytes(r), cols, rows);
     expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible }).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true });
   }
