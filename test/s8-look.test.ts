@@ -1,0 +1,306 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import stringWidth from "string-width";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { Step } from "./fake-server";
+import { createHarness } from "./harness";
+import { drive, screen } from "./pty";
+
+type H = Awaited<ReturnType<typeof createHarness>>;
+type D = Awaited<ReturnType<typeof drive>>;
+
+const base = join(".ril", "evidence", "S8", process.env.EVIDENCE_VERSION ?? "local", "t10");
+const model = "anthropic/claude-opus-5.5";
+const bin = process.env.MIZERO_BIN!;
+const cols = 100;
+const rows = 30;
+const line = (tag: string, n: number) => (tag + "abcdefghij".repeat(n)).slice(0, n);
+const reasoning = [line("R1:", 1599), line("R2:", 1599), line("R3:", 1600)].join("\n");
+const frame = (delta: object) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`);
+const md = ["# Title\nuse `code` here\n```\nlet a = 1\n```\n- item\ndo", "ne now"];
+const prompt = "run this command? [y/N] enter or n refuses, esc aborts the turn";
+const script = (): Step[] => [
+  {
+    reasoning,
+    toolCalls: [{ id: "call_1", name: "bash", arguments: JSON.stringify({ command: "seq 1 8", description: "Count to eight" }) }],
+    split: [frame({ reasoning })],
+    gapMs: 800,
+  },
+  { text: md, split: [frame({ content: md[0] })], gapMs: 800, usage: { prompt_tokens: 2100, completion_tokens: 42 } },
+  { status: 401, body: '{"error":{"message":"bad key"}}' },
+];
+const steps = [
+  { until: "> ", send: "go" },
+  { after: 300, send: "\r" },
+  { after: 400 },
+  { until: "run this command?" },
+  { after: 400, send: "y" },
+  { until: "let a = 1" },
+  { after: 300 },
+  { until: "out 42" },
+  { after: 300, send: "\x0f" },
+  { after: 500, send: "again" },
+  { after: 300, send: "\r" },
+  { until: "error:" },
+  { after: 400, send: "/exit" },
+  { after: 300, send: "\r" },
+];
+const [typedM, thinkM, confirmM, streamM, ctrlO, afterO, endM] = [1, 2, 4, 6, 8, 9, 12];
+const probes = Array.from({ length: 30 }, () => ({ after: 50 }));
+const exitKeys = [{ until: "> ", after: 300, send: "/exit" }, { after: 300, send: "\r" }];
+const term = (env: string[], extra: string[] = []) => ({ bin: "env", args: ["TERM=xterm-256color", ...env, bin, ...extra], cols, rows });
+
+let hC: H;
+let hN: H;
+let hS: H;
+let C: D;
+let N: D;
+let S: D;
+let Rs: D;
+let colorId = "";
+let work = "";
+
+const sessions = (h: H) => {
+  const root = join(h.home, ".mizero", "sessions");
+  return existsSync(root) ? readdirSync(root).map((id) => join(root, id)) : [];
+};
+const keep = (dir: string | undefined, out: string) => {
+  mkdirSync(out, { recursive: true });
+  if (dir) for (const f of ["transcript.json", "journal.jsonl", "meta.json"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(out, f));
+};
+
+beforeAll(async () => {
+  hC = await createHarness(script());
+  work = realpathSync(hC.work);
+  C = await drive(hC, { ...term([], ["--confirm"]), steps, timeoutMs: 20000 });
+  colorId = basename(sessions(hC)[0] ?? "");
+  Rs = await drive(hC, { ...term([], ["--resume"]), steps: exitKeys, timeoutMs: 8000 });
+  hN = await createHarness(script());
+  N = await drive(hN, { ...term(["NO_COLOR=1"], ["--confirm"]), steps, timeoutMs: 20000 });
+  hS = await createHarness([]);
+  S = await drive(hS, { ...term([]), steps: [...probes, { after: 100, send: "/exit" }, { after: 300, send: "\r" }], timeoutMs: 8000 });
+}, 120000);
+
+afterAll(async () => {
+  if (hC) keep(sessions(hC).find((d) => basename(d) === colorId), join(base, "look-color"));
+  if (hN) keep(sessions(hN)[0], join(base, "look-nocolor"));
+  mkdirSync(join(base, "look"), { recursive: true });
+  if (S && C) {
+    const first = probes.findIndex((_, i) => S.marks[i] !== undefined && Buffer.from(S.stdout).subarray(0, S.marks[i]).toString().includes("> "));
+    writeFileSync(
+      join(base, "look", "timing.json"),
+      JSON.stringify({ startupToPromptMsUpperBound: first < 0 ? null : (first + 1) * 50, probeStepMs: 50, bytesWithin400msOfEnter: (C.marks[thinkM] ?? 0) - (C.marks[typedM] ?? 0) }, null, 2),
+    );
+  }
+  await hC?.cleanup(join(base, "look-color"));
+  await hN?.cleanup(join(base, "look-nocolor"));
+  await hS?.cleanup(join(base, "look-startup"));
+}, 60000);
+
+const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
+const view = (r: D, i?: number) => screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows);
+const isStatus = (l: string) => /^[⠀-⣿] (esc to stop|thinking…)/u.test(l) || l.startsWith(`${model} ·`);
+const liveTop = (lines: string[]) => {
+  let t = lines.findIndex(isStatus);
+  if (t > 0 && lines[t - 1].startsWith("run this command?")) t--;
+  return t;
+};
+const statusRows = (ctx: string, inn: string, out: string) => {
+  const cs = Array.from(`${model} · ${ctx}/200k · in ${inn} out ${out} · ${work}`);
+  const out_: string[] = [];
+  for (let i = 0; i < cs.length; i += cols) out_.push(cs.slice(i, i + cols).join("").trimEnd());
+  return out_;
+};
+const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
+const plain = (s: string) => s.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "");
+const restored = (r: D) => {
+  const v = view(r);
+  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.some((l) => l === ">"), status: v.lines.some(isStatus) };
+};
+const marked = [typedM, thinkM, confirmM, streamM, ctrlO, afterO, endM];
+const src = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? src(p) : /\.(ts|mts|mjs)$/.test(e.name) ? [p] : [];
+  });
+const files = src("src").map((f) => ({ f, t: readFileSync(f, "utf8") }));
+const esc = "(?:\\\\x1b|\\\\x1B|\\\\u001b|\\\\u001B|\\\\u\\{1b\\}|\\\\u\\{1B\\}|\\\\033|\\\\e|\\x1b)\\[";
+
+test("every step fired in the colour, NO_COLOR, resume and startup runs", () => {
+  expect([C.marks.length, N.marks.length, Rs.marks.length, S.marks.length]).toEqual([steps.length, steps.length, exitKeys.length, probes.length + 2]);
+});
+
+test("rule 1: committed lines never change after commit", () => {
+  marked.forEach((a, k) => {
+    const va = view(C, a).lines;
+    const n = Math.max(0, liveTop(va) - 1);
+    for (const b of marked.slice(k + 1)) expect(view(C, b).lines.slice(0, n), `mark ${a} vs ${b}`).toEqual(va.slice(0, n));
+  });
+});
+
+test("rule 2: live region order is partial line, status, input; the confirm prompt sits above the status", () => {
+  const s = view(C, streamM).lines;
+  const st = s.findIndex(isStatus);
+  expect(s[st - 1]).toBe("do");
+  expect(s.at(-1)).toBe(">");
+  expect(s.slice(st + 1, -1).some((l) => l.startsWith(">") || isStatus(l))).toBe(false);
+  const c = view(C, confirmM).lines;
+  const ct = c.findIndex(isStatus);
+  expect(c[ct - 1]).toBe(prompt);
+  expect(c[ct - 2]).toBe("  $ seq 1 8");
+  expect(c.at(-1)).toBe(">");
+});
+
+test("rule 3: no box-drawing character except '│'", () => {
+  for (const r of [C, N, Rs, S]) expect(plain(r.stdout).replace(/│/g, "").match(/[─-╿]/g)).toBe(null);
+});
+
+test("rule 4: no screen line wider than 100 and the live region never taller than 30 rows", () => {
+  for (const r of [C, N])
+    for (let i = 0; i < r.marks.length; i++) {
+      const v = view(r, i).lines;
+      for (const l of v) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
+      const t = liveTop(v);
+      if (t >= 0) expect(v.length - t, `mark ${i}`).toBeLessThanOrEqual(rows);
+    }
+});
+
+test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in terminal.ts and renderer.ts", () => {
+  const m = new RegExp(esc + "[\\d;]*m");
+  expect(files.filter((x) => m.test(x.t)).map((x) => x.f)).toEqual([]);
+  const c = new RegExp(esc + "[?\\d;]*[A-Za-ln-z]");
+  const ok = new Set([join("src", "tui", "terminal.ts"), join("src", "tui", "renderer.ts")]);
+  expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
+});
+
+test("rule 6: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 36, 39, never 7", () => {
+  const codes = new Set(sgr(C.stdout));
+  expect(codes.size > 0).toBe(true);
+  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "36", "39"].includes(c))).toEqual([]);
+});
+
+test("rule 7: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
+  const re = /\b(NO_COLOR|FORCE_COLOR|TERM)\b/;
+  expect(files.filter((x) => ![join("src", "tools", "bash.ts"), join("src", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
+  expect(files.filter((x) => /createColors/.test(x.t)).map((x) => x.f)).toEqual([]);
+  expect(sgr(N.stdout)).toEqual([]);
+});
+
+test("rule 8: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '> ' sit on the same rows as in the colour run", () => {
+  const at = (r: D, m: number, f: (l: string) => boolean) => view(r, m).lines.flatMap((l, i) => (f(l) ? [i] : []));
+  const checks: [number, (l: string) => boolean][] = [
+    [confirmM, (l) => l.startsWith("run this command?")],
+    [endM, (l) => l.startsWith("error:")],
+    [endM, (l) => l.startsWith("  [exit ")],
+    [endM, (l) => l.startsWith("> ")],
+  ];
+  for (const [m, f] of checks) {
+    const c = at(C, m, f);
+    expect(c.length > 0).toBe(true);
+    expect(at(N, m, f)).toEqual(c);
+  }
+});
+
+test("rule 9: the user message is bold with '> '", () => {
+  expect(C.stdout.includes("\x1b[1m> go")).toBe(true);
+  expect(view(C, endM).lines.includes("> go")).toBe(true);
+});
+
+test("rule 10: heading bold, `code` cyan, fence lines dim with '│ ', bullet '- item' plain", () => {
+  expect(/\x1b\[1m(?:# )?Title/.test(C.stdout)).toBe(true);
+  expect(/\x1b\[36m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
+  expect((C.stdout.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(3);
+  expect(/\x1b\[2m│ [^\n]*let a = 1/.test(C.stdout)).toBe(true);
+  const row = C.stdout.split("\n").find((l) => l.includes("- item")) ?? "";
+  expect(row.length > 0 && sgr(row).length === 0).toBe(true);
+});
+
+test("rule 11: tool block '● ' bold description, dim '  $ seq 1 8', last 6 output lines dim, dim '  [exit 0, Xs]'", () => {
+  const v = view(C, endM).lines;
+  const i = v.indexOf("● Count to eight");
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(v.slice(i + 1, i + 8)).toEqual(["  $ seq 1 8", "  3", "  4", "  5", "  6", "  7", "  8"]);
+  expect(/^  \[exit 0, [\d.]+s\]$/.test(v[i + 8] ?? "")).toBe(true);
+  expect(/(● \x1b\[1m|\x1b\[1m● )Count to eight/.test(C.stdout)).toBe(true);
+  expect(C.stdout.includes("\x1b[2m  $ seq 1 8")).toBe(true);
+  expect(C.stdout.includes("\x1b[2m  8")).toBe(true);
+  expect(/\x1b\[2m  \[exit 0, /.test(C.stdout)).toBe(true);
+});
+
+test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens (ctrl+o to expand)', Ctrl+O commits the text dim and indented 2", () => {
+  expect(view(C, thinkM).lines.some((l) => /^[⠀-⣿] thinking… 1\.2k tokens · esc to stop · /u.test(l))).toBe(true);
+  const v = view(C, afterO).lines;
+  const t = v.indexOf("thought for 1.2k tokens (ctrl+o to expand)");
+  expect(t).toBeGreaterThanOrEqual(0);
+  expect(C.stdout.includes("\x1b[2mthought for 1.2k tokens (ctrl+o to expand)")).toBe(true);
+  const r = ["R1:", "R2:", "R3:"].map((p) => v.findIndex((l) => l.startsWith("  " + p)));
+  expect(r.every((k, j) => k > t && (j === 0 || k > r[j - 1]))).toBe(true);
+  expect(C.stdout.includes("\x1b[2m  R1:")).toBe(true);
+});
+
+test("rule 13: status line dim 'model · ctx/window · in X out Y · cwd', with '<frame> esc to stop · ' while a turn runs", () => {
+  const v = view(C, 0);
+  expect(v.lines).toEqual([...statusRows("0", "0", "0"), ">"]);
+  expect(C.stdout.includes(`\x1b[2m${model} ·`)).toBe(true);
+  expect(view(C, streamM).lines.some((l) => /^[⠀-⣿] esc to stop · anthropic\/claude-opus-5\.5 · /u.test(l))).toBe(true);
+});
+
+test("rule 14: input line '> go' with the cursor after the last typed character, no SGR 7", () => {
+  const v = view(C, typedM);
+  expect(v.lines.at(-1)).toBe("> go");
+  expect(v.lines[v.cursor.row]).toBe("> go");
+  expect(v.cursor.col).toBe(4);
+  expect(sgr(C.stdout).includes("7")).toBe(false);
+});
+
+test("renderer diff: typing with an unchanged status line writes the input but no status text", () => {
+  const b = bytes(C, C.marks[0], C.marks[typedM]);
+  expect(plain(b).includes("go")).toBe(true);
+  expect(b.includes(model)).toBe(false);
+  expect(b.includes(work)).toBe(false);
+});
+
+test("rule 15:something is drawn after Enter before the next mark (time reported in timing.json, not asserted)", () => {
+  expect(C.marks[thinkM]).toBeGreaterThan(C.marks[typedM]);
+});
+
+test("rule 16: one 'error:' line, bold red, no stack frame, no key", () => {
+  const v = view(C, endM).lines;
+  expect(v.filter((l) => l.startsWith("error:")).length).toBe(1);
+  expect(v.some((l) => /^\s+at /.test(l))).toBe(false);
+  const lead = /((?:\x1b\[[\d;]*m)+)error:/.exec(C.stdout)?.[1] ?? "";
+  expect(new Set(sgr(lead))).toEqual(new Set(["1", "31"]));
+  expect(C.stdout.includes(hC.canary)).toBe(false);
+});
+
+test("rule 17: confirm prompt yellow 'run this command?', bold '[y/N]', dim hint; 'y' runs the command", () => {
+  expect(C.stdout.includes("\x1b[33mrun this command?")).toBe(true);
+  expect(C.stdout.includes("\x1b[1m[y/N]")).toBe(true);
+  expect(C.stdout.includes("\x1b[2menter or n refuses, esc aborts the turn")).toBe(true);
+  expect(view(C, endM).lines.includes("  8")).toBe(true);
+});
+
+test("rule 18: resume prints one dim 'resumed session <id> · N turns · <cwd>' line before the live region", () => {
+  const v = view(Rs, 0).lines;
+  const st = v.findIndex(isStatus);
+  const m = /^resumed session (\S+) · (\d+) turns? · (.+)$/.exec(v.slice(0, st).join(""));
+  expect(m?.[1]).toBe(colorId);
+  expect([work, hC.work]).toContain(m?.[3]);
+  expect(Rs.stdout.includes("\x1b[2mresumed session ")).toBe(true);
+});
+
+test("rule 19: terminal restored after /exit in every run", () => {
+  for (const r of [C, N, Rs, S]) expect(restored(r)).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true, input: false, status: false });
+});
+
+test("rule 20: no internal jargon, log level or emoji in any run", () => {
+  for (const r of [C, N, Rs, S]) {
+    const t = plain(r.stdout);
+    expect(t.match(/retryable|overflow|rejected_input|fatal|\b(ERR|WARN|INFO|DEBUG)\b/g)).toBe(null);
+    expect(t.match(/\p{Extended_Pictographic}/gu)).toBe(null);
+  }
+});
+
+test("rule 21: non-ASCII limited to '●' '│' '·' '…' and braille spinner frames", () => {
+  for (const r of [C, N, Rs, S]) expect([...new Set(plain(r.stdout).match(/[^\x00-\x7f]/gu) ?? [])].filter((c) => !"●│·…".includes(c) && !/[⠀-⣿]/u.test(c))).toEqual([]);
+});

@@ -1,0 +1,271 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import stringWidth from "string-width";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createHarness } from "./harness";
+import { drive, screen } from "./pty";
+
+type H = Awaited<ReturnType<typeof createHarness>>;
+type D = Awaited<ReturnType<typeof drive>>;
+type Row = { c: string[]; soft: boolean };
+type Size = { at: number; cols: number; rows: number };
+
+const base = join(".ril", "evidence", "S8", process.env.EVIDENCE_VERSION ?? "local", "t10");
+const model = "anthropic/claude-opus-5.5";
+const bin = process.env.MIZERO_BIN!;
+const text = Array.from({ length: 30 }, (_, i) => `r${String(i + 1).padStart(2, "0")} ${"x".repeat(71)}\n`).join("");
+const cuts = [0, ...Array.from({ length: 9 }, (_, i) => (i + 1) * 3 * 76 + 37), text.length];
+const parts = cuts.slice(0, -1).map((c, i) => text.slice(c, cuts[i + 1]));
+const frames = parts.map((t) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: t } }] })}\n\n`));
+const split = frames.slice(0, -1).map((_, i) => frames.slice(0, i + 1).reduce((a, b) => a + b, 0));
+const reply = { text: parts, split, gapMs: 300, usage: { prompt_tokens: 3000, completion_tokens: 77 } };
+const flips = Array.from({ length: 20 }, (_, i) => ({ after: 100, cols: i % 2 ? 140 : 60 }));
+const stepsA = [
+  { until: "> ", send: "go" },
+  { after: 300, send: "\r" },
+  { after: 100, send: "a1" },
+  { after: 50, send: "\x1b\r" },
+  { after: 50, send: "a2" },
+  { after: 50, send: "\x1b\r" },
+  { after: 50, send: "a3" },
+  ...flips,
+  { after: 150, cols: 20 },
+  { after: 150, cols: 300 },
+  { after: 150, cols: 100, rows: 5 },
+  { after: 1000 },
+  { after: 800 },
+  { after: 300, send: "\x03" },
+  { after: 300, send: "\x03" },
+];
+const typed = 7;
+const endMark = stepsA.length - 3;
+
+let hA: H;
+let A: D;
+const B: Record<string, { h: H; r: D }> = {};
+
+const sessions = (h: H) => {
+  const root = join(h.home, ".mizero", "sessions");
+  return existsSync(root) ? readdirSync(root).map((id) => join(root, id)) : [];
+};
+const keep = (h: H, out: string) => {
+  mkdirSync(out, { recursive: true });
+  const dir = sessions(h)[0];
+  if (dir) for (const f of ["transcript.json", "journal.jsonl", "meta.json"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(out, f));
+};
+
+const sizes = (r: D, upto: number) => {
+  const out: Size[] = [{ at: 0, cols: 100, rows: 30 }];
+  stepsA.forEach((s: { cols?: number; rows?: number }, i) => {
+    if (i < upto && (s.cols || s.rows)) out.push({ at: r.marks[i], cols: s.cols ?? out.at(-1)!.cols, rows: s.rows ?? out.at(-1)!.rows });
+  });
+  return out;
+};
+
+function emulate(raw: string, end: number, sz: Size[]) {
+  let cols = sz[0].cols;
+  let rows = sz[0].rows;
+  let buf: Row[] = [{ c: [], soft: false }];
+  let top = 0;
+  let y = 0;
+  let x = 0;
+  let next = 1;
+  let off = 0;
+  const down = (soft: boolean) => {
+    y++;
+    buf[y] ??= { c: [], soft: false };
+    if (soft) buf[y].soft = true;
+    if (y - top >= rows) top++;
+  };
+  const reflow = (nc: number, nr: number) => {
+    const lines: { cells: (string | undefined)[]; n: number; cur?: number }[] = [];
+    buf.forEach((r, i) => {
+      if (!r.soft || !lines.length) lines.push({ cells: [], n: 0 });
+      const L = lines.at(-1)!;
+      L.cells.length = L.n * cols;
+      if (i === y) L.cur = L.n * cols + x;
+      L.cells.push(...Array.from({ length: r.c.length }, (_, j) => r.c[j]));
+      L.n++;
+    });
+    const nb: Row[] = [];
+    let ny = 0;
+    let nx = 0;
+    for (const L of lines) {
+      while (L.cells.length > (L.cur ?? 0) && [undefined, " "].includes(L.cells.at(-1))) L.cells.pop();
+      while (L.cur !== undefined && L.cells.length < L.cur) L.cells.push(" ");
+      nb.push({ c: [], soft: false });
+      L.cells.forEach((c, j) => {
+        if (c === "") return;
+        const w = stringWidth(c ?? " ") || 1;
+        if (nb.at(-1)!.c.length + w > nc) nb.push({ c: [], soft: true });
+        if (j === L.cur) [ny, nx] = [nb.length - 1, nb.at(-1)!.c.length];
+        nb.at(-1)!.c.push(c ?? " ");
+        if (w === 2) nb.at(-1)!.c.push("");
+      });
+      if (L.cur !== undefined && L.cur >= L.cells.length) [ny, nx] = [nb.length - 1, nb.at(-1)!.c.length];
+    }
+    buf = nb;
+    y = ny;
+    x = Math.min(nx, nc);
+    cols = nc;
+    rows = nr;
+    top = Math.max(0, Math.min(y, buf.length - rows));
+  };
+  for (const [t, params = "", cmd] of raw.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+    while (next < sz.length && sz[next].at <= off) {
+      reflow(sz[next].cols, sz[next].rows);
+      next++;
+    }
+    if (off >= end) break;
+    off += Buffer.byteLength(t);
+    const n = Number(params) || 1;
+    if (cmd === "A") y = Math.max(top, y - n);
+    else if (cmd === "B") for (let i = 0; i < n && y < top + rows - 1; i++) down(false);
+    else if (cmd === "C") x = Math.min(cols - 1, x + n);
+    else if (cmd === "D") x = Math.max(0, x - n);
+    else if (cmd === "G") x = Math.min(cols - 1, n - 1);
+    else if (cmd === "K") buf[y].c.length = params === "2" ? 0 : Math.min(x, buf[y].c.length);
+    else if (cmd === "J") {
+      buf[y].c.length = Math.min(x, buf[y].c.length);
+      buf.length = y + 1;
+    } else if (cmd) continue;
+    else if (t === "\r") x = 0;
+    else if (t === "\n") down(false);
+    else if (t === "\b") x = Math.max(0, x - 1);
+    else {
+      const w = stringWidth(t);
+      if (!w) continue;
+      if (x + w > cols) {
+        x = 0;
+        down(true);
+      }
+      buf[y].c[x] = t;
+      if (w === 2) buf[y].c[x + 1] = "";
+      x += w;
+    }
+  }
+  for (; next < sz.length; next++) reflow(sz[next].cols, sz[next].rows);
+  return { lines: buf.map((r) => Array.from(r.c, (c) => c ?? " ").join("").trimEnd()), cols, rows };
+}
+
+const view = (i?: number) => {
+  const end = i === undefined ? Buffer.byteLength(A.stdout) : A.marks[i];
+  return emulate(A.stdout, end, sizes(A, i ?? stepsA.length));
+};
+const isStatus = (l: string) => /[⠀-⣿] esc to stop/u.test(l) || l.startsWith(model.slice(0, 16));
+const replyNums = (lines: string[]) => lines.flatMap((l) => (/^r(\d\d)\b/.exec(l) ? [Number(l.slice(1, 3))] : []));
+const checked = () => Array.from({ length: endMark - typed + 1 }, (_, k) => typed + k);
+
+beforeAll(async () => {
+  hA = await createHarness([reply]);
+  A = await drive(hA, { bin: "env", args: ["TERM=xterm-256color", bin], cols: 100, rows: 30, steps: stepsA, timeoutMs: 20000 });
+  const runs: [string, string[], { until?: string; send?: string; after?: number }[]][] = [
+    ["ctrl-c", ["TERM=xterm-256color", bin], [{ until: "> ", after: 300, send: "\x03" }]],
+    ["exit", ["TERM=xterm-256color", bin], [{ until: "> ", after: 300, send: "/exit" }, { after: 300, send: "\r" }]],
+    ["ctrl-c-stty", ["TERM=xterm-256color", `MIZERO_BIN=${bin}`, "bash", "--norc", "--noprofile", "-c", '"$MIZERO_BIN"; stty -a'], [{ until: "> ", after: 300, send: "\x03" }]],
+    ["exit-stty", ["TERM=xterm-256color", `MIZERO_BIN=${bin}`, "bash", "--norc", "--noprofile", "-c", '"$MIZERO_BIN"; stty -a'], [{ until: "> ", after: 300, send: "/exit" }, { after: 300, send: "\r" }]],
+  ];
+  for (const [name, args, steps] of runs) {
+    const h = await createHarness([]);
+    B[name] = { h, r: await drive(h, { bin: "env", args, cols: 100, rows: 30, steps, timeoutMs: 8000 }) };
+  }
+}, 120000);
+
+afterAll(async () => {
+  if (hA) keep(hA, join(base, "resize"));
+  await hA?.cleanup(join(base, "resize"));
+  for (const [name, { h }] of Object.entries(B)) {
+    keep(h, join(base, name));
+    await h.cleanup(join(base, name));
+  }
+}, 60000);
+
+test("run A: every step fired", () => {
+  expect(A.marks.length).toBe(stepsA.length);
+});
+
+test("kit: with no resize the reflowing screen equals screen() on the same recording", () => {
+  for (const { r } of Object.values(B)) expect(emulate(r.stdout, Buffer.byteLength(r.stdout), [{ at: 0, cols: 100, rows: 30 }]).lines).toEqual(screen(r.stdout, 100, 30).lines);
+  const pre = A.marks[typed];
+  expect(emulate(A.stdout, pre, [{ at: 0, cols: 100, rows: 30 }]).lines).toEqual(screen(Buffer.from(A.stdout).subarray(0, pre).toString(), 100, 30).lines);
+});
+
+test("path 11: at every mark the rebuilt screen has no line wider than the window", () => {
+  for (const i of [...A.marks.keys(), undefined]) {
+    const v = view(i);
+    for (const l of v.lines) expect(stringWidth(l), `mark ${i} cols ${v.cols}: ${l}`).toBeLessThanOrEqual(v.cols);
+  }
+});
+
+test("path 11: at every mark after typing the status line appears exactly once", () => {
+  for (const i of checked()) {
+    const v = view(i);
+    expect(v.lines.filter(isStatus).length, `mark ${i} cols ${v.cols}: ${JSON.stringify(v.lines)}`).toBe(1);
+  }
+});
+
+test("path 11: at every mark after typing the input '> a1', '  a2', '  a3' appears exactly once and last", () => {
+  for (const i of checked()) {
+    const v = view(i);
+    expect(v.lines.filter((l) => l.startsWith("> a1")).length, `mark ${i} cols ${v.cols}: ${JSON.stringify(v.lines)}`).toBe(1);
+    expect(v.lines.slice(-3), `mark ${i} cols ${v.cols}`).toEqual(["> a1", "  a2", "  a3"]);
+    expect(v.lines.filter((l) => l === "> go").length, `mark ${i}`).toBe(1);
+  }
+});
+
+test("path 11 / break-it 20 resizes: reply lines, committed or live, appear once each and in order at every mark", () => {
+  for (const i of checked()) {
+    const v = view(i);
+    const n = replyNums(v.lines);
+    expect(n.every((k, j) => j === 0 || k > n[j - 1]), `mark ${i} cols ${v.cols}: ${JSON.stringify(n)}`).toBe(true);
+  }
+});
+
+test("path 11: at the end every reply line r01..r30 is on screen once in order, above the status line", () => {
+  const v = view(endMark);
+  expect(replyNums(v.lines)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+  const last = v.lines.findLastIndex((l) => l.startsWith("r30"));
+  expect(v.lines.findIndex(isStatus)).toBeGreaterThan(last);
+});
+
+test("break-it 5 rows: at 100x5 the live region from the status line down is at most 5 rows", () => {
+  for (const i of [endMark, endMark + 1]) {
+    const v = view(i);
+    expect(v.rows).toBe(5);
+    const st = v.lines.findLastIndex(isStatus);
+    expect(st, `mark ${i}: ${JSON.stringify(v.lines)}`).toBeGreaterThanOrEqual(0);
+    expect(v.lines.length - st, `mark ${i}: ${JSON.stringify(v.lines.slice(st))}`).toBeLessThanOrEqual(5);
+  }
+});
+
+test("run A: after resizing, Ctrl+C clears and Ctrl+C exits 0 restored with no live region left", () => {
+  const v = view();
+  expect({ exit: A.exit, icanon: A.icanon, echo: A.echo, status: v.lines.some(isStatus), input: v.lines.some((l) => l === ">" || l.startsWith("> a1")) }).toEqual({
+    exit: 0,
+    icanon: true,
+    echo: true,
+    status: false,
+    input: false,
+  });
+});
+
+for (const name of ["ctrl-c", "exit"]) {
+  test(`path 10 run B ${name}: exit 0, icanon and echo on, cursor shown, bracketed paste off in the final bytes`, () => {
+    const r = B[name].r;
+    const v = screen(r.stdout, 100, 30);
+    expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible }).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true });
+    expect(r.stdout.lastIndexOf("\x1b[?2004h")).toBeGreaterThanOrEqual(0);
+    expect(r.stdout.lastIndexOf("\x1b[?2004l")).toBeGreaterThan(r.stdout.lastIndexOf("\x1b[?2004h"));
+    expect(B[name].h.server.requests.length).toBe(0);
+  });
+}
+
+for (const name of ["ctrl-c-stty", "exit-stty"]) {
+  test(`path 10 run B ${name}: stty -a after mizero exits in the same pty shows icanon and echo, not -icanon or -echo`, () => {
+    const r = B[name].r;
+    const words = r.stdout.replace(/\x1b\[[?\d;]*[A-Za-z]/g, " ").split(/\s+/);
+    expect(r.exit).toBe(0);
+    expect(words.includes("icanon") && words.includes("echo")).toBe(true);
+    expect(words.includes("-icanon") || words.includes("-echo")).toBe(false);
+  });
+}
