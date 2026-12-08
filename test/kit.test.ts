@@ -203,7 +203,7 @@ test("harness runs the binary under a throwaway home and work with a canary key"
   expect(key).toBe("keyset");
   const cfg = JSON.parse(readFileSync(join(h.home, ".mizero", "config.json"), "utf8"));
   expect(cfg.baseURL).toBe(h.server.url);
-  expect(JSON.stringify(cfg)).not.toContain(h.canary);
+  expect(cfg.apiKey).toBe(h.canary);
 });
 
 test("harness passes a clean run", async () => {
@@ -435,6 +435,7 @@ test.each([
   ["a non-JSON body", "{not json"],
   ["a body without a messages array", JSON.stringify({ model: "m", stream: true })],
   ["duplicate ids in one tool_calls", JSON.stringify(chat([user, a("c1", "c1"), t("c1")]))],
+  ["a null entry in tool_calls", JSON.stringify(chat([user, { role: "assistant", content: "", tool_calls: [null] }]))],
 ])("server answers 400 invariant to %s", async (_n, body) => {
   const s = await serve([{ text: "x" }]);
   const res = await post(s.url, body);
@@ -454,4 +455,110 @@ test("harness closes the child's stdin so cat returns at once", async () => {
   const r = await h.run(["-c", "cat"], { bin: "/bin/sh", timeoutMs: 2000 });
   expect(r.timedOut).toBe(false);
   expect(r.status).toBe(0);
+});
+
+const origin = (url: string) => new URL(url).origin;
+
+test("server answers 404 to any request but POST <base>/chat/completions and logs method, path and headers", async () => {
+  const s = await serve([{ text: "ok" }]);
+  const bad: [string, string][] = [
+    ["GET", "/v1/chat/completions"],
+    ["PUT", "/v1/chat/completions"],
+    ["POST", "/v1/v1/chat/completions"],
+    ["POST", "/chat/completions"],
+    ["PUT", "/nope"],
+  ];
+  for (const [method, path] of bad) {
+    const res = await fetch(origin(s.url) + path, { method, body: method === "GET" ? undefined : chat([user]) as any });
+    expect(res.status).toBe(404);
+    await res.text();
+  }
+  expect(s.requests.map((r) => [r.method, r.path, r.status])).toEqual(bad.map(([m, p]) => [m, p, 404]));
+  const res = await fetch(`${s.url}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer abc", "x-probe": "1" },
+    body: JSON.stringify(chat([user])),
+  });
+  expect(res.status).toBe(200);
+  expect(await res.text()).toContain("ok");
+  const last = s.requests[s.requests.length - 1];
+  expect(last.method).toBe("POST");
+  expect(last.path).toBe("/v1/chat/completions");
+  expect(last.headers.authorization).toBe("Bearer abc");
+  expect(last.headers["x-probe"]).toBe("1");
+});
+
+test("harness fails verify after a request to the wrong method or path", async () => {
+  const h = await harness([{ text: "ok" }]);
+  await (await post(h.server.url, chat([user]))).text();
+  await expect(h.verify()).resolves.not.toThrow();
+  await (await fetch(`${origin(h.server.url)}/nope`, { method: "PUT", body: "{}" })).text();
+  await expect(h.verify()).rejects.toThrow();
+});
+
+test("harness cleanup rejects when a run is still in flight", async () => {
+  const h = await harness();
+  const pending = h.run(["-c", "exec sleep 31"], { bin: "/bin/sh", timeoutMs: 60000 });
+  await new Promise((r) => setTimeout(r, 300));
+  await expect(h.cleanup()).rejects.toThrow();
+  await pending;
+});
+
+test("harness cleanup scans the output of a run still in flight for the canary", async () => {
+  const h = await harness();
+  const pending = h.run(["-c", 'echo "$MIZERO_API_KEY"; exec sleep 31'], { bin: "/bin/sh", timeoutMs: 60000 });
+  await new Promise((r) => setTimeout(r, 400));
+  await expect(h.cleanup()).rejects.toThrow(/canary/);
+  await pending;
+});
+
+test("harness run returns a handle with pid and kill that is awaitable for the Run", async () => {
+  const h = await harness();
+  const handle = h.run(["-c", 'trap "exit 130" INT; echo ready; while :; do sleep 0.1; done'], { bin: "/bin/sh", timeoutMs: 10000 });
+  expect(Number.isInteger(handle.pid)).toBe(true);
+  expect(handle.pid).toBeGreaterThan(1);
+  await new Promise((r) => setTimeout(r, 400));
+  handle.kill("SIGINT");
+  const r = await handle;
+  expect(r.status).toBe(130);
+  expect(r.stdout).toContain("ready");
+  expect(r.timedOut).toBe(false);
+  await expect(h.verify()).resolves.not.toThrow();
+});
+
+test("harness config holds the canary as apiKey and the scan skips only home/.mizero/config.json", async () => {
+  const h = await harness();
+  const cfg = JSON.parse(readFileSync(join(h.home, ".mizero", "config.json"), "utf8"));
+  expect(cfg).toEqual({ baseURL: h.server.url, apiKey: h.canary });
+  await expect(h.verify()).resolves.not.toThrow();
+});
+
+test.each([
+  ["home/.mizero/other.json", ["home", ".mizero", "other.json"]],
+  ["home/config.json", ["home", "config.json"]],
+  ["home/.mizero/sessions/config.json", ["home", ".mizero", "sessions", "config.json"]],
+  ["work/config.json", ["work", "config.json"]],
+  ["work/.mizero/config.json", ["work", ".mizero", "config.json"]],
+])("harness fails on the canary copied to %s", async (_n, parts) => {
+  const h = await harness();
+  const dest = join(h.root, ...parts);
+  mkdirSync(join(dest, ".."), { recursive: true });
+  writeFileSync(dest, h.canary);
+  await expect(h.verify()).rejects.toThrow(/canary/);
+});
+
+test("server with close:true and split:[] closes before [DONE]", async () => {
+  const s = await serve([{ text: "abcdefghij", close: true, split: [] }]);
+  let got = "";
+  try {
+    const res = await post(s.url, chat([user]));
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += dec.decode(value, { stream: true });
+    }
+  } catch {}
+  expect(got).not.toContain("[DONE]");
 });
