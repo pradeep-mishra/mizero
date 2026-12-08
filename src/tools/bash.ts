@@ -36,7 +36,7 @@ export async function runBash(args: string, ctx: BashCtx) {
   if (typeof a === "string") return { content: a, cwd: ctx.cwd, exit: null, seconds: 0, killed: false, path: "" };
   if (ctx.signal?.aborted) return { content: "[killed: aborted]", cwd: ctx.cwd, exit: null, seconds: 0, killed: true, path: "" };
   let dir = ctx.cwd;
-  while (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) dir = dirname(dir);
+  while (!isDir(dir)) dir = dirname(dir);
   const timeoutS = a.timeout_s ?? ctx.timeoutS;
   const path = join(ctx.dir, "outputs", `t${String(ctx.turn).padStart(3, "0")}_c${ctx.call}.txt`);
   const cwdFile = join(ctx.dir, "cwd");
@@ -93,5 +93,13 @@ async function readEnds(path: string, max: number) {
     return `${await read(0)}\n[${size - 2 * half} bytes truncated; full output: ${path}]\n${await read(size - half)}`;
   } finally {
     await f.close();
+  }
+}
+
+function isDir(p: string) {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
   }
 }
