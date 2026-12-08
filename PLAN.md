@@ -155,7 +155,7 @@ Run:
    - stdout+stderr → **same file fd**: ordering is preserved, no pipes, background jobs (`nohup … &`) can't hang the call.
    - `detached: true` → own process group → `process.kill(-pid, 'SIGKILL')` on timeout / Esc kills children too.
 4. env: inherit + `PAGER=cat GIT_PAGER=cat CI=1 TERM=dumb NO_COLOR=1`, `MIZERO_SESSION=<dir>`.
-5. On exit: read the cwd file → new tracked cwd. Read output file; if > `maxChars` (default 30k), **truncate the middle**: `head … [N chars truncated; full output: <path>] … tail`.
+5. On exit: read the cwd file → new tracked cwd. Read output file; if > `maxChars` bytes (default 30k), **truncate the middle**: `head … [N bytes truncated; full output: <path>] … tail`.
 6. Return `output + "[exit 0, 1.3s]"` or `"[killed after 120s timeout]"`.
 
 Tool errors (bad JSON args, invalid timeout) are returned to the model as text, never thrown.
