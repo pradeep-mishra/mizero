@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -118,3 +119,36 @@ test("t6: kill twice, resume twice gives one [interrupted] per call and no orpha
   expect(tools.every((m) => known.has(m.tool_call_id))).toBe(true);
   expect(gone(h)).toBe(true);
 }, 60000);
+
+async function staleCase(step: Step, end: (h: H, run: ReturnType<H["run"]>) => Promise<void>) {
+  const steps: Step[] = [{}, step];
+  const h = await harness(steps);
+  Object.assign(steps[0]!, call("c1", h.marker));
+  await killOnMarker(h, ["-p", "go"]);
+  const [id] = ids(h);
+  await end(h, h.run(["--resume", "-p", "next"], { timeoutMs: 15000 }));
+  const dir = join(h.home, ".mizero", "sessions", id ?? "none");
+  const path = join(dir, "transcript.json");
+  const hash = existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : "missing";
+  const meta = parse(existsSync(join(dir, "meta.json")) ? readFileSync(join(dir, "meta.json"), "utf8") : "");
+  expect([typeof meta?.transcriptHash, hash.length]).toEqual(["string", 64]);
+  expect(meta?.transcriptHash === hash).toBe(true);
+  expect(gone(h)).toBe(true);
+}
+
+test("t6: meta.json transcriptHash matches transcript.json after a repair when the resumed run is killed mid-request", async () => {
+  await staleCase({ text: "late", delayMs: 8000 }, async (h, run) => {
+    await waitFor(() => h.server.requests.length === 2);
+    run.kill("SIGKILL");
+    expect((await run).signal).toBe("SIGKILL");
+  });
+}, 40000);
+
+test("t6: meta.json transcriptHash matches transcript.json after a repair when the resumed request gets a 404", async () => {
+  await staleCase({ status: 404, body: '{"error":{"message":"model not found"}}' }, async (h, run) => {
+    const r = await run;
+    expect(h.server.requests.map((q) => q.status)).toEqual([200, 404]);
+    h.server.requests[1]!.status = 0;
+    expect(r.status).toBe(1);
+  });
+}, 40000);
