@@ -30,6 +30,7 @@ export async function compact(s: Session, signal: AbortSignal, onRetry: (i: Retr
     },
     { signal, onRetry },
   );
+  if (!reply.trim()) throw new Error("the model returned an empty summary; nothing was compacted");
   const messages: Message[] = [{ role: "user", content: `<summary>\n${reply.trim()}\n</summary>` }, ...s.messages.slice(at)];
   return { messages, before: s.messages.length, after: messages.length };
 }

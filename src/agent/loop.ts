@@ -75,45 +75,51 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     journal(s.dir, "retry", i);
     emit({ type: "retry", ...i });
   };
+  const shrink = async (reason: string) => {
+    const c = await compact(s, signal, onRetry);
+    if (!c) return false;
+    s.messages = c.messages;
+    s.usage = undefined;
+    await write();
+    journal(s.dir, "compact", { reason, before: c.before, after: c.after });
+    emit({ type: "notice", text: `compacted the conversation: ${c.before} messages to ${c.after}` });
+    return true;
+  };
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
     const edited = await sync();
     if (repair(s.messages) || edited) await write();
-    if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) {
-      const c = await compact(s, signal, onRetry);
-      if (c) {
-        s.messages = c.messages;
-        s.usage = undefined;
-        await write();
-        journal(s.dir, "compact", { reason: "threshold", before: c.before, after: c.after });
-        emit({ type: "notice", text: `compacted the conversation: ${c.before} messages to ${c.after}` });
-      }
-    }
+    if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) await shrink("threshold");
     s.turn++;
-    const r = await withRetry(
-      async () => {
-        let content = "";
-        let reasoning = "";
-        let finish = "other";
-        let usage: Session["usage"];
-        const toolCalls: ToolCall[] = [];
-        journal(s.dir, "request", { turn: s.turn, messages: s.messages.length, tools: 1 });
-        const stream = s.provider.stream({ model: s.model, system: s.system, messages: s.messages, tools: [bashSpec], maxOutputTokens: s.maxOutputTokens, signal });
-        for await (const e of stream) {
-          if (e.type === "text") content += e.delta;
-          else if (e.type === "reasoning") reasoning += e.delta;
-          else if (e.type === "tool_call") toolCalls.push(e.call);
-          else if (e.type === "usage") {
-            usage = e;
-            journal(s.dir, "usage", { input: e.input, output: e.output, cachedInput: e.cachedInput });
-          } else finish = e.finish;
-          if (e.type === "text" || e.type === "reasoning") emit(e);
-        }
-        return { content, reasoning, toolCalls, finish, usage };
-      },
-      { signal, onRetry },
-    );
+    const ask = () =>
+      withRetry(
+        async () => {
+          let content = "";
+          let reasoning = "";
+          let finish = "other";
+          let usage: Session["usage"];
+          const toolCalls: ToolCall[] = [];
+          journal(s.dir, "request", { turn: s.turn, messages: s.messages.length, tools: 1 });
+          const stream = s.provider.stream({ model: s.model, system: s.system, messages: s.messages, tools: [bashSpec], maxOutputTokens: s.maxOutputTokens, signal });
+          for await (const e of stream) {
+            if (e.type === "text") content += e.delta;
+            else if (e.type === "reasoning") reasoning += e.delta;
+            else if (e.type === "tool_call") toolCalls.push(e.call);
+            else if (e.type === "usage") {
+              usage = e;
+              journal(s.dir, "usage", { input: e.input, output: e.output, cachedInput: e.cachedInput });
+            } else finish = e.finish;
+            if (e.type === "text" || e.type === "reasoning") emit(e);
+          }
+          return { content, reasoning, toolCalls, finish, usage };
+        },
+        { signal, onRetry },
+      );
+    const r = await ask().catch(async (e) => {
+      if (!(e instanceof ProviderError && e.kind === "overflow") || !(await shrink("overflow"))) throw e;
+      return ask();
+    });
     s.usage = r.usage;
     s.meta.turns = s.turn;
     s.meta.inputTokens += r.usage?.input ?? 0;
