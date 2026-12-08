@@ -142,3 +142,28 @@ test("path 7: --json stopped by SIGINT during a slow reply exits 130 ending with
   expect(lines.length).toBeGreaterThan(0);
   expect(JSON.parse(lines.at(-1)!)).toMatchObject({ type: "error" });
 }, 20000);
+
+test("S3: after a length cut the next request ends with the partial reply and a [harness] continue note", async () => {
+  const h = await harness([{ text: "Part one, ", finishReason: "length" }, { text: "part two." }]);
+  const r = await h.run(["-p", "go"], { timeoutMs: 15000 });
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe("Part one, part two.");
+  expect(h.server.requests).toHaveLength(2);
+  const msgs = JSON.parse(h.server.requests[1].body).messages;
+  expect(msgs.at(-2)).toMatchObject({ role: "assistant", content: "Part one, " });
+  expect(msgs.at(-1).role).toBe("user");
+  expect(String(msgs.at(-1).content).startsWith("[harness]")).toBe(true);
+}, 20000);
+
+test("S3: a length cut then a tool call never sends two assistant messages in a row or ends on assistant", async () => {
+  const echo: Step = { text: "check.", toolCalls: [{ id: "call_e", name: "bash", arguments: JSON.stringify({ command: "echo hi", description: "Print a short greeting" }) }] };
+  const h = await harness([{ text: "Let me ", finishReason: "length" }, echo, { text: "Done." }]);
+  const r = await h.run(["-p", "go"], { timeoutMs: 15000 });
+  expect(r.status).toBe(0);
+  expect(h.server.requests).toHaveLength(3);
+  for (const q of h.server.requests) {
+    const roles = JSON.parse(q.body).messages.map((m: any) => m.role);
+    expect(roles.at(-1)).not.toBe("assistant");
+    expect(roles.some((x: string, i: number) => x === "assistant" && roles[i + 1] === "assistant")).toBe(false);
+  }
+}, 20000);
