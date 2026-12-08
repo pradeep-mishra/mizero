@@ -50,7 +50,10 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
-    if (repair(s.messages)) s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    if (repair(s.messages)) {
+      s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+      await saveMeta(s.dir, s.meta);
+    }
     s.turn++;
     const r = await withRetry(
       async () => {
