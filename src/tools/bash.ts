@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { closeSync, openSync, statSync } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -36,7 +36,7 @@ export async function runBash(args: string, ctx: BashCtx) {
   if (typeof a === "string") return { content: a, cwd: ctx.cwd, exit: null, seconds: 0, killed: false, path: "" };
   if (ctx.signal?.aborted) return { content: "[killed: aborted]", cwd: ctx.cwd, exit: null, seconds: 0, killed: true, path: "" };
   let dir = ctx.cwd;
-  while (!existsSync(dir)) dir = dirname(dir);
+  while (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) dir = dirname(dir);
   const timeoutS = a.timeout_s ?? ctx.timeoutS;
   const path = join(ctx.dir, "outputs", `t${String(ctx.turn).padStart(3, "0")}_c${ctx.call}.txt`);
   const cwdFile = join(ctx.dir, "cwd");
@@ -47,7 +47,12 @@ export async function runBash(args: string, ctx: BashCtx) {
   const start = Date.now();
   let killed = false;
   const result = await new Promise<{ exit: number | string | null; error?: string }>((resolve) => {
-    const child = spawn("bash", ["-lc", `trap 'pwd > "$MIZERO_CWD_FILE"' EXIT; ${a.command}`], { cwd: dir, stdio: ["ignore", fd, fd], detached: true, env });
+    let child: ChildProcess;
+    try {
+      child = spawn("bash", ["-lc", `trap 'pwd > "$MIZERO_CWD_FILE"' EXIT; ${a.command}`], { cwd: dir, stdio: ["ignore", fd, fd], detached: true, env });
+    } catch (e) {
+      return resolve({ exit: null, error: (e as Error).message });
+    }
     const kill = () => {
       killed = true;
       try {
