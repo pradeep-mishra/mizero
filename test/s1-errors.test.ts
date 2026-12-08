@@ -1,4 +1,4 @@
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -18,6 +18,16 @@ async function harness(script: Step[]) {
   const h = await createHarness(script);
   harnesses.push(h);
   return h;
+}
+
+const fail500now: Step = { ...fail500, headers: { "retry-after": "0" } };
+
+function noKeyBin(h: { home: string; root: string; server: { url: string } }) {
+  writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url }));
+  const bin = join(h.root, "no-key.sh");
+  writeFileSync(bin, `#!/bin/sh\nunset MIZERO_API_KEY\nexec '${process.env.MIZERO_BIN}' "$@"\n`);
+  chmodSync(bin, 0o755);
+  return bin;
 }
 
 const lines = (s: string) => s.split("\n").filter((l) => l.trim() !== "");
@@ -84,11 +94,7 @@ test("path 5: 401 exits 1 with one plain line naming the key, no stack, no canar
 
 test("path 6: no key makes no request, prints the missing-key line, exit 1", async () => {
   const h = await harness([]);
-  writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url }));
-  const bin = join(h.root, "no-key.sh");
-  writeFileSync(bin, `#!/bin/sh\nunset MIZERO_API_KEY\nexec '${process.env.MIZERO_BIN}' "$@"\n`);
-  chmodSync(bin, 0o755);
-  const r = await h.run(["-p", "count files here"], { bin, timeoutMs: 10000 });
+  const r = await h.run(["-p", "count files here"], { bin: noKeyBin(h), timeoutMs: 10000 });
   expect(r.status).toBe(1);
   const line = onlyErrorLine(r, h.canary);
   expect(line).toContain("~/.mizero/config.json");
@@ -197,3 +203,52 @@ test("break-it: --json failure gives an error event, non-zero exit, valid lines 
   expect(events.some((e) => e.type === "error")).toBe(true);
   expect(r.stdout + r.stderr).not.toContain("    at ");
 }, 20000);
+
+test("retry-after 0 never prints a wait of 0s", async () => {
+  const h = await harness(Array.from({ length: 5 }, () => ({ ...fail500now })));
+  const r = await h.run(["-p", "count files here"], { timeoutMs: 15000 });
+  expect(r.timedOut).toBe(false);
+  expect(r.status).toBe(1);
+  expect(r.stderr).not.toMatch(/\bin 0s\b/);
+  oneErrorLine(r, h.canary);
+}, 25000);
+
+test("path 6: no key leaves no session folder", async () => {
+  const h = await harness([]);
+  const r = await h.run(["-p", "count files here"], { bin: noKeyBin(h), timeoutMs: 10000 });
+  expect(r.status).toBe(1);
+  const dir = join(h.home, ".mizero", "sessions");
+  expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([]);
+}, 20000);
+
+test("break-it: -p followed by a flag prints one plain line, exit 1, no request", async () => {
+  const h = await harness([{ text: answer }]);
+  const r = await h.run(["-p", "--json"], { timeoutMs: 10000 });
+  expect(r.status).toBe(1);
+  expect(r.stdout).toBe("");
+  onlyErrorLine(r, h.canary);
+  expect(h.server.requests).toHaveLength(0);
+}, 20000);
+
+test("path 4: a try count in the give-up line matches the requests made", async () => {
+  const h = await harness(Array.from({ length: 5 }, () => ({ ...fail500now })));
+  const r = await h.run(["-p", "count files here"], { timeoutMs: 15000 });
+  expect(r.status).toBe(1);
+  const line = oneErrorLine(r, h.canary);
+  const n = line.match(/(\d+)\s*(tries|attempts|requests)/);
+  if (n) expect(Number(n[1])).toBe(h.server.requests.length);
+}, 25000);
+
+test("path 4: a model that reads env and its session file before the provider fails leaks nothing", async () => {
+  const command = 'env; ls "$MIZERO_SESSION/meta.json"; cat "$MIZERO_SESSION/transcript.json"';
+  const h = await harness([
+    { toolCalls: [{ id: "call_env", name: "bash", arguments: JSON.stringify({ command, description: "Show env and session file" }) }] },
+    ...Array.from({ length: 5 }, () => ({ ...fail500now })),
+  ]);
+  const r = await h.run(["-p", "count files here"], { timeoutMs: 20000 });
+  expect(r.timedOut).toBe(false);
+  expect(r.status).toBe(1);
+  expect(h.server.requests).toHaveLength(6);
+  expect(h.server.requests[1].body).toContain("MIZERO_SESSION");
+  oneErrorLine(r, h.canary);
+}, 30000);

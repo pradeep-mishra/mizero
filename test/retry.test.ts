@@ -185,10 +185,10 @@ describe("abort", () => {
     });
     const p = withRetry(fn, opts);
     let settled = false;
-    const assertion = expect(p).rejects.toBeDefined().finally(() => (settled = true));
+    p.catch(() => {}).finally(() => (settled = true));
     await vi.advanceTimersByTimeAsync(50);
     expect(settled).toBe(true);
-    await assertion;
+    await expect(p).rejects.toBeDefined();
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
