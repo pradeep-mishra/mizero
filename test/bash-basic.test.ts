@@ -5,6 +5,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+const { capped } = vi.hoisted(() => ({
+  capped: (real: any, sizeOf: (p: any) => number) => (p: any, o?: any) => {
+    if ((typeof o === "string" || o?.encoding) && sizeOf(p) > 8_000_000) throw new RangeError("Invalid string length");
+    return real(p, o);
+  },
+}));
+
+vi.mock("node:fs/promises", async (orig) => {
+  const m: any = await orig();
+  const { statSync } = await import("node:fs");
+  const read = capped(m.readFile, (p) => (typeof p === "string" ? statSync(p).size : 0));
+  return { ...m, readFile: async (p: any, o?: any) => read(p, o), default: { ...m.default, readFile: async (p: any, o?: any) => read(p, o) } };
+});
+
+vi.mock("node:fs", async (orig) => {
+  const m: any = await orig();
+  const read = capped(m.readFileSync, (p) => (typeof p === "string" ? m.statSync(p).size : 0));
+  return { ...m, readFileSync: read, default: { ...m.default, readFileSync: read } };
+});
+
 const CANARY = `sk-or-v1-canary-${randomBytes(8).toString("hex")}`;
 const KEY_VAR = "BASH_T7_KEY";
 
@@ -44,16 +64,20 @@ async function session() {
   return createSession({ cwd: work, model: "test/model" });
 }
 
-async function bash(dir: string, args: string, turn = 1, call = 1) {
+async function run(dir: string, args: string, turn = 1, call = 1, extra: { cwd?: string; signal?: AbortSignal } = {}) {
   const { loadConfig } = await import("../src/config");
   const { runBash } = await import("../src/tools/bash");
   const { keyVar } = await loadConfig();
-  const r = await runBash(args, { dir, turn, call, cwd: work, timeoutS: 10, maxChars: 30000, keyVar });
+  const r = await runBash(args, { dir, turn, call, cwd: work, timeoutS: 10, maxChars: 30000, keyVar, ...extra });
   expect(typeof r.content).toBe("string");
   expect(r.content).not.toContain(CANARY);
-  for (const f of files(home)) expect(readFileSync(f, "utf8")).not.toContain(CANARY);
+  for (const f of files(home)) expect(readFileSync(f).includes(CANARY)).toBe(false);
   expect(spawnSync("pgrep", ["-f", marker]).status).toBe(1);
-  return r.content;
+  return r;
+}
+
+async function bash(dir: string, args: string, turn = 1, call = 1) {
+  return (await run(dir, args, turn, call)).content;
 }
 
 const cmd = (command: string) => JSON.stringify({ command: `: ${marker}; ${command}`, description: "test command" });
@@ -111,3 +135,51 @@ test("stdin is closed: a command that reads stdin ends", async () => {
   expect(content).toContain("stdin-eof-0");
   expect(content).toMatch(/\[exit 0, \d+(\.\d+)?s\]\s*$/);
 }, 20000);
+
+test("a deleted tracked cwd does not break the next call", async () => {
+  const { dir } = await session();
+  const gone = join(work, "gone");
+  mkdirSync(gone);
+  const first = await run(dir, cmd(`cd ${gone}; rmdir ${gone}`));
+  expect(first.cwd).toBe(gone);
+  const next = await run(dir, cmd("echo still-runs"), 1, 2, { cwd: first.cwd });
+  expect(next.content).not.toContain("ENOENT");
+  expect(next.content).toContain("still-runs");
+  expect(next.content).toMatch(/\[exit 0, \d+(\.\d+)?s\]\s*$/);
+  expect(statSync(next.cwd).isDirectory()).toBe(true);
+});
+
+test("huge output is head + truncation marker with the outputs path + tail, without reading it whole", async () => {
+  const { dir } = await session();
+  const r = await run(dir, cmd("printf HEAD-; head -c 50000000 /dev/zero | tr '\\0' a; printf -- -TAIL"));
+  const path = join(dir, "outputs", "t001_c1.txt");
+  expect(statSync(path).size).toBeGreaterThan(50000000);
+  expect(r.content.startsWith("HEAD-a")).toBe(true);
+  expect(r.content).toContain(`full output: ${path}`);
+  expect(r.content).toMatch(/a-TAIL\n\s*\[exit 0, \d+(\.\d+)?s\]\s*$/);
+  expect(r.content.length).toBeLessThan(31000);
+}, 20000);
+
+test("an already aborted signal: the command does not run and the result says aborted", async () => {
+  const { dir } = await session();
+  const ac = new AbortController();
+  ac.abort();
+  const r = await run(dir, cmd("touch ran-anyway"), 1, 1, { signal: ac.signal });
+  expect(readdirSync(work)).not.toContain("ran-anyway");
+  expect(r.content).toContain("aborted");
+});
+
+test("timeout_s above 2147483 does not kill the command at once", async () => {
+  const { dir } = await session();
+  const content = await bash(dir, JSON.stringify({ command: `: ${marker}; sleep 1; echo survived`, description: "test command", timeout_s: 3000000 }));
+  expect(content).toContain("survived");
+  expect(content).not.toContain("killed");
+  expect(content).toMatch(/\[exit 0, \d+(\.\d+)?s\]\s*$/);
+}, 20000);
+
+test("a command killed by a signal shows the signal name", async () => {
+  const { dir } = await session();
+  const content = await bash(dir, cmd("kill -9 $$"));
+  expect(content).toContain("SIGKILL");
+  expect(content).not.toContain("exit null");
+});
