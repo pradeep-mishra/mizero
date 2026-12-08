@@ -31,10 +31,26 @@ export function plain(e: Error) {
   return `the provider rejected the request (${e.message}); check model and baseURL in ~/.mizero/config.json`;
 }
 
+function repair(m: Message[]) {
+  let added = false;
+  for (let i = 0; i < m.length; i++) {
+    const a = m[i]!;
+    if (a.role !== "assistant" || !a.toolCalls) continue;
+    let j = i + 1;
+    const done = new Set<string>();
+    for (let t = m[j]; t?.role === "tool"; t = m[++j]) done.add(t.toolCallId);
+    const missing = a.toolCalls.filter((c) => !done.has(c.id)).map((c): Message => ({ role: "tool", toolCallId: c.id, content: "[interrupted]" }));
+    m.splice(j, 0, ...missing);
+    added ||= missing.length > 0;
+  }
+  return added;
+}
+
 export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
+    if (repair(s.messages)) s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
     s.turn++;
     const r = await withRetry(
       async () => {
