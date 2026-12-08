@@ -22,22 +22,25 @@ const roles = new Set(["system", "user", "assistant", "tool"]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function broken(body: string): boolean {
-  let messages: Msg[];
+  let messages: (Msg | null)[];
   try {
     messages = JSON.parse(body).messages;
   } catch {
-    return false;
+    return true;
   }
-  if (!Array.isArray(messages)) return false;
+  if (!Array.isArray(messages)) return true;
   let pending = new Set<string>();
   for (const m of messages) {
-    if (!m.role || !roles.has(m.role)) return true;
+    if (!m?.role || !roles.has(m.role)) return true;
     if (m.role === "tool") {
       if (!pending.delete(m.tool_call_id ?? "")) return true;
       continue;
     }
     if (pending.size) return true;
-    if (m.role === "assistant" && m.tool_calls?.length) pending = new Set(m.tool_calls.map((c) => c.id));
+    if (m.role === "assistant" && m.tool_calls?.length) {
+      pending = new Set(m.tool_calls.map((c) => c.id));
+      if (pending.size !== m.tool_calls.length) return true;
+    }
   }
   return pending.size > 0;
 }

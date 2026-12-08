@@ -24,6 +24,7 @@ export async function createHarness(script: Step[] = []) {
   const server = await startFakeServer(script);
   writeFileSync(join(home, ".mizero", "config.json"), JSON.stringify({ baseURL: server.url }));
   const runs: Run[] = [];
+  const groups: number[] = [];
   let cleaned = false;
 
   const run = (args: string[], opts: { bin?: string; timeoutMs?: number } = {}) =>
@@ -34,8 +35,10 @@ export async function createHarness(script: Step[] = []) {
       const child = spawn(opts.bin ?? process.env.MIZERO_BIN!, args, {
         cwd: work,
         detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
         env: { ...env, HOME: home, MIZERO_API_KEY: canary },
       });
+      if (child.pid) groups.push(child.pid);
       let timedOut = false;
       let stdout = "";
       let stderr = "";
@@ -48,7 +51,7 @@ export async function createHarness(script: Step[] = []) {
         } catch {
           child.kill("SIGKILL");
         }
-      }, opts.timeoutMs ?? 30000);
+      }, opts.timeoutMs ?? 4000);
       const done = (status: number | null, signal: string | null) => {
         clearTimeout(timer);
         const r = { stdout, stderr, status, signal, timedOut };
@@ -66,8 +69,8 @@ export async function createHarness(script: Step[] = []) {
     const problems: string[] = [];
     const leaked =
       runs.some((r) => r.stdout.includes(canary) || r.stderr.includes(canary)) ||
-      files(home).some((f) => readFileSync(f).includes(canary));
-    if (leaked) problems.push("canary key found in output or under home");
+      [...files(home), ...files(work)].some((f) => readFileSync(f).includes(canary));
+    if (leaked) problems.push("canary key found in output or under home or work");
     if (server.requests.some((r) => r.body.includes(canary))) problems.push("canary key found in a request body");
     if (runs.some((r) => r.timedOut)) problems.push("a run hung past its timeout");
     if (server.requests.some((r) => r.extra)) problems.push("a request arrived after the script ran out");
@@ -81,20 +84,28 @@ export async function createHarness(script: Step[] = []) {
   const cleanup = async (evidenceDir?: string) => {
     if (cleaned) return;
     cleaned = true;
-    const failure = await verify().catch((e) => e);
-    if (evidenceDir) {
-      mkdirSync(evidenceDir, { recursive: true });
-      const save = (name: string, text: string) => text && writeFileSync(join(evidenceDir, name), text);
-      runs.forEach((r, i) => {
-        save(`run-${i + 1}.stdout`, r.stdout);
-        save(`run-${i + 1}.stderr`, r.stderr);
-      });
-      save("runs.txt", runs.map((r, i) => `run-${i + 1} status=${r.status} signal=${r.signal} timedOut=${r.timedOut}`).join("\n"));
-      save("requests.jsonl", server.requests.map((r) => JSON.stringify(r)).join("\n"));
+    let failure: unknown;
+    try {
+      failure = await verify().catch((e) => e);
+      if (evidenceDir) {
+        mkdirSync(evidenceDir, { recursive: true });
+        const save = (name: string, text: string) => text && writeFileSync(join(evidenceDir, name), text);
+        runs.forEach((r, i) => {
+          save(`run-${i + 1}.stdout`, r.stdout);
+          save(`run-${i + 1}.stderr`, r.stderr);
+        });
+        save("runs.txt", runs.map((r, i) => `run-${i + 1} status=${r.status} signal=${r.signal} timedOut=${r.timedOut}`).join("\n"));
+        save("requests.jsonl", server.requests.map((r) => JSON.stringify(r)).join("\n"));
+      }
+    } finally {
+      for (const pid of groups)
+        try {
+          process.kill(-pid, "SIGKILL");
+        } catch {}
+      spawnSync("pkill", ["-f", marker]);
+      await server.close();
+      rmSync(root, { recursive: true, force: true });
     }
-    spawnSync("pkill", ["-f", marker]);
-    await server.close();
-    rmSync(root, { recursive: true, force: true });
     if (failure) throw failure;
   };
 
