@@ -1,0 +1,35 @@
+import { ProviderError } from "./types";
+
+const MAX_TRIES = 5;
+const MAX_RETRY_AFTER_MS = 30000;
+
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  opts: { signal: AbortSignal; onRetry?: (i: { kind: string; attempt: number; waitMs: number }) => void },
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    opts.signal.throwIfAborted();
+    try {
+      return await fn();
+    } catch (e) {
+      if (!(e instanceof ProviderError) || e.kind !== "retryable" || attempt >= MAX_TRIES) throw e;
+      const ra = e.retryAfterMs;
+      const waitMs =
+        ra !== undefined && ra >= 0 && ra <= MAX_RETRY_AFTER_MS
+          ? ra
+          : 500 * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5);
+      opts.onRetry?.({ kind: e.kind, attempt, waitMs });
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(() => {
+          opts.signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, waitMs);
+        const onAbort = () => {
+          clearTimeout(t);
+          reject(opts.signal.reason);
+        };
+        opts.signal.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+  }
+}
