@@ -51,9 +51,17 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
       if (o.json) emit({ type: "error", kind: "aborted", message: "aborted" });
       return void (process.exitCode = code);
     }
-    const message = (e as Error).message;
+    const message = plain(e as Error);
     if (o.json) emit({ type: "error", kind: e instanceof ProviderError ? e.kind : "fatal", message });
     else process.stderr.write(`error: ${message}\n`);
     process.exitCode = 1;
   }
+}
+
+function plain(e: Error) {
+  if (!(e instanceof ProviderError)) return e.message;
+  if (e.kind === "auth") return `the provider refused the API key (${e.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
+  if (e.kind === "retryable") return `${e.message} after 5 tries; check baseURL in ~/.mizero/config.json and try again`;
+  if (e.kind === "overflow") return "the conversation is too long for the model; start a new run with a shorter prompt";
+  return `the provider rejected the request (${e.message}); check model and baseURL in ~/.mizero/config.json`;
 }
