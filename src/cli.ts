@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { headless } from "./headless";
+import { app } from "./tui/app";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const args = process.argv.slice(2);
@@ -19,4 +20,7 @@ else if (args.includes("-p")) {
     console.error(`error: ${bad}`);
     process.exitCode = 1;
   } else await headless(prompt, { json: args.includes("--json"), model, resume: resume?.startsWith("-") ? "" : resume });
-}
+} else if (!process.stdin.isTTY) {
+  console.error('error: mizero needs an interactive terminal; for a one-shot run use mizero -p "your prompt"');
+  process.exitCode = 1;
+} else await app();

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { plain, submit } from "./agent/loop";
+import { plain, type Session, submit } from "./agent/loop";
 import type { AgentEvent } from "./agent/events";
 import { systemPrompt } from "./agent/prompt";
 import { loadConfig } from "./config";
@@ -8,6 +8,34 @@ import { ProviderError } from "./llm/types";
 import { journal } from "./session/journal";
 import { createSession, loadSession } from "./session/store";
 import { saveTranscript } from "./session/transcript";
+
+export async function setup(o: { model?: string; resume?: string }, onDir?: (dir: string) => void): Promise<Session> {
+  const { config, auth, keyVar } = await loadConfig({ model: o.model });
+  await auth();
+  const session = o.resume === undefined ? { ...(await createSession({ cwd: process.cwd(), model: config.model })), messages: [], notice: "" } : await loadSession(o.resume || undefined);
+  if (session.notice) process.stderr.write(`${session.notice}\n`);
+  const cwd = session.meta.trackedCwd;
+  const dir = session.dir;
+  onDir?.(dir);
+  if (o.resume !== undefined) session.meta.transcriptHash = await saveTranscript(join(dir, "transcript.json"), session.messages);
+  journal(dir, "start", { model: config.model, cwd, resumed: o.resume !== undefined });
+  const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
+  return {
+    provider: createChatCompletions({ baseURL: config.baseURL, auth, cacheControl: config.cacheControl }),
+    model: config.model,
+    system,
+    maxOutputTokens: config.maxOutputTokens,
+    contextWindow: config.contextWindow,
+    messages: session.messages,
+    dir,
+    cwd,
+    turn: session.meta.turns,
+    timeoutS: config.bashTimeoutS,
+    maxChars: config.toolOutputMaxChars,
+    keyVar,
+    meta: session.meta,
+  };
+}
 
 export async function headless(prompt: string, o: { json: boolean; model?: string; resume?: string }) {
   const ac = new AbortController();
@@ -26,35 +54,8 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
   };
   let dir = "";
   try {
-    const { config, auth, keyVar } = await loadConfig({ model: o.model });
-    await auth();
-    const session = o.resume === undefined ? { ...(await createSession({ cwd: process.cwd(), model: config.model })), messages: [], notice: "" } : await loadSession(o.resume || undefined);
-    if (session.notice) process.stderr.write(`${session.notice}\n`);
-    const cwd = session.meta.trackedCwd;
-    dir = session.dir;
-    if (o.resume !== undefined) session.meta.transcriptHash = await saveTranscript(join(dir, "transcript.json"), session.messages);
-    journal(dir, "start", { model: config.model, cwd, resumed: o.resume !== undefined });
-    const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
-    const reply = await submit(
-      {
-        provider: createChatCompletions({ baseURL: config.baseURL, auth, cacheControl: config.cacheControl }),
-        model: config.model,
-        system,
-        maxOutputTokens: config.maxOutputTokens,
-        contextWindow: config.contextWindow,
-        messages: session.messages,
-        dir,
-        cwd,
-        turn: session.meta.turns,
-        timeoutS: config.bashTimeoutS,
-        maxChars: config.toolOutputMaxChars,
-        keyVar,
-        meta: session.meta,
-      },
-      prompt,
-      emit,
-      ac.signal,
-    );
+    const s = await setup(o, (d) => (dir = d));
+    const reply = await submit(s, prompt, emit, ac.signal);
     journal(dir, "end", { reason: "done" });
     if (o.json) emit({ type: "done", reply });
     else process.stdout.write(reply + "\n");

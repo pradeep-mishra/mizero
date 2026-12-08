@@ -1,0 +1,61 @@
+import pc from "picocolors";
+import { plain, type Session, submit } from "../agent/loop";
+import { k } from "../agent/status";
+import { setup } from "../headless";
+import { journal } from "../session/journal";
+import { createRenderer } from "./renderer";
+import { type Key, startTerminal } from "./terminal";
+
+export async function app() {
+  let s: Session;
+  try {
+    s = await setup({});
+  } catch (e) {
+    process.stderr.write(`error: ${plain(e as Error)}\n`);
+    return void (process.exitCode = 1);
+  }
+  const ac = new AbortController();
+  const queue: string[] = [];
+  let input = "";
+  let busy = false;
+  const status = () => pc.dim(`${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${s.cwd}`);
+  const draw = () => r.setLive([status(), "> " + input]);
+  const exit = (code: number) => {
+    ac.abort();
+    r.clear();
+    t.stop();
+    journal(s.dir, "end", { reason: "exit" });
+    process.exit(code);
+  };
+  const run = async () => {
+    busy = true;
+    for (let text; (text = queue.shift()) !== undefined; ) {
+      r.commit([pc.bold("> " + text)]);
+      const out = await submit(s, text, () => {}, ac.signal).then(
+        (reply) => reply.split("\n"),
+        (e) => [`${pc.bold(pc.red("error:"))} ${plain(e)}`],
+      );
+      draw();
+      r.commit(out);
+    }
+    busy = false;
+  };
+  const onKey = (key: Key) => {
+    if (key.kind === "text") input += key.text;
+    else if (key.kind === "backspace") input = Array.from(input).slice(0, -1).join("");
+    else if (key.kind === "ctrl-c") {
+      if (!input) return exit(0);
+      input = "";
+    } else if (input === "/exit") return exit(0);
+    else if (input) {
+      queue.push(input);
+      input = "";
+      if (!busy) void run();
+    }
+    draw();
+  };
+  const t = startTerminal(onKey);
+  const r = createRenderer(t);
+  process.on("SIGTERM", () => exit(143));
+  draw();
+}
