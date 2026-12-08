@@ -137,23 +137,27 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         },
         { signal, onRetry },
       );
-    const recover = async (e: unknown, done: string[]): Promise<Awaited<ReturnType<typeof ask>>> => {
-      if (!(e instanceof ProviderError) || done.includes(e.kind)) throw e;
-      const last = e.kind === "rejected_input" && e.status && good ? await lastGood(s.dir) : undefined;
-      if (!last && !(e.kind === "overflow" && (await shrink("overflow")))) throw e;
-      journal(s.dir, "error", { kind: e.kind, status: e.status, message: e.message });
-      if (last) {
-        s.messages = [...last, { role: "user", content: `[harness] the provider rejected the request (HTTP ${e.status}); transcript.json was restored from transcript.last_good.json` }];
-        s.usage = undefined;
-        notes.length = 0;
-        await write();
-        journal(s.dir, "revert", { reason: "rejected_input" });
-        emit({ type: "notice", text: "the provider rejected the request; restored the last good transcript" });
+    const tried: string[] = [];
+    let r: Awaited<ReturnType<typeof ask>> | undefined;
+    while (!r)
+      try {
+        r = await ask();
+      } catch (e) {
+        if (!(e instanceof ProviderError) || tried.includes(e.kind)) throw e;
+        tried.push(e.kind);
+        const last = e.kind === "rejected_input" && e.status && good ? await lastGood(s.dir) : undefined;
+        if (!last && !(e.kind === "overflow" && (await shrink("overflow")))) throw e;
+        journal(s.dir, "error", { kind: e.kind, status: e.status, message: e.message });
+        if (last) {
+          s.messages = [...last, { role: "user", content: `[harness] the provider rejected the request (HTTP ${e.status}); transcript.json was restored from transcript.last_good.json` }];
+          s.usage = undefined;
+          notes.length = 0;
+          await write();
+          journal(s.dir, "revert", { reason: "rejected_input" });
+          emit({ type: "notice", text: "the provider rejected the request; restored the last good transcript" });
+        }
+        good = false;
       }
-      good = false;
-      return ask().catch((x) => recover(x, [...done, e.kind]));
-    };
-    const r = await ask().catch((e) => recover(e, []));
     good = true;
     s.usage = r.usage;
     s.meta.turns = s.turn;
@@ -165,15 +169,17 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     let call = 0;
     for (const c of r.toolCalls) {
       const a = parseBashArgs(c.arguments);
-      emit({ type: "tool_start", id: c.id, description: typeof a === "string" ? "" : a.description, command: typeof a === "string" ? "" : a.command });
-      const ok = c.name !== "bash" || typeof a === "string" || !s.approve || (await s.approve(a.command));
-      const out = !ok
-        ? { content: "[refused by user]", cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" }
-        : c.name === "bash"
-          ? await runBash(c.arguments, { dir: s.dir, turn: s.turn, call: ++call, cwd: s.cwd, timeoutS: s.timeoutS, maxChars: s.maxChars, keyVar: s.keyVar, signal }, a)
-          : { content: `error: unknown tool ${c.name}`, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" };
+      const cmd = typeof a === "string" ? "" : a.command;
+      const note = (content: string) => ({ content, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" });
+      emit({ type: "tool_start", id: c.id, description: typeof a === "string" ? "" : a.description, command: cmd });
+      const out =
+        c.name !== "bash"
+          ? note(`error: unknown tool ${c.name}`)
+          : cmd && s.approve && !(await s.approve(cmd))
+            ? note("[refused by user]")
+            : await runBash(c.arguments, { dir: s.dir, turn: s.turn, call: ++call, cwd: s.cwd, timeoutS: s.timeoutS, maxChars: s.maxChars, keyVar: s.keyVar, signal }, a);
       s.meta.trackedCwd = s.cwd = out.cwd;
-      journal(s.dir, "tool", { id: c.id, command: typeof a === "string" ? "" : a.command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
+      journal(s.dir, "tool", { id: c.id, command: cmd, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
       await sync();
       place(s.messages, { role: "tool", toolCallId: c.id, content: out.content });
       await write();
