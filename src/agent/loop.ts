@@ -59,5 +59,6 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     const joined = reply + r.content;
     if (!r.toolCalls.length && r.finish !== "length") return joined;
     reply = r.toolCalls.length ? "" : joined;
+    if (!r.toolCalls.length) s.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
   }
 }
