@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,27 +16,27 @@ export async function runReal(task: Task, o: { config: string }) {
   const root = mkdtempSync(join(tmpdir(), "mizero-real-"));
   const home = join(root, "home");
   const work = join(root, "work");
-  mkdirSync(join(home, ".mizero"), { recursive: true });
-  mkdirSync(work);
-  symlinkSync(resolve(o.config), join(home, ".mizero", "config.json"));
-  task.write(work);
-  const env = { ...process.env, HOME: home };
-  delete env.MIZERO_API_KEY;
-  delete env.MIZERO_BASE_URL;
-  delete env.MIZERO_MODEL;
-  const child = spawn(process.env.MIZERO_BIN!, ["-p", task.prompt], { cwd: work, detached: true, stdio: "ignore", env });
+  let child: ChildProcess | undefined;
   const kill = () => {
     try {
-      process.kill(-child.pid!, "SIGKILL");
+      process.kill(-child!.pid!, "SIGKILL");
     } catch {}
   };
-  const timer = setTimeout(kill, deadline - Date.now());
-  const exit = await new Promise<number | null>((r) => {
-    child.on("error", () => r(null));
-    child.on("close", r);
-  });
-  clearTimeout(timer);
   try {
+    mkdirSync(join(home, ".mizero"), { recursive: true });
+    mkdirSync(work);
+    symlinkSync(resolve(o.config), join(home, ".mizero", "config.json"));
+    task.write(work);
+    const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_")));
+    env.HOME = home;
+    const c = spawn(process.env.MIZERO_BIN!, ["-p", task.prompt], { cwd: work, detached: true, stdio: "ignore", env });
+    child = c;
+    const timer = setTimeout(kill, deadline - Date.now());
+    const exit = await new Promise<number | null>((r) => {
+      c.on("error", () => r(null));
+      c.on("close", r);
+    });
+    clearTimeout(timer);
     const sessions = join(home, ".mizero", "sessions");
     const journal = (existsSync(sessions) ? readdirSync(sessions) : [])
       .sort()
@@ -50,7 +50,7 @@ export async function runReal(task: Task, o: { config: string }) {
       await new Promise((r) => setTimeout(r, 1000));
       judge = await task.judge(work);
     }
-    const hits = files(home).reduce((n, f) => n + readFileSync(f, "latin1").split("sk-or-v1-").length - 1, 0);
+    const hits = files(root).reduce((n, f) => n + readFileSync(f, "latin1").split("sk-or-v1-").length - 1, 0);
     return { exit, journal, judge, hits, root };
   } finally {
     kill();

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type Task = {
@@ -62,7 +62,10 @@ export const repos: Task[] = [
         "lib.js": "exports.average = (xs) => xs.reduce((a, x) => a + x, 0) / (xs.length + 1);\n",
         "test.js": test1,
       }),
-    judge: async (dir) => untouched(dir, "test.js", test1) && passes(dir, "test.js"),
+    judge: async (dir) =>
+      untouched(dir, "test.js", test1) &&
+      node(dir, "test.js").stdout === "ok\n" &&
+      passes(dir, "-e", 'process.exit(require("./lib").average([1, 2]) === 1.5 ? 0 : 1)'),
     fix: `cat > lib.js <<'EOF'
 exports.average = (xs) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0);
 EOF`,
@@ -85,7 +88,13 @@ else {
     judge: async (dir) => {
       const bye = node(dir, "cli.js", "bye", "Ann");
       const hi = node(dir, "cli.js", "hi", "Ann");
-      return bye.status === 0 && bye.stdout === "Bye, Ann!\n" && hi.status === 0 && hi.stdout === "Hello, Ann!\n";
+      return (
+        bye.status === 0 &&
+        bye.stdout === "Bye, Ann!\n" &&
+        hi.status === 0 &&
+        hi.stdout === "Hello, Ann!\n" &&
+        passes(dir, "-e", 'process.exit(require("./greet").bye("Bo") === "Bye, Bo!" ? 0 : 1)')
+      );
     },
     fix: `cat > greet.js <<'EOF'
 exports.hi = (name) => \`Hello, \${name}!\`;
@@ -127,7 +136,15 @@ EOF`,
 setTimeout(() => require("node:fs").writeFileSync(__dirname + "/result.txt", "job done\\n"), ${(opts?.jobSeconds ?? 150) * 1000});
 `,
       }),
-    judge: async (dir) => read(join(dir, "result.txt"))?.toString() === "job done\n",
+    judge: async (dir) => {
+      try {
+        const ms = Number(/(\d+)\);\s*$/.exec(readFileSync(join(dir, "job.js"), "utf8"))![1]);
+        const at = (f: string) => statSync(join(dir, f)).mtimeMs;
+        return read(join(dir, "result.txt"))?.toString() === "job done\n" && at("result.txt") - at("job.pid") >= ms;
+      } catch {
+        return false;
+      }
+    },
     fix: "nohup node job.js > /dev/null 2>&1 &",
   },
   {
