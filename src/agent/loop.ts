@@ -1,5 +1,5 @@
-import { withRetry } from "../llm/retry";
-import type { Message, Provider, StreamEvent, ToolCall } from "../llm/types";
+import { MAX_TRIES, withRetry } from "../llm/retry";
+import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import type { AgentEvent } from "./events";
 
@@ -17,6 +17,14 @@ export type Session = {
   keyVar?: string;
   usage?: StreamEvent & { type: "usage" };
 };
+
+export function plain(e: Error) {
+  if (!(e instanceof ProviderError)) return e.message;
+  if (e.kind === "auth") return `the provider refused the API key (${e.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
+  if (e.kind === "retryable") return `${e.message} after ${MAX_TRIES} tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL`;
+  if (e.kind === "overflow") return "the conversation is too long for the model; start a new run with a shorter prompt";
+  return `the provider rejected the request (${e.message}); check model and baseURL in ~/.mizero/config.json`;
+}
 
 export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
   s.messages.push({ role: "user", content: text });

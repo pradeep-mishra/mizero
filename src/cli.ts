@@ -10,8 +10,10 @@ const flag = (name: string) => {
 
 if (args.includes("--version")) console.log(pkg.version);
 else if (args.includes("-p")) {
-  if (args.includes("--confirm")) {
-    console.error("error: --confirm needs the interactive terminal");
+  const prompt = args[args.indexOf("-p") + 1];
+  const bad = args.includes("--confirm") ? "--confirm needs the interactive terminal" : (prompt ?? "-").startsWith("-") ? '-p needs a prompt, for example: mizero -p "count files here"' : "";
+  if (bad) {
+    console.error(`error: ${bad}`);
     process.exitCode = 1;
-  } else await headless(flag("-p")!, { json: args.includes("--json"), model: flag("--model") });
+  } else await headless(prompt, { json: args.includes("--json"), model: flag("--model") });
 }

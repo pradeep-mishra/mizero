@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { submit } from "./agent/loop";
+import { plain, submit } from "./agent/loop";
 import type { AgentEvent } from "./agent/events";
 import { systemPrompt } from "./agent/prompt";
 import { loadConfig } from "./config";
@@ -19,10 +19,11 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
   const emit = (e: AgentEvent) => {
     if (o.json) process.stdout.write(JSON.stringify(e) + "\n");
     else if (e.type === "tool_start") process.stderr.write(`$ ${e.command}\n`);
-    else if (e.type === "retry") process.stderr.write(`retry ${e.attempt} in ${Math.round(e.waitMs / 1000)}s\n`);
+    else if (e.type === "retry") process.stderr.write(`retry ${e.attempt} in ${e.waitMs < 1000 ? "<1" : Math.round(e.waitMs / 1000)}s\n`);
   };
   try {
     const { config, auth, keyVar } = await loadConfig({ model: o.model });
+    await auth();
     const cwd = process.cwd();
     const { dir } = await createSession({ cwd, model: config.model });
     const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
@@ -56,12 +57,4 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
     else process.stderr.write(`error: ${message}\n`);
     process.exitCode = 1;
   }
-}
-
-function plain(e: Error) {
-  if (!(e instanceof ProviderError)) return e.message;
-  if (e.kind === "auth") return `the provider refused the API key (${e.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
-  if (e.kind === "retryable") return `${e.message} after 5 tries; check baseURL in ~/.mizero/config.json and try again`;
-  if (e.kind === "overflow") return "the conversation is too long for the model; start a new run with a shorter prompt";
-  return `the provider rejected the request (${e.message}); check model and baseURL in ~/.mizero/config.json`;
 }

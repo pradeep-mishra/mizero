@@ -1,6 +1,6 @@
 import { ProviderError } from "./types";
 
-const MAX_TRIES = 5;
+export const MAX_TRIES = 5;
 const MAX_RETRY_AFTER_MS = 30000;
 
 export async function withRetry<T>(
