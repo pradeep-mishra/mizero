@@ -135,3 +135,45 @@ test("control: a turn with no edit adds no edit note and no transcript_edit row"
     expect(r.edits.length).toBe(0);
   });
 }, 30000);
+
+const validFile = (m: M[]) => {
+  const seen = new Set<string | undefined>();
+  return m.every((x: any) => {
+    for (const c of x.toolCalls ?? x.tool_calls ?? []) seen.add(c.id);
+    return x.role !== "tool" || seen.has(x.toolCallId ?? x.tool_call_id);
+  });
+};
+
+test("path 3/6: an edit removing the current call, then a later edit in the same turn, is kept", async () => {
+  await drive(
+    "drop-current-then-edit",
+    [bash("c1", "echo one")],
+    [bash("c2a", py("m=m[:1]")), bash("c2b", "echo mid"), bash("c2c", py("m[0]['content']='EDITED-FIRST'"))],
+    (r) => {
+      expect(r.status).toBe(0);
+      expect(r.requests).toBe(3);
+      expect(text(r.final[0]?.content).startsWith("EDITED-FIRST")).toBe(true);
+      expect(text(r.wire[0]?.content).startsWith("EDITED-FIRST")).toBe(true);
+      expect(r.body.includes("could not be loaded")).toBe(false);
+      expect(r.final.some((m) => text(m.content).includes("could not be loaded"))).toBe(false);
+      expect(validFile(r.final)).toBe(true);
+    },
+  );
+}, 30000);
+
+test("path 3: a valid edit appending a message keeps the real tool result after its call", async () => {
+  await drive(
+    "append-keeps-result",
+    [bash("c1", "echo one")],
+    [bash("c2", `${py("m.append({'role':'user','content':'APPENDED'})")} && echo REALOUT-42`)],
+    (r) => {
+      expect(r.status).toBe(0);
+      expect(r.requests).toBe(3);
+      const i = r.wire.findIndex((m) => (m.tool_calls ?? []).some((c) => c.id === "c2"));
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect([r.wire[i + 1]?.role, r.wire[i + 1]?.tool_call_id]).toEqual(["tool", "c2"]);
+      expect(text(r.wire[i + 1]?.content)).toContain("REALOUT-42");
+      expect(r.body.includes("[interrupted]")).toBe(false);
+    },
+  );
+}, 30000);
