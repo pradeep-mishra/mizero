@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -200,6 +200,22 @@ test("a tracked cwd replaced by a file: next calls return text, run in an existi
   const again = await run(dir, cmd("echo again-runs"), 1, 4, { cwd: next.cwd });
   expect(again.content).toContain("again-runs");
   expect(again.content).toMatch(/\[exit 0, \d+(\.\d+)?s\]\s*$/);
+});
+
+test("a tracked cwd under a mode 000 folder: two calls in a row return text, never throw", async () => {
+  const { dir } = await session();
+  const p = join(work, "p");
+  const q = join(p, "q");
+  mkdirSync(q, { recursive: true });
+  chmodSync(p, 0o000);
+  try {
+    const first = await run(dir, cmd("echo locked-out"), 1, 1, { cwd: q });
+    expect(first.content.length).toBeGreaterThan(0);
+    const next = await run(dir, cmd("echo locked-out"), 1, 2, { cwd: first.cwd });
+    expect(next.content.length).toBeGreaterThan(0);
+  } finally {
+    chmodSync(p, 0o755);
+  }
 });
 
 test("no file descriptor leak when the tracked cwd is a file", async () => {
