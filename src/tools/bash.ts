@@ -72,7 +72,7 @@ export async function runBash(args: string, ctx: BashCtx, a = parseBashArgs(args
   const seconds = Math.round((Date.now() - start) / 100) / 10;
   if (result.error) return { content: `error: ${result.error}`, cwd: dir, exit: null, seconds, killed, path };
   const cwd = killed ? dir : (await readFile(cwdFile, "utf8").catch(() => "")).trim() || dir;
-  let out = await readEnds(path, ctx.maxChars);
+  let out = await readEnds(path, ctx.maxChars).catch(() => "");
   if (out && !out.endsWith("\n")) out += "\n";
   const tail = killed ? (ctx.signal?.aborted ? "[killed: aborted]" : `[killed after ${timeoutS}s timeout]`) : `[exit ${result.exit}, ${seconds}s]`;
   return { content: out + tail, cwd, exit: result.exit, seconds, killed, path };
