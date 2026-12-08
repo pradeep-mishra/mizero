@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Message } from "../llm/types";
 
 export type Meta = {
   id: string;
@@ -28,11 +29,34 @@ export async function createSession(o: { cwd: string; model: string }) {
 
 const root = () => join(process.env.HOME || homedir(), ".mizero", "sessions");
 
+const valid = (v: any): v is Message[] =>
+  Array.isArray(v) &&
+  v.every(
+    (m, i) =>
+      m?.constructor === Object &&
+      ["user", "assistant", "tool"].includes(m.role) &&
+      typeof m.content === "string" &&
+      (m.toolCalls === undefined || (Array.isArray(m.toolCalls) && m.toolCalls.every((c: any) => [c?.id, c?.name, c?.arguments].every((s) => typeof s === "string")))) &&
+      (m.role !== "tool" || (typeof m.toolCallId === "string" && v.slice(0, i).some((p) => p.role === "assistant" && p.toolCalls?.some((c: any) => c.id === m.toolCallId)))),
+  );
+
 export async function loadSession(id?: string) {
-  const dir = join(root(), id ?? (await readdir(root())).sort().at(-1) ?? "");
-  const meta: Meta = JSON.parse(await readFile(join(dir, "meta.json"), "utf8"));
-  const messages = JSON.parse(await readFile(join(dir, "transcript.json"), "utf8"));
-  return { dir, meta, messages };
+  const ids = (await readdir(root()).catch(() => [])).sort();
+  const name = id ?? ids.at(-1);
+  if (!name) throw new Error(`no session to resume in ${root()}`);
+  if (!ids.includes(name)) throw new Error(`no session named ${name} in ${root()}`);
+  const dir = join(root(), name);
+  const read = (f: string) => readFile(join(dir, f), "utf8").then(JSON.parse).catch(() => undefined);
+  const meta: Meta = await read("meta.json");
+  if (!meta) throw new Error(`session ${name} has no readable meta.json`);
+  let messages = await read("transcript.json");
+  let notice = "";
+  if (!valid(messages)) {
+    messages = await read("transcript.last_good.json");
+    notice = "transcript.json is invalid; resuming from transcript.last_good.json";
+  }
+  if (!valid(messages)) throw new Error(`session ${name} has no valid transcript.json or transcript.last_good.json`);
+  return { dir, meta, messages, notice };
 }
 
 export function saveMeta(dir: string, meta: Meta) {
@@ -41,6 +65,7 @@ export function saveMeta(dir: string, meta: Meta) {
 
 export async function writeAtomic(path: string, data: string) {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(`${path}.tmp`, data);
-  await rename(`${path}.tmp`, path);
+  const tmp = `${path}.${process.pid}.tmp`;
+  await writeFile(tmp, data);
+  await rename(tmp, path);
 }

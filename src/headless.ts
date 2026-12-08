@@ -26,7 +26,8 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
   try {
     const { config, auth, keyVar } = await loadConfig({ model: o.model });
     await auth();
-    const session = o.resume === undefined ? { ...(await createSession({ cwd: process.cwd(), model: config.model })), messages: [] } : await loadSession(o.resume || undefined);
+    const session = o.resume === undefined ? { ...(await createSession({ cwd: process.cwd(), model: config.model })), messages: [], notice: "" } : await loadSession(o.resume || undefined);
+    if (session.notice) process.stderr.write(`${session.notice}\n`);
     const cwd = session.meta.trackedCwd;
     dir = session.dir;
     journal(dir, "start", { model: config.model, cwd, resumed: o.resume !== undefined });
