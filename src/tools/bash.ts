@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { closeSync, openSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { closeSync, existsSync, openSync } from "node:fs";
+import { open, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 export const bashSpec = {
   name: "bash",
@@ -34,6 +34,9 @@ export function parseBashArgs(args: string): { command: string; description: str
 export async function runBash(args: string, ctx: BashCtx) {
   const a = parseBashArgs(args);
   if (typeof a === "string") return { content: a, cwd: ctx.cwd, exit: null, seconds: 0, killed: false, path: "" };
+  if (ctx.signal?.aborted) return { content: "[killed: aborted]", cwd: ctx.cwd, exit: null, seconds: 0, killed: true, path: "" };
+  let dir = ctx.cwd;
+  while (!existsSync(dir)) dir = dirname(dir);
   const timeoutS = a.timeout_s ?? ctx.timeoutS;
   const path = join(ctx.dir, "outputs", `t${String(ctx.turn).padStart(3, "0")}_c${ctx.call}.txt`);
   const cwdFile = join(ctx.dir, "cwd");
@@ -43,34 +46,47 @@ export async function runBash(args: string, ctx: BashCtx) {
   const fd = openSync(path, "w");
   const start = Date.now();
   let killed = false;
-  const result = await new Promise<{ exit: number | null; error?: string }>((resolve) => {
-    const child = spawn("bash", ["-lc", `trap 'pwd > "$MIZERO_CWD_FILE"' EXIT; ${a.command}`], { cwd: ctx.cwd, stdio: ["ignore", fd, fd], detached: true, env });
+  const result = await new Promise<{ exit: number | string | null; error?: string }>((resolve) => {
+    const child = spawn("bash", ["-lc", `trap 'pwd > "$MIZERO_CWD_FILE"' EXIT; ${a.command}`], { cwd: dir, stdio: ["ignore", fd, fd], detached: true, env });
     const kill = () => {
       killed = true;
       try {
         process.kill(-child.pid!, "SIGKILL");
       } catch {}
     };
-    const timer = setTimeout(kill, timeoutS * 1000);
+    const timer = setTimeout(kill, Math.min(timeoutS, 2147483) * 1000);
     ctx.signal?.addEventListener("abort", kill, { once: true });
-    const end = (r: { exit: number | null; error?: string }) => {
+    const end = (r: { exit: number | string | null; error?: string }) => {
       clearTimeout(timer);
       ctx.signal?.removeEventListener("abort", kill);
       resolve(r);
     };
     child.on("error", (e) => end({ exit: null, error: e.message }));
-    child.on("exit", (code) => end({ exit: code }));
+    child.on("exit", (code, sig) => end({ exit: code ?? sig }));
   });
   closeSync(fd);
   const seconds = Math.round((Date.now() - start) / 100) / 10;
-  if (result.error) return { content: `error: ${result.error}`, cwd: ctx.cwd, exit: null, seconds, killed, path };
-  const cwd = killed ? ctx.cwd : (await readFile(cwdFile, "utf8").catch(() => "")).trim() || ctx.cwd;
-  let out = await readFile(path, "utf8");
-  if (out.length > ctx.maxChars) {
-    const half = Math.floor(ctx.maxChars / 2);
-    out = `${out.slice(0, half)}\n[${out.length - 2 * half} chars truncated; full output: ${path}]\n${out.slice(-half)}`;
-  }
+  if (result.error) return { content: `error: ${result.error}`, cwd: dir, exit: null, seconds, killed, path };
+  const cwd = killed ? dir : (await readFile(cwdFile, "utf8").catch(() => "")).trim() || dir;
+  let out = await readEnds(path, ctx.maxChars);
   if (out && !out.endsWith("\n")) out += "\n";
   const tail = killed ? (ctx.signal?.aborted ? "[killed: aborted]" : `[killed after ${timeoutS}s timeout]`) : `[exit ${result.exit}, ${seconds}s]`;
   return { content: out + tail, cwd, exit: result.exit, seconds, killed, path };
+}
+
+async function readEnds(path: string, max: number) {
+  const f = await open(path);
+  try {
+    const { size } = await f.stat();
+    const half = size > max ? Math.floor(max / 2) : size;
+    const read = async (pos: number) => {
+      const b = Buffer.alloc(half);
+      const { bytesRead } = await f.read(b, 0, half, pos);
+      return b.toString("utf8", 0, bytesRead);
+    };
+    if (size <= max) return read(0);
+    return `${await read(0)}\n[${size - 2 * half} bytes truncated; full output: ${path}]\n${await read(size - half)}`;
+  } finally {
+    await f.close();
+  }
 }
