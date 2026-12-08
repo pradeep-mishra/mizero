@@ -12,9 +12,11 @@ const resume = flag("--resume");
 if (args.includes("--version")) console.log(pkg.version);
 else if (args.includes("-p")) {
   const prompt = args[args.indexOf("-p") + 1];
-  const bad = args.includes("--confirm") ? "--confirm needs the interactive terminal" : (prompt ?? "-").startsWith("-") ? '-p needs a prompt, for example: mizero -p "count files here"' : "";
+  const model = flag("--model");
+  const unknown = args.find((a) => a.startsWith("-") && !["-p", "--resume", "--model", "--confirm", "--json", "--version"].includes(a));
+  const bad = args.includes("--confirm") ? "--confirm needs the interactive terminal" : (prompt ?? "-").startsWith("-") ? '-p needs a prompt, for example: mizero -p "count files here"' : model?.startsWith("-") || model === "" ? "--model needs a model name" : unknown ? `unknown flag: ${unknown}` : "";
   if (bad) {
     console.error(`error: ${bad}`);
     process.exitCode = 1;
-  } else await headless(prompt, { json: args.includes("--json"), model: flag("--model"), resume: resume?.startsWith("-") ? "" : resume });
+  } else await headless(prompt, { json: args.includes("--json"), model, resume: resume?.startsWith("-") ? "" : resume });
 }

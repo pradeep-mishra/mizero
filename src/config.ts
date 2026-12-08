@@ -41,6 +41,7 @@ export async function loadConfig(flags: Partial<Config> = {}) {
   };
   const config: Config = { ...DEFAULTS, ...(file as Partial<Config>), ...fromEnv, ...Object.fromEntries(Object.entries(flags).filter(([, v]) => v !== undefined)) };
   if (config.provider !== "chat-completions") throw new Error(`unknown provider: ${config.provider}`);
+  if (typeof config.cacheControl !== "boolean") throw new Error("cacheControl must be true or false");
   const ref = typeof apiKey === "string" && apiKey.startsWith("$");
   const keyVar = ref ? (apiKey as string).slice(1) || undefined : undefined;
   const key = env.MIZERO_API_KEY || (ref ? keyVar && env[keyVar] : typeof apiKey === "string" ? apiKey : undefined);
