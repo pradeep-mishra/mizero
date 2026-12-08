@@ -115,3 +115,59 @@ test("serialized config holds no key from file, env or $VAR", async () => {
   vi.stubEnv("CFG_TEST_KEY", CANARY);
   await load();
 });
+
+async function caught(f: () => Promise<unknown>) {
+  return f().then(
+    () => null,
+    (e: unknown) => e as Error,
+  );
+}
+
+for (const [name, text] of [
+  ["array", JSON.stringify([CANARY])],
+  ["string", JSON.stringify(CANARY)],
+  ["null", "null"],
+]) {
+  test(`config file JSON that is ${name} throws one plain line`, async () => {
+    writeConfig(text);
+    const { loadConfig } = await import("../src/config");
+    const err = await caught(() => loadConfig());
+    expect(err).toBeInstanceOf(Error);
+    expect(err!.message).toMatch(/^[^\n]+$/);
+    expect(err!.message).toContain("config.json");
+    expect(err!.message).not.toContain(CANARY);
+  });
+}
+
+test("a flag set to undefined keeps the file and default model", async () => {
+  const { loadConfig } = await import("../src/config");
+  expect((await loadConfig({ model: undefined })).config.model).toBe(DEFAULTS.model);
+  writeConfig(JSON.stringify({ model: "file/model" }));
+  expect((await loadConfig({ model: undefined })).config.model).toBe("file/model");
+});
+
+test('apiKey "$" with no MIZERO_API_KEY: auth() throws the no-key line', async () => {
+  writeConfig(JSON.stringify({ apiKey: "$" }));
+  const { auth } = await load();
+  const err = await caught(() => auth());
+  expect(err).toBeInstanceOf(Error);
+  expect(err!.message).toMatch(/^[^\n]+$/);
+  expect(err!.message).toContain("~/.mizero/config.json");
+  expect(err!.message).toContain("MIZERO_API_KEY");
+});
+
+test("key is read at load: deleting MIZERO_API_KEY afterwards keeps auth() working", async () => {
+  vi.stubEnv("MIZERO_API_KEY", CANARY);
+  const { auth } = await load();
+  delete process.env.MIZERO_API_KEY;
+  expect(JSON.stringify(await auth())).toContain(`Bearer ${CANARY}`);
+});
+
+test("apiKey $VAR with VAR unset: auth() error names VAR", async () => {
+  writeConfig(JSON.stringify({ apiKey: "$CFG_TEST_KEY" }));
+  const { auth } = await load();
+  const err = await caught(() => auth());
+  expect(err).toBeInstanceOf(Error);
+  expect(err!.message).toMatch(/^[^\n]+$/);
+  expect(err!.message).toContain("CFG_TEST_KEY");
+});
