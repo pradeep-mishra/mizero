@@ -47,7 +47,7 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
         stream_options: { include_usage: true },
         max_tokens: req.maxOutputTokens,
         messages: cfg.cacheControl ? wire.map((m, i) => (i === 0 || i === wire.length - 1 ? mark(m) : m)) : wire,
-        tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })),
+        ...(req.tools.length && { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })) }),
       });
       let res: Response;
       try {

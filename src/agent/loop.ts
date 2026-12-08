@@ -5,6 +5,7 @@ import { journal } from "../session/journal";
 import { type Meta, saveMeta } from "../session/store";
 import { place, reload, saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
+import { compact, estimate, RESERVE } from "./compact";
 import type { AgentEvent } from "./events";
 import { statusLine } from "./status";
 
@@ -74,6 +75,16 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
   for (;;) {
     const edited = await sync();
     if (repair(s.messages) || edited) await write();
+    if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) {
+      const c = await compact(s, signal);
+      if (c) {
+        s.messages = c.messages;
+        s.usage = undefined;
+        await write();
+        journal(s.dir, "compact", { reason: "threshold", before: c.before, after: c.after });
+        emit({ type: "notice", text: `compacted the conversation: ${c.before} messages to ${c.after}` });
+      }
+    }
     s.turn++;
     const r = await withRetry(
       async () => {
@@ -89,7 +100,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
           else if (e.type === "reasoning") reasoning += e.delta;
           else if (e.type === "tool_call") toolCalls.push(e.call);
           else if (e.type === "usage") {
-            s.usage = usage = e;
+            usage = e;
             journal(s.dir, "usage", { input: e.input, output: e.output, cachedInput: e.cachedInput });
           } else finish = e.finish;
           if (e.type === "text" || e.type === "reasoning") emit(e);
@@ -104,6 +115,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         },
       },
     );
+    s.usage = r.usage;
     s.meta.turns = s.turn;
     s.meta.inputTokens += r.usage?.input ?? 0;
     s.meta.outputTokens += r.usage?.output ?? 0;
