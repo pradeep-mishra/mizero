@@ -11,8 +11,7 @@
   ],
   "scripts": {
     "build": "tsup",
-    "verify": "npm run build && vitest run",
-    "test": "vitest run"
+    "verify": "npm run build && vitest run"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

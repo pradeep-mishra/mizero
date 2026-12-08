@@ -31,8 +31,7 @@ export function parseBashArgs(args: string): { command: string; description: str
   return { command: a.command, description: typeof a.description === "string" ? a.description : "", timeout_s: a.timeout_s };
 }
 
-export async function runBash(args: string, ctx: BashCtx) {
-  const a = parseBashArgs(args);
+export async function runBash(args: string, ctx: BashCtx, a = parseBashArgs(args)) {
   if (typeof a === "string") return { content: a, cwd: ctx.cwd, exit: null, seconds: 0, killed: false, path: "" };
   if (ctx.signal?.aborted) return { content: "[killed: aborted]", cwd: ctx.cwd, exit: null, seconds: 0, killed: true, path: "" };
   let dir = ctx.cwd;
