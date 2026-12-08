@@ -26,7 +26,7 @@ function httpError(status: number, body: string, header: string | null): Provide
   if (status === 429 || status >= 500) kind = "retryable";
   else if (status === 401 || status === 403) kind = "auth";
   else if (status === 400 || status === 422)
-    kind = status === 400 && /context.length|too long/i.test(body) ? "overflow" : "rejected_input";
+    kind = status === 400 && /context.length|maximum context|too long/i.test(body) ? "overflow" : "rejected_input";
   return new ProviderError(kind, `HTTP ${status}`, { status, body, retryAfterMs: retryAfter(header) });
 }
 
@@ -62,6 +62,10 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
       try {
         for await (const data of parseSse(res.body as unknown as AsyncIterable<Uint8Array>)) {
           const json = JSON.parse(data);
+          if (json.error) {
+            const text = String(json.error.message ?? "stream error");
+            throw new ProviderError("retryable", "stream error", { body: text });
+          }
           if (json.usage)
             yield {
               type: "usage",
@@ -84,14 +88,19 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
             if (t.function?.arguments) c.arguments += t.function.arguments;
             calls.set(t.index, c);
           }
+          if (choice.finish_reason === "error")
+            throw new ProviderError("retryable", "stream error", { body: "finish_reason error" });
           if (choice.finish_reason)
             finish = { type: "done", finish: FINISH[choice.finish_reason as keyof typeof FINISH] ?? "other" };
         }
       } catch (e) {
-        if (req.signal.aborted) throw e;
+        if (req.signal.aborted || e instanceof ProviderError) throw e;
         throw new ProviderError("retryable", "stream interrupted");
       }
-      for (const [, call] of [...calls].sort((a, b) => a[0] - b[0])) yield { type: "tool_call", call };
+      for (const [, call] of [...calls].sort((a, b) => a[0] - b[0])) {
+        if (!call.id) throw new ProviderError("rejected_input", "tool call without id");
+        yield { type: "tool_call", call };
+      }
       yield finish;
     },
   };
