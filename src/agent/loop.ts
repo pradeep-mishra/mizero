@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { MAX_TRIES, withRetry } from "../llm/retry";
+import { MAX_TRIES, type RetryInfo, withRetry } from "../llm/retry";
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
 import { type Meta, saveMeta } from "../session/store";
@@ -58,6 +58,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     const r = await reload(s.dir, s.meta.transcriptHash, s.messages, saved);
     if (!r) return false;
     s.messages = r.messages;
+    s.usage = undefined;
     notes.push({ role: "user", content: r.note });
     return true;
   };
@@ -70,13 +71,17 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     await sync();
     await write();
   };
+  const onRetry = (i: RetryInfo) => {
+    journal(s.dir, "retry", i);
+    emit({ type: "retry", ...i });
+  };
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
     const edited = await sync();
     if (repair(s.messages) || edited) await write();
     if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) {
-      const c = await compact(s, signal);
+      const c = await compact(s, signal, onRetry);
       if (c) {
         s.messages = c.messages;
         s.usage = undefined;
@@ -107,13 +112,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         }
         return { content, reasoning, toolCalls, finish, usage };
       },
-      {
-        signal,
-        onRetry: (i) => {
-          journal(s.dir, "retry", i);
-          emit({ type: "retry", ...i });
-        },
-      },
+      { signal, onRetry },
     );
     s.usage = r.usage;
     s.meta.turns = s.turn;

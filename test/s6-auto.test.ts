@@ -187,10 +187,10 @@ test("path 1/3: summary head is the oldest messages; next request is the summary
   expect(tail[0]?.role === "tool").toBe(false);
 });
 
-test("path 7: the kept tail is 20,000 tokens by chars / 4, within 10%", () => {
+test("path 7: the kept tail is min(20,000, (window - 16,000) / 2) tokens by chars / 4, within 10%", () => {
   const kept = wire(A.h, 28).slice(1).reduce((n, m) => n + size(m), 0);
-  expect(Math.round(kept)).toBeGreaterThanOrEqual(18000);
-  expect(Math.round(kept)).toBeLessThanOrEqual(22000);
+  expect(Math.round(kept)).toBeGreaterThanOrEqual(10800);
+  expect(Math.round(kept)).toBeLessThanOrEqual(13200);
 });
 
 test("path 1: journal has one compact row, reason threshold, counts matching the two requests", () => {

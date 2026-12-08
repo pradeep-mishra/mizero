@@ -21,6 +21,7 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
   const emit = (e: AgentEvent) => {
     if (o.json) process.stdout.write(JSON.stringify(e) + "\n");
     else if (e.type === "tool_start") process.stderr.write(`$ ${e.command}\n`);
+    else if (e.type === "notice") process.stderr.write(`${e.text}\n`);
     else if (e.type === "retry") process.stderr.write(`retry ${e.attempt} in ${e.waitMs < 1000 ? "<1" : Math.round(e.waitMs / 1000)}s\n`);
   };
   let dir = "";

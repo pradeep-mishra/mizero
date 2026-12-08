@@ -1,11 +1,12 @@
 import { ProviderError } from "./types";
 
 export const MAX_TRIES = 5;
+export type RetryInfo = { kind: string; attempt: number; waitMs: number };
 const MAX_RETRY_AFTER_MS = 30000;
 
 export async function withRetry<T>(
   fn: () => Promise<T>,
-  opts: { signal: AbortSignal; onRetry?: (i: { kind: string; attempt: number; waitMs: number }) => void },
+  opts: { signal: AbortSignal; onRetry?: (i: RetryInfo) => void },
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     opts.signal.throwIfAborted();
