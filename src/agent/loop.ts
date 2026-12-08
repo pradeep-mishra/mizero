@@ -68,11 +68,12 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
           if (e.type === "text") content += e.delta;
           else if (e.type === "reasoning") reasoning += e.delta;
           else if (e.type === "tool_call") toolCalls.push(e.call);
-          else if (e.type === "usage") s.usage = usage = e;
-          else finish = e.finish;
+          else if (e.type === "usage") {
+            s.usage = usage = e;
+            journal(s.dir, "usage", { input: e.input, output: e.output, cachedInput: e.cachedInput });
+          } else finish = e.finish;
           if (e.type === "text" || e.type === "reasoning") emit(e);
         }
-        if (usage) journal(s.dir, "usage", { input: usage.input, output: usage.output, cachedInput: usage.cachedInput });
         return { content, reasoning, toolCalls, finish, usage };
       },
       {
