@@ -70,7 +70,7 @@ async function run(dir: string, args: string, turn = 1, call = 1, extra: { cwd?:
   const { keyVar } = await loadConfig();
   const r = await runBash(args, { dir, turn, call, cwd: work, timeoutS: 10, maxChars: 30000, keyVar, ...extra });
   expect(typeof r.content).toBe("string");
-  expect(r.content).not.toContain(CANARY);
+  expect(r.content.includes(CANARY)).toBe(false);
   for (const f of files(home)) expect(readFileSync(f).includes(CANARY)).toBe(false);
   expect(spawnSync("pgrep", ["-f", marker]).status).toBe(1);
   return r;
@@ -119,7 +119,7 @@ test("env hides the key vars and sets PAGER CI TERM NO_COLOR MIZERO_SESSION", as
   const lines = content.split("\n");
   expect(lines.some((l) => l.startsWith("MIZERO_API_KEY="))).toBe(false);
   expect(lines.some((l) => l.startsWith(`${KEY_VAR}=`))).toBe(false);
-  for (const l of ["PAGER=cat", "CI=1", "TERM=dumb", "NO_COLOR=1", `MIZERO_SESSION=${dir}`]) expect(lines).toContain(l);
+  for (const l of ["PAGER=cat", "CI=1", "TERM=dumb", "NO_COLOR=1", `MIZERO_SESSION=${dir}`]) expect(lines.includes(l)).toBe(true);
 });
 
 test("bad JSON arguments come back as text, never thrown", async () => {
