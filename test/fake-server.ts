@@ -1,0 +1,117 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+export type Step = {
+  text?: string;
+  reasoning?: string;
+  toolCalls?: { id: string; name: string; arguments: string }[];
+  usage?: object;
+  finishReason?: string;
+  status?: number;
+  headers?: Record<string, string>;
+  body?: string;
+  split?: number[];
+  delayMs?: number;
+  close?: boolean;
+  noDone?: boolean;
+};
+
+type Msg = { role?: string; tool_call_id?: string; tool_calls?: { id: string }[] };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function broken(body: string): boolean {
+  let messages: Msg[];
+  try {
+    messages = JSON.parse(body).messages;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(messages)) return false;
+  const seen = new Set<string>();
+  for (const [i, m] of messages.entries()) {
+    if (m.role === "tool" && !seen.has(m.tool_call_id ?? "")) return true;
+    if (m.role !== "assistant" || !m.tool_calls?.length) continue;
+    const answered = new Set<string>();
+    for (const n of messages.slice(i + 1)) {
+      if (n.role !== "tool") break;
+      answered.add(n.tool_call_id ?? "");
+    }
+    for (const c of m.tool_calls) {
+      if (!answered.has(c.id)) return true;
+      seen.add(c.id);
+    }
+  }
+  return false;
+}
+
+function payload(s: Step): string {
+  const frame = (choice: object) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`;
+  let out = "";
+  if (s.reasoning) out += frame({ index: 0, delta: { reasoning: s.reasoning } });
+  if (s.text) out += frame({ index: 0, delta: { content: s.text } });
+  for (const [index, c] of (s.toolCalls ?? []).entries()) {
+    const head = { index, id: c.id, type: "function", function: { name: c.name, arguments: "" } };
+    out += frame({ index: 0, delta: { tool_calls: [head] } });
+    const half = Math.ceil(c.arguments.length / 2);
+    for (const part of [c.arguments.slice(0, half), c.arguments.slice(half)])
+      if (part) out += frame({ index: 0, delta: { tool_calls: [{ index, function: { arguments: part } }] } });
+  }
+  out += frame({ index: 0, delta: {}, finish_reason: s.finishReason ?? (s.toolCalls?.length ? "tool_calls" : "stop") });
+  if (s.usage) out += `data: ${JSON.stringify({ choices: [], usage: s.usage })}\n\n`;
+  if (!s.noDone) out += "data: [DONE]\n\n";
+  return out;
+}
+
+export async function startFakeServer(script: Step[]) {
+  const requests: { time: number; body: string; status: number; invariant: boolean }[] = [];
+  const queue = [...script];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", async () => {
+      const body = Buffer.concat(chunks).toString("utf8");
+      const entry = { time: Date.now(), body, status: 200, invariant: false };
+      requests.push(entry);
+      if (broken(body)) {
+        entry.status = 400;
+        entry.invariant = true;
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end('{"error":"invariant: tool message and tool_calls are not paired"}');
+        return;
+      }
+      const step = queue.shift() ?? {};
+      if (step.delayMs) await sleep(step.delayMs);
+      if (step.status || step.body !== undefined) {
+        entry.status = step.status ?? 200;
+        res.writeHead(entry.status, step.headers);
+        res.end(step.body ?? "");
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/event-stream", ...step.headers });
+      const data = Buffer.from(payload(step));
+      const cuts = step.split ?? (step.close ? [Math.floor(data.length / 2)] : []);
+      const bounds = [0, ...cuts, data.length];
+      for (let i = 0; i < bounds.length - 1; i++) {
+        res.write(data.subarray(bounds[i], bounds[i + 1]));
+        if (step.close) {
+          res.socket?.destroy();
+          return;
+        }
+        if (i < bounds.length - 2) await sleep(10);
+      }
+      res.end();
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/v1";
+  return {
+    url,
+    requests,
+    close: () =>
+      new Promise<void>((r) => {
+        server.close(() => r());
+        server.closeAllConnections();
+      }),
+  };
+}
