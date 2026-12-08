@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Message } from "../llm/types";
+import { valid } from "./transcript";
 
 export type Meta = {
   id: string;
@@ -28,17 +28,6 @@ export async function createSession(o: { cwd: string; model: string }) {
 }
 
 const root = () => join(process.env.HOME || homedir(), ".mizero", "sessions");
-
-const valid = (v: any): v is Message[] =>
-  Array.isArray(v) &&
-  v.every(
-    (m, i) =>
-      m?.constructor === Object &&
-      ["user", "assistant", "tool"].includes(m.role) &&
-      typeof m.content === "string" &&
-      (m.toolCalls === undefined || (Array.isArray(m.toolCalls) && m.toolCalls.every((c: any) => [c?.id, c?.name, c?.arguments].every((s) => typeof s === "string")))) &&
-      (m.role !== "tool" || (typeof m.toolCallId === "string" && v.slice(0, i).some((p) => p.role === "assistant" && p.toolCalls?.some((c: any) => c.id === m.toolCallId)))),
-  );
 
 export async function loadSession(id?: string) {
   const ids = (await readdir(root()).catch(() => [])).sort();

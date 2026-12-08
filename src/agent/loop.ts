@@ -3,7 +3,7 @@ import { MAX_TRIES, withRetry } from "../llm/retry";
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
 import { type Meta, saveMeta } from "../session/store";
-import { saveTranscript } from "../session/transcript";
+import { reload, saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import type { AgentEvent } from "./events";
 import { statusLine } from "./status";
@@ -34,29 +34,46 @@ export function plain(e: Error) {
 }
 
 function repair(m: Message[]) {
-  let added = false;
+  const out: Message[] = [];
   for (let i = 0; i < m.length; i++) {
     const a = m[i]!;
+    if (a.role === "tool") continue;
+    out.push(a);
     if (a.role !== "assistant" || !a.toolCalls) continue;
-    let j = i + 1;
-    const done = new Set<string>();
-    for (let t = m[j]; t?.role === "tool"; t = m[++j]) done.add(t.toolCallId);
-    const missing = a.toolCalls.filter((c) => !done.has(c.id)).map((c): Message => ({ role: "tool", toolCallId: c.id, content: "[interrupted]" }));
-    m.splice(j, 0, ...missing);
-    added ||= missing.length > 0;
+    const ids = new Set(a.toolCalls.map((c) => c.id));
+    for (let t = m[i + 1]; t?.role === "tool"; t = m[++i + 1]) if (ids.delete(t.toolCallId)) out.push(t);
+    for (const id of ids) out.push({ role: "tool", toolCallId: id, content: "[interrupted]" });
   }
-  return added;
+  const changed = out.length !== m.length || out.some((x, i) => x !== m[i]);
+  m.splice(0, m.length, ...out);
+  return changed;
 }
 
 export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
   const start = Date.now();
+  let saved = s.messages.length;
+  const notes: Message[] = [];
+  const sync = async () => {
+    const r = await reload(s.dir, s.meta.transcriptHash, s.messages, saved);
+    if (!r) return false;
+    s.messages = r.messages;
+    notes.push({ role: "user", content: r.note });
+    return true;
+  };
+  const write = async () => {
+    s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    saved = s.messages.length;
+    await saveMeta(s.dir, s.meta);
+  };
+  const save = async () => {
+    await sync();
+    await write();
+  };
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
-    if (repair(s.messages)) {
-      s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
-      await saveMeta(s.dir, s.meta);
-    }
+    const edited = await sync();
+    if (repair(s.messages) || edited) await write();
     s.turn++;
     const r = await withRetry(
       async () => {
@@ -92,8 +109,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     s.meta.outputTokens += r.usage?.output ?? 0;
     await saveTranscript(join(s.dir, "transcript.last_good.json"), s.messages);
     s.messages.push({ role: "assistant", content: r.content, ...(r.reasoning && { reasoning: r.reasoning }), ...(r.toolCalls.length && { toolCalls: r.toolCalls }) });
-    s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
-    await saveMeta(s.dir, s.meta);
+    await save();
     let call = 0;
     for (const c of r.toolCalls) {
       const a = parseBashArgs(c.arguments);
@@ -105,8 +121,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
       s.meta.trackedCwd = s.cwd = out.cwd;
       journal(s.dir, "tool", { id: c.id, command: typeof a === "string" ? "" : a.command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
       s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
-      s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
-      await saveMeta(s.dir, s.meta);
+      await save();
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
     signal.throwIfAborted();
@@ -115,9 +130,8 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     reply = r.toolCalls.length ? "" : joined;
     if (!r.toolCalls.length && !done) s.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
     const line = statusLine({ turn: s.turn, context: r.usage?.input ?? 0, window: s.contextWindow, input: s.meta.inputTokens, output: s.meta.outputTokens, ms: Date.now() - start });
-    s.messages.push({ role: "user", content: line });
-    s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
-    await saveMeta(s.dir, s.meta);
+    s.messages.push(...notes.splice(0), { role: "user", content: line });
+    await save();
     emit({ type: "status", line });
     if (done) return joined;
   }
