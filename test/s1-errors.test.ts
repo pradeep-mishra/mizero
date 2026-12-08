@@ -69,8 +69,8 @@ test("path 3: 500 twice with retry-after then success finishes and honours the w
   expect(r.stdout.trim()).toBe(answer);
   expect(h.server.requests).toHaveLength(3);
   const t = h.server.requests.map((q) => q.time);
-  expect(t[1] - t[0]).toBeGreaterThanOrEqual(900);
-  expect(t[2] - t[1]).toBeGreaterThanOrEqual(900);
+  expect(t[1] - t[0]).toBeGreaterThanOrEqual(1000);
+  expect(t[2] - t[1]).toBeGreaterThanOrEqual(1000);
   plain(r, h.canary);
 }, 20000);
 
@@ -123,15 +123,13 @@ test("break-it: socket closed mid-stream retries per policy then one plain line,
   oneErrorLine(r, h.canary);
 }, 25000);
 
-test.each(["3600", "abc"])("break-it: retry-after %s does not hang past the wall-clock limit", async (v) => {
+test.each(["3600", "abc"])("break-it: retry-after %s falls back to backoff and finishes", async (v) => {
   const h = await harness([{ ...fail500, headers: { "retry-after": v } }, { text: answer }]);
   const r = await h.run(["-p", "count files here"], { timeoutMs: 15000 });
   expect(r.timedOut).toBe(false);
-  if (r.status === 0) expect(r.stdout.trim()).toBe(answer);
-  else {
-    expect(r.status).toBe(1);
-    oneErrorLine(r, h.canary);
-  }
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe(answer);
+  expect(h.server.requests).toHaveLength(2);
   plain(r, h.canary);
 }, 25000);
 
@@ -236,7 +234,9 @@ test("path 4: a try count in the give-up line matches the requests made", async 
   expect(r.status).toBe(1);
   const line = oneErrorLine(r, h.canary);
   const n = line.match(/(\d+)\s*(tries|attempts|requests)/);
-  if (n) expect(Number(n[1])).toBe(h.server.requests.length);
+  expect(n).not.toBe(null);
+  expect(Number(n![1])).toBe(5);
+  expect(h.server.requests).toHaveLength(5);
 }, 25000);
 
 test("path 4: a model that reads env and its session file before the provider fails leaks nothing", async () => {
