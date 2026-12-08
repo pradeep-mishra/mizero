@@ -14,14 +14,18 @@ Environment:
 
 Commands:
 - Each call runs in a fresh non-interactive \`bash -lc\` with stdin closed. The cwd carries over between calls; env vars do not.
-- Run long jobs in the background: \`nohup CMD > LOG 2>&1 &\`.
-- Long output is truncated in the middle; the full output file path is given.
+- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.
+- Each call has a timeout, \`timeout_s\` (default 120). On timeout the whole process group is killed.
+- Run long jobs in the background: \`nohup CMD > LOG 2>&1 &\`. They outlive the call; poll LOG later.
+- stdout and stderr go to one file under the session \`outputs/\` folder. Long output is truncated in the middle; the full output file path is given.
+- Each result ends with \`[exit N, Ts]\` or \`[killed after Ns timeout]\`.
 
 Context:
-- Your context is in ${o.transcriptPath}. You may edit it to remove noise; it is reloaded before your next call.
-- A status line follows each turn.
+- Your context is in ${o.transcriptPath}: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.
+- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.
+- A status line follows each turn: \`[mizero] turn N · context used/window · in X out Y · elapsed\`. Context is the prompt tokens of the last call; in and out are the session's total tokens.
 
-A reply without a tool call ends the task: say what was done and where.`;
+Check your work before the final reply. A reply without a tool call ends the task: say what was done and where.`;
   const home = process.env.HOME || homedir();
   const files = [...new Set([join(home, ".mizero", "AGENTS.md"), join(o.cwd, "AGENTS.md")])];
   const extra = await Promise.all(files.map((f) => readFile(f, "utf8").then((t) => `\n\n# ${f}\n\n${t.trim()}`, () => "")));
