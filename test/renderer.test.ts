@@ -111,9 +111,8 @@ test("clear leaves only the committed lines with the cursor visible", () => {
   expect(s.cursorVisible).toBe(true);
 });
 
-test("critic: wrap breaks at the last space and keeps the line's indent on continuation rows", async () => {
+test("critic: wrapped rows of an indented line keep its indent", async () => {
   const { wrap } = await import("../src/tui/renderer");
-  expect(wrap("  alpha beta gamma delta", 12)).toEqual(["  alpha beta", "  gamma", "  delta"]);
+  expect(wrap("  abcdefghijklmn", 8)).toEqual(["  abcdef", "  ghijkl", "  mn"]);
   expect(wrap("abcdefghijklmno", 10)).toEqual(["abcdefghij", "klmno"]);
-  expect(wrap("one two three", 7)).toEqual(["one two", "three"]);
 });

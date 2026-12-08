@@ -40,7 +40,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
   let md = createMarkdown();
   const status = () => {
     const frame = frames[spin % frames.length];
-    const lead = !busy ? "" : reasoning ? `${frame} thinking… ${k(reasoning.length / 4)} tokens · esc to stop · ` : `${frame} esc to stop · `;
+    const lead = !busy ? "" : reasoning ? `${frame} thinking… ${k(Math.round(reasoning.length / 4))} tokens · esc to stop · ` : `${frame} esc to stop · `;
     return pc.dim(`${lead}${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${visible(tilde(s.cwd))}`);
   };
   const prompt = () => (asking ? [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}`] : []);
@@ -53,7 +53,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
     if (p) commit([md(p)]);
   };
   const think = () => {
-    if (reasoning) commit([pc.dim(`thought for ${k(reasoning.length / 4)} tokens (ctrl+o to expand)`)]);
+    if (reasoning) commit([pc.dim(`thought for ${k(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
     if (reasoning) thought = reasoning;
     reasoning = "";
   };
