@@ -56,7 +56,7 @@ async function killOnMarker(h: H, args: string[]) {
   const r = await run;
   expect(r.signal).toBe("SIGKILL");
   expect(spawnSync("pkill", ["-f", h.marker]).status).toBe(0);
-  await waitFor(() => gone(h));
+  await waitFor(() => (spawnSync("pkill", ["-9", "-f", h.marker]), gone(h)));
 }
 
 const afterCall = (msgs: W[], id: string) => {
