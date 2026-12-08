@@ -1,5 +1,6 @@
 import { MAX_TRIES, withRetry } from "../llm/retry";
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
+import { journal } from "../session/journal";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import type { AgentEvent } from "./events";
 
@@ -36,19 +37,28 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         let content = "";
         let reasoning = "";
         let finish = "other";
+        let usage: Session["usage"];
         const toolCalls: ToolCall[] = [];
+        journal(s.dir, "request", { turn: s.turn, messages: s.messages.length, tools: 1 });
         const stream = s.provider.stream({ model: s.model, system: s.system, messages: s.messages, tools: [bashSpec], maxOutputTokens: s.maxOutputTokens, signal });
         for await (const e of stream) {
           if (e.type === "text") content += e.delta;
           else if (e.type === "reasoning") reasoning += e.delta;
           else if (e.type === "tool_call") toolCalls.push(e.call);
-          else if (e.type === "usage") s.usage = e;
+          else if (e.type === "usage") s.usage = usage = e;
           else finish = e.finish;
           if (e.type === "text" || e.type === "reasoning") emit(e);
         }
+        if (usage) journal(s.dir, "usage", { input: usage.input, output: usage.output, cachedInput: usage.cachedInput });
         return { content, reasoning, toolCalls, finish };
       },
-      { signal, onRetry: (i) => emit({ type: "retry", ...i }) },
+      {
+        signal,
+        onRetry: (i) => {
+          journal(s.dir, "retry", i);
+          emit({ type: "retry", ...i });
+        },
+      },
     );
     s.messages.push({ role: "assistant", content: r.content, ...(r.reasoning && { reasoning: r.reasoning }), ...(r.toolCalls.length && { toolCalls: r.toolCalls }) });
     let call = 0;
@@ -58,8 +68,9 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
       const out =
         c.name === "bash"
           ? await runBash(c.arguments, { dir: s.dir, turn: s.turn, call: ++call, cwd: s.cwd, timeoutS: s.timeoutS, maxChars: s.maxChars, keyVar: s.keyVar, signal }, a)
-          : { content: `error: unknown tool ${c.name}`, cwd: s.cwd, exit: null, seconds: 0, killed: false };
+          : { content: `error: unknown tool ${c.name}`, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" };
       s.cwd = out.cwd;
+      journal(s.dir, "tool", { id: c.id, command: typeof a === "string" ? "" : a.command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
       s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }

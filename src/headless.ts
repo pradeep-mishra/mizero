@@ -5,6 +5,7 @@ import { systemPrompt } from "./agent/prompt";
 import { loadConfig } from "./config";
 import { createChatCompletions } from "./llm/providers/chat-completions";
 import { ProviderError } from "./llm/types";
+import { journal } from "./session/journal";
 import { createSession } from "./session/store";
 
 export async function headless(prompt: string, o: { json: boolean; model?: string }) {
@@ -21,11 +22,13 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
     else if (e.type === "tool_start") process.stderr.write(`$ ${e.command}\n`);
     else if (e.type === "retry") process.stderr.write(`retry ${e.attempt} in ${e.waitMs < 1000 ? "<1" : Math.round(e.waitMs / 1000)}s\n`);
   };
+  let dir = "";
   try {
     const { config, auth, keyVar } = await loadConfig({ model: o.model });
     await auth();
     const cwd = process.cwd();
-    const { dir } = await createSession({ cwd, model: config.model });
+    ({ dir } = await createSession({ cwd, model: config.model }));
+    journal(dir, "start", { model: config.model, cwd, resumed: false });
     const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
     const reply = await submit(
       {
@@ -45,12 +48,18 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
       emit,
       ac.signal,
     );
+    journal(dir, "end", { reason: "done" });
     if (o.json) emit({ type: "done", reply });
     else process.stdout.write(reply + "\n");
   } catch (e) {
     if (ac.signal.aborted) {
+      if (dir) journal(dir, "end", { reason: "aborted" });
       if (o.json) emit({ type: "error", kind: "aborted", message: "aborted" });
       return void (process.exitCode = code);
+    }
+    if (dir) {
+      journal(dir, "error", { kind: e instanceof ProviderError ? e.kind : "fatal", status: (e as ProviderError).status, message: (e as Error).message });
+      journal(dir, "end", { reason: "error" });
     }
     const message = plain(e as Error);
     if (o.json) emit({ type: "error", kind: e instanceof ProviderError ? e.kind : "fatal", message });
