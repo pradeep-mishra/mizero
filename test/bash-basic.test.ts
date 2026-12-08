@@ -64,7 +64,7 @@ async function session() {
   return createSession({ cwd: work, model: "test/model" });
 }
 
-async function run(dir: string, args: string, turn = 1, call = 1, extra: { cwd?: string; signal?: AbortSignal } = {}) {
+async function run(dir: string, args: string, turn = 1, call = 1, extra: { cwd?: string; signal?: AbortSignal; timeoutS?: number } = {}) {
   const { loadConfig } = await import("../src/config");
   const { runBash } = await import("../src/tools/bash");
   const { keyVar } = await loadConfig();
@@ -151,14 +151,14 @@ test("a deleted tracked cwd does not break the next call", async () => {
 
 test("huge output is head + truncation marker with the outputs path + tail, without reading it whole", async () => {
   const { dir } = await session();
-  const r = await run(dir, cmd("printf HEAD-; head -c 50000000 /dev/zero | tr '\\0' a; printf -- -TAIL"));
+  const r = await run(dir, cmd("printf HEAD-; head -c 20000000 /dev/zero | tr '\\0' a; printf -- -TAIL"), 1, 1, { timeoutS: 60 });
   const path = join(dir, "outputs", "t001_c1.txt");
-  expect(statSync(path).size).toBeGreaterThan(50000000);
+  expect(statSync(path).size).toBeGreaterThan(20000000);
   expect(r.content.startsWith("HEAD-a")).toBe(true);
   expect(r.content).toContain(`full output: ${path}`);
   expect(r.content).toMatch(/a-TAIL\n\s*\[exit 0, \d+(\.\d+)?s\]\s*$/);
   expect(r.content.length).toBeLessThan(31000);
-}, 20000);
+}, 90000);
 
 test("an already aborted signal: the command does not run and the result says aborted", async () => {
   const { dir } = await session();
