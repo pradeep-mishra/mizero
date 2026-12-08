@@ -1,16 +1,16 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeServer, type Step } from "./fake-server";
 
-type Run = { stdout: string; stderr: string; status: number | null; signal: string | null };
+type Run = { stdout: string; stderr: string; status: number | null; signal: string | null; timedOut: boolean };
 
 const files = (dir: string): string[] =>
-  readdirSync(dir).flatMap((n) => {
-    const p = join(dir, n);
-    return statSync(p).isDirectory() ? files(p) : [p];
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? files(p) : e.isFile() ? [p] : [];
   });
 
 export async function createHarness(script: Step[] = []) {
@@ -28,18 +28,30 @@ export async function createHarness(script: Step[] = []) {
 
   const run = (args: string[], opts: { bin?: string; timeoutMs?: number } = {}) =>
     new Promise<Run>((resolve) => {
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_") && k !== "NO_COLOR" && k !== "FORCE_COLOR"),
+      );
       const child = spawn(opts.bin ?? process.env.MIZERO_BIN!, args, {
         cwd: work,
-        env: { ...process.env, HOME: home, MIZERO_API_KEY: canary },
+        detached: true,
+        env: { ...env, HOME: home, MIZERO_API_KEY: canary },
       });
+      let timedOut = false;
       let stdout = "";
       let stderr = "";
       child.stdout.on("data", (d) => (stdout += d));
       child.stderr.on("data", (d) => (stderr += d));
-      const timer = setTimeout(() => child.kill("SIGKILL"), opts.timeoutMs ?? 30000);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try {
+          process.kill(-child.pid!, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
+      }, opts.timeoutMs ?? 30000);
       const done = (status: number | null, signal: string | null) => {
         clearTimeout(timer);
-        const r = { stdout, stderr, status, signal };
+        const r = { stdout, stderr, status, signal, timedOut };
         runs.push(r);
         resolve(r);
       };
@@ -56,14 +68,20 @@ export async function createHarness(script: Step[] = []) {
       runs.some((r) => r.stdout.includes(canary) || r.stderr.includes(canary)) ||
       files(home).some((f) => readFileSync(f).includes(canary));
     if (leaked) problems.push("canary key found in output or under home");
+    if (server.requests.some((r) => r.body.includes(canary))) problems.push("canary key found in a request body");
+    if (runs.some((r) => r.timedOut)) problems.push("a run hung past its timeout");
+    if (server.requests.some((r) => r.extra)) problems.push("a request arrived after the script ran out");
     if (server.requests.some((r) => r.invariant)) problems.push("invariant: server answered a pairing violation");
-    if (spawnSync("pgrep", ["-f", marker]).status === 0) problems.push("leftover process matching marker");
+    const p = spawnSync("pgrep", ["-f", marker]).status;
+    if (p === 0) problems.push("leftover process matching marker");
+    else if (p !== 1) problems.push("leftover check failed: pgrep did not report none");
     if (problems.length) throw new Error(problems.join("; "));
   };
 
   const cleanup = async (evidenceDir?: string) => {
     if (cleaned) return;
     cleaned = true;
+    const failure = await verify().catch((e) => e);
     if (evidenceDir) {
       mkdirSync(evidenceDir, { recursive: true });
       const save = (name: string, text: string) => text && writeFileSync(join(evidenceDir, name), text);
@@ -71,11 +89,13 @@ export async function createHarness(script: Step[] = []) {
         save(`run-${i + 1}.stdout`, r.stdout);
         save(`run-${i + 1}.stderr`, r.stderr);
       });
+      save("runs.txt", runs.map((r, i) => `run-${i + 1} status=${r.status} signal=${r.signal} timedOut=${r.timedOut}`).join("\n"));
       save("requests.jsonl", server.requests.map((r) => JSON.stringify(r)).join("\n"));
     }
     spawnSync("pkill", ["-f", marker]);
     await server.close();
     rmSync(root, { recursive: true, force: true });
+    if (failure) throw failure;
   };
 
   return { root, home, work, canary, marker, server, run, verify, cleanup };

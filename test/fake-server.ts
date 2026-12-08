@@ -18,6 +18,7 @@ export type Step = {
 
 type Msg = { role?: string; tool_call_id?: string; tool_calls?: { id: string }[] };
 
+const roles = new Set(["system", "user", "assistant", "tool"]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function broken(body: string): boolean {
@@ -28,21 +29,17 @@ function broken(body: string): boolean {
     return false;
   }
   if (!Array.isArray(messages)) return false;
-  const seen = new Set<string>();
-  for (const [i, m] of messages.entries()) {
-    if (m.role === "tool" && !seen.has(m.tool_call_id ?? "")) return true;
-    if (m.role !== "assistant" || !m.tool_calls?.length) continue;
-    const answered = new Set<string>();
-    for (const n of messages.slice(i + 1)) {
-      if (n.role !== "tool") break;
-      answered.add(n.tool_call_id ?? "");
+  let pending = new Set<string>();
+  for (const m of messages) {
+    if (!m.role || !roles.has(m.role)) return true;
+    if (m.role === "tool") {
+      if (!pending.delete(m.tool_call_id ?? "")) return true;
+      continue;
     }
-    for (const c of m.tool_calls) {
-      if (!answered.has(c.id)) return true;
-      seen.add(c.id);
-    }
+    if (pending.size) return true;
+    if (m.role === "assistant" && m.tool_calls?.length) pending = new Set(m.tool_calls.map((c) => c.id));
   }
-  return false;
+  return pending.size > 0;
 }
 
 function payload(s: Step): string {
@@ -64,14 +61,14 @@ function payload(s: Step): string {
 }
 
 export async function startFakeServer(script: Step[]) {
-  const requests: { time: number; body: string; status: number; invariant: boolean }[] = [];
+  const requests: { time: number; body: string; status: number; invariant: boolean; extra: boolean }[] = [];
   const queue = [...script];
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", async () => {
       const body = Buffer.concat(chunks).toString("utf8");
-      const entry = { time: Date.now(), body, status: 200, invariant: false };
+      const entry = { time: Date.now(), body, status: 200, invariant: false, extra: false };
       requests.push(entry);
       if (broken(body)) {
         entry.status = 400;
@@ -80,6 +77,7 @@ export async function startFakeServer(script: Step[]) {
         res.end('{"error":"invariant: tool message and tool_calls are not paired"}');
         return;
       }
+      entry.extra = queue.length === 0;
       const step = queue.shift() ?? {};
       if (step.delayMs) await sleep(step.delayMs);
       if (step.status || step.body !== undefined) {
