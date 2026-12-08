@@ -104,3 +104,41 @@ test("-p with --confirm prints one plain error: line, exit 1, no request", async
   expect(out[0]).toMatch(/^error: /);
   expect(h.server.requests).toHaveLength(0);
 }, 20000);
+
+test("S3: a length-cut reply is joined on stdout and in done.reply", async () => {
+  const parts: Step[] = [{ text: "Part one, ", finishReason: "length" }, { text: "part two." }];
+  const h = await harness([...parts, ...parts.map((s) => ({ ...s }))]);
+  const r = await h.run(["-p", "go"], { timeoutMs: 15000 });
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe("Part one, part two.");
+  const j = await h.run(["-p", "go", "--json"], { timeoutMs: 15000 });
+  expect(j.status).toBe(0);
+  const events = j.stdout.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  expect(events.at(-1)).toMatchObject({ type: "done", reply: "Part one, part two." });
+}, 40000);
+
+test("path 7: SIGTERM while a bash call runs kills the command and mizero exits", async () => {
+  const step: Step = {};
+  const h = await harness([step]);
+  step.toolCalls = [{ id: "call_t", name: "bash", arguments: JSON.stringify({ command: h.marker, description: "Wait a long time here" }) }];
+  const run = h.run(["-p", "wait"], { timeoutMs: 15000 });
+  await waitFor(() => spawnSync("pgrep", ["-f", h.marker]).status === 0);
+  run.kill("SIGTERM");
+  const r = await run;
+  expect(r.timedOut).toBe(false);
+  expect(r.status === 143 || r.signal === "SIGTERM").toBe(true);
+  await waitFor(() => spawnSync("pgrep", ["-f", h.marker]).status === 1);
+  expect(spawnSync("pgrep", ["-g", String(run.pid)]).status).toBe(1);
+}, 20000);
+
+test("path 7: --json stopped by SIGINT during a slow reply exits 130 ending with an error event", async () => {
+  const h = await harness([{ text: answer, delayMs: 10000 }]);
+  const run = h.run(["-p", "count files here", "--json"], { timeoutMs: 15000 });
+  await waitFor(() => h.server.requests.length === 1);
+  run.kill("SIGINT");
+  const r = await run;
+  expect(r.status).toBe(130);
+  const lines = r.stdout.split("\n").filter((l) => l !== "");
+  expect(lines.length).toBeGreaterThan(0);
+  expect(JSON.parse(lines.at(-1)!)).toMatchObject({ type: "error" });
+}, 20000);
