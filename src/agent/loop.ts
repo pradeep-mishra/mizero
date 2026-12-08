@@ -1,6 +1,8 @@
+import { join } from "node:path";
 import { MAX_TRIES, withRetry } from "../llm/retry";
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
+import { saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import type { AgentEvent } from "./events";
 
@@ -17,6 +19,7 @@ export type Session = {
   maxChars: number;
   keyVar?: string;
   usage?: StreamEvent & { type: "usage" };
+  transcriptHash?: string;
 };
 
 export function plain(e: Error) {
@@ -60,7 +63,9 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         },
       },
     );
+    await saveTranscript(join(s.dir, "transcript.last_good.json"), s.messages);
     s.messages.push({ role: "assistant", content: r.content, ...(r.reasoning && { reasoning: r.reasoning }), ...(r.toolCalls.length && { toolCalls: r.toolCalls }) });
+    s.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
     let call = 0;
     for (const c of r.toolCalls) {
       const a = parseBashArgs(c.arguments);
@@ -74,6 +79,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
       s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
+    if (r.toolCalls.length) s.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
     signal.throwIfAborted();
     const joined = reply + r.content;
     if (!r.toolCalls.length && r.finish !== "length") return joined;

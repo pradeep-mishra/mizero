@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export async function createSession(_opts: { cwd: string; model: string }) {
   const d = new Date();
@@ -10,4 +10,10 @@ export async function createSession(_opts: { cwd: string; model: string }) {
   const dir = join(process.env.HOME || homedir(), ".mizero", "sessions", id);
   await mkdir(join(dir, "outputs"), { recursive: true });
   return { id, dir };
+}
+
+export async function writeAtomic(path: string, data: string) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(`${path}.tmp`, data);
+  await rename(`${path}.tmp`, path);
 }
