@@ -20,7 +20,7 @@ else if (args.includes("-p")) {
     console.error(`error: ${bad}`);
     process.exitCode = 1;
   } else await headless(prompt, { json: args.includes("--json"), model, resume: resume?.startsWith("-") ? "" : resume });
-} else if (!process.stdin.isTTY) {
+} else if (!process.stdin.isTTY || !process.stdout.isTTY) {
   console.error('error: mizero needs an interactive terminal; for a one-shot run use mizero -p "your prompt"');
   process.exitCode = 1;
 } else await app({ confirm: args.includes("--confirm"), model: flag("--model"), resume: resume?.startsWith("-") ? "" : resume });

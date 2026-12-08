@@ -41,7 +41,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
   const status = () => {
     const frame = frames[spin % frames.length];
     const lead = !busy ? "" : reasoning ? `${frame} thinking… ${k(reasoning.length / 4)} tokens · esc to stop · ` : `${frame} esc to stop · `;
-    return pc.dim(`${lead}${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${tilde(s.cwd)}`);
+    return pc.dim(`${lead}${s.model} · ${k(s.usage?.input ?? 0)}/${k(s.contextWindow)} · in ${k(s.meta.inputTokens)} out ${k(s.meta.outputTokens)} · ${visible(tilde(s.cwd))}`);
   };
   const prompt = () => (asking ? [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}`] : []);
   const frame = () => [...(partial ? [visible(partial)] : []), ...prompt(), status(), ...input.lines()];
@@ -81,10 +81,11 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
       commit([...lines.slice(-6), last].map((l) => pc.dim("  " + visible(l))));
     }
   };
-  const exit = (code: number, reason: string) => {
+  const exit = (code: number, reason: string, error = "") => {
     ac.abort();
     r.clear();
     t.stop();
+    process.stderr.write(error);
     journal(s.dir, "end", { reason });
     process.exit(code);
   };
@@ -144,7 +145,7 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
     else if (key.kind === "ctrl-o") {
       if (thought) commit(thought.split("\n").map((l) => pc.dim("  " + visible(l))));
       thought = "";
-    } else if (input.text === "/exit") return exit(0, "done");
+    } else if (input.text === "/exit") return exit(0, busy ? "aborted" : "done");
     else if (input.text) {
       queue.push(input.take());
       if (!busy) void run();
@@ -156,6 +157,10 @@ export async function app(o: { confirm: boolean; model?: string; resume?: string
   process.on("SIGTERM", () => exit(143, "aborted"));
   process.on("SIGINT", () => exit(130, "aborted"));
   process.on("SIGHUP", () => exit(129, "aborted"));
-  if (o.resume !== undefined) commit([pc.dim(`resumed session ${basename(s!.dir)} · ${s!.meta.turns} turns · ${tilde(s!.cwd)}`)]);
+  process.on("uncaughtException", (e) => {
+    journal(s.dir, "error", { kind: "fatal", message: e.message });
+    exit(1, "error", `error: ${plain(e)}\n`);
+  });
+  if (o.resume !== undefined) commit([pc.dim(`resumed session ${basename(s!.dir)} · ${s!.meta.turns} turns · ${visible(tilde(s!.cwd))}`)]);
   draw();
 }
