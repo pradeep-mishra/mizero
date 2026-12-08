@@ -109,7 +109,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
   let good = false;
   for (;;) {
     await fix();
-    if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) await shrink("threshold");
+    if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE && (await shrink("threshold"))) good = false;
     s.turn++;
     const ask = () =>
       withRetry(
@@ -136,9 +136,9 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         },
         { signal, onRetry },
       );
-    const r = await ask().catch(async (e) => {
-      if (!(e instanceof ProviderError)) throw e;
-      const last = e.kind === "rejected_input" && good ? await lastGood(s.dir) : undefined;
+    const recover = async (e: unknown, done: string[]): Promise<Awaited<ReturnType<typeof ask>>> => {
+      if (!(e instanceof ProviderError) || done.includes(e.kind)) throw e;
+      const last = e.kind === "rejected_input" && e.status && good ? await lastGood(s.dir) : undefined;
       if (!last && !(e.kind === "overflow" && (await shrink("overflow")))) throw e;
       journal(s.dir, "error", { kind: e.kind, status: e.status, message: e.message });
       if (last) {
@@ -149,8 +149,10 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         journal(s.dir, "revert", { reason: "rejected_input" });
         emit({ type: "notice", text: "the provider rejected the request; restored the last good transcript" });
       }
-      return ask();
-    });
+      good = false;
+      return ask().catch((x) => recover(x, [...done, e.kind]));
+    };
+    const r = await ask().catch((e) => recover(e, []));
     good = true;
     s.usage = r.usage;
     s.meta.turns = s.turn;

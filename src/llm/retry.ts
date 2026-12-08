@@ -9,13 +9,16 @@ export async function withRetry<T>(
   fn: () => Promise<T>,
   opts: { signal: AbortSignal; onRetry?: (i: RetryInfo) => void },
 ): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
+  const used = { empty: 0, retryable: 0 };
+  for (;;) {
     opts.signal.throwIfAborted();
     try {
       return await fn();
     } catch (e) {
       const empty = e instanceof ProviderError && e.kind === "empty";
-      if (!(e instanceof ProviderError) || (e.kind !== "retryable" && !empty) || attempt >= (empty ? EMPTY_TRIES : MAX_TRIES)) throw e;
+      if (!(e instanceof ProviderError) || (e.kind !== "retryable" && !empty)) throw e;
+      const attempt = ++used[empty ? "empty" : "retryable"];
+      if (attempt >= (empty ? EMPTY_TRIES : MAX_TRIES)) throw e;
       opts.signal.throwIfAborted();
       const ra = e.retryAfterMs;
       const waitMs = empty
