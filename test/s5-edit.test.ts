@@ -195,3 +195,25 @@ test("path 3: an append by one call keeps a later same-turn call's real result a
     },
   );
 }, 30000);
+
+const pairs = (m: any[]) =>
+  m.flatMap((x, i) =>
+    (x.tool_calls ?? x.toolCalls ?? []).some((c: any) => c.id === "call_0")
+      ? [[m[i + 1]?.role, m[i + 1]?.tool_call_id ?? m[i + 1]?.toolCallId, text(m[i + 1]?.content).trim()]]
+      : [],
+  );
+
+test("path 3: a call id reused in a later turn keeps each result after its own assistant", async () => {
+  await drive("reused-call-id", [bash("call_0", "echo AAA-first")], [bash("call_0", "echo BBB-second")], (r) => {
+    expect(r.status).toBe(0);
+    expect(r.requests).toBe(3);
+    const want = [
+      ["tool", "call_0", expect.stringContaining("AAA-first")],
+      ["tool", "call_0", expect.stringContaining("BBB-second")],
+    ];
+    expect(pairs(r.wire)).toEqual(want);
+    expect(r.body.includes("[interrupted]")).toBe(false);
+    expect(pairs(r.final)).toEqual(want);
+    expect(r.final.some((m) => text(m.content).includes("[interrupted]"))).toBe(false);
+  });
+}, 30000);
