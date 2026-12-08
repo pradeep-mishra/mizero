@@ -37,10 +37,12 @@ const steps = (summary: boolean): Step[] => [
   { text: final, usage: { prompt_tokens: 21000, completion_tokens: 1 } },
 ];
 
-async function go(window: number, summary: boolean) {
-  const h = await createHarness(steps(summary));
+async function go(window: number, summary: boolean | ((get: () => H) => Step[]), json = true) {
+  let ref: H | undefined;
+  const h = await createHarness(typeof summary === "function" ? summary(() => ref!) : steps(summary));
+  ref = h;
   writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url, apiKey: h.canary, cacheControl: false, contextWindow: window }));
-  const run = await h.run(["-p", "go", "--json"], { timeoutMs: 90000 });
+  const run = await h.run(json ? ["-p", "go", "--json"] : ["-p", "go"], { timeoutMs: 90000 });
   const root = join(h.home, ".mizero", "sessions");
   const ids = existsSync(root) ? readdirSync(root) : [];
   const dir = join(root, ids[0] ?? "none");
@@ -50,6 +52,7 @@ async function go(window: number, summary: boolean) {
     dir,
     ids,
     status: run.status,
+    stderr: run.stderr,
     events: lines(run.stdout),
     raw,
     transcript: (parse(raw) ?? []) as W[],
@@ -81,7 +84,64 @@ afterAll(async () => {
 const body = (h: H, i: number): any => parse(h.server.requests[i]?.body ?? "") ?? {};
 const wire = (h: H, i: number): W[] => (body(h, i).messages ?? []).filter((m: W) => m?.role !== "system");
 const isSummaryAsk = (m: W | undefined) => m?.role === "user" && headings.every((x) => text(m.content).includes(x));
-const summaryIdx = (h: H) => h.server.requests.map((_, i) => i).filter((i) => !("tools" in body(h, i)) || isSummaryAsk(wire(h, i).at(-1)));
+const isSum = (h: H, i: number) => !("tools" in body(h, i)) || isSummaryAsk(wire(h, i).at(-1));
+const summaryIdx = (h: H) => h.server.requests.map((_, i) => i).filter((i) => isSum(h, i));
+
+const live = (pick: (k: number) => Step) => (get: () => H): Step[] => {
+  let sums = 0;
+  return Array.from({ length: 100 }, () => {
+    let v: Step | undefined;
+    const now = (): Step => {
+      if (v) return v;
+      const h = get();
+      const i = h.server.requests.length - 1;
+      if (isSum(h, i)) {
+        sums++;
+        return (v = { text: summaryReply });
+      }
+      return (v = pick(i - sums));
+    };
+    return {
+      get text() {
+        return now().text;
+      },
+      get toolCalls() {
+        return now().toolCalls;
+      },
+      get usage() {
+        return now().usage;
+      },
+    };
+  });
+};
+
+const trim = "python3 -c \"import json,os;p=os.environ['MIZERO_SESSION']+'/transcript.json';m=json.load(open(p));json.dump(m[:1]+m[-61:],open(p,'w'))\"";
+const u = (p: number) => ({ prompt_tokens: p, completion_tokens: 1 });
+
+let D: Awaited<ReturnType<typeof go>>;
+let E: Awaited<ReturnType<typeof go>>;
+let F: Awaited<ReturnType<typeof go>>;
+
+beforeAll(async () => {
+  D = await go(30000, live((k) => (k < 40 ? { toolCalls: [call(`a${k}`)] } : { text: final })));
+  E = await go(
+    40000,
+    live((k) =>
+      k < 26
+        ? { toolCalls: [call(`s${k + 1}`)], usage: u(prompts[k]!) }
+        : k === 26
+          ? { toolCalls: [{ id: "trim", name: "bash", arguments: JSON.stringify({ command: trim, description: "Trim" }) }], usage: u(30000) }
+          : { text: final, usage: u(21000) },
+    ),
+  );
+  F = await go(40000, true, false);
+}, 400000);
+
+afterAll(async () => {
+  await save(D, join(base, "small-window"));
+  await save(E, join(base, "trim"));
+  await save(F, join(base, "plain"));
+}, 30000);
 
 test("path 1: run exits 0, one session, 29 requests (27 steps, summary, final)", () => {
   expect(A.status).toBe(0);
@@ -173,4 +233,21 @@ test("control: contextWindow 200000 makes no summary request and finishes", () =
   expect(summaryIdx(C.h).length).toBe(0);
   expect(C.journal.filter((r) => r.type === "compact").length).toBe(0);
   expect(C.events.at(-1)?.reply === final).toBe(true);
+});
+
+test("small window: contextWindow 30000, 40 steps, no usage: agent requests after a compaction stay under 14000 and summaries are at least 3 agent requests apart", () => {
+  const s = summaryIdx(D.h);
+  const agents = D.h.server.requests.map((_, i) => i).filter((i) => i > (s[0] ?? Infinity) && !s.includes(i));
+  const big = agents.filter((i) => wire(D.h, i).reduce((n, m) => n + size(m), 0) > 14000 * 1.1).length;
+  const close = s.slice(1).filter((x, j) => x - s[j]! < 4).length;
+  expect([D.status, s.length > 0, agents.length > 0, big, close, D.events.at(-1)?.reply === final]).toEqual([0, true, true, 0, 0, true]);
+});
+
+test("trim: model keeps m[:1]+m[-61:] of transcript.json with stale prompt_tokens 30000: no summary request follows", () => {
+  expect([E.status, summaryIdx(E.h).length, E.journal.some((r) => r.type === "transcript_edit"), E.events.at(-1)?.reply === final]).toEqual([0, 0, true, true]);
+});
+
+test("plain headless: a compacting run prints one stderr line with the compaction notice", () => {
+  const hits = F.stderr.split("\n").filter((l) => l.includes("compacted the conversation"));
+  expect([F.status, F.h.server.requests.length, hits.length]).toEqual([0, 29, 1]);
 });
