@@ -177,3 +177,21 @@ test("path 3: a valid edit appending a message keeps the real tool result after 
     },
   );
 }, 30000);
+
+test("path 3: an append by one call keeps a later same-turn call's real result after the assistant", async () => {
+  await drive(
+    "append-then-call",
+    [bash("c1", "echo one")],
+    [bash("c2a", py("m.append({'role':'user','content':'APPENDED'})")), bash("c2b", "echo REALOUT-B")],
+    (r) => {
+      expect(r.status).toBe(0);
+      expect(r.requests).toBe(3);
+      const i = r.wire.findIndex((m) => (m.tool_calls ?? []).some((c) => c.id === "c2a"));
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect([r.wire[i + 1]?.role, r.wire[i + 1]?.tool_call_id]).toEqual(["tool", "c2a"]);
+      expect([r.wire[i + 2]?.role, r.wire[i + 2]?.tool_call_id]).toEqual(["tool", "c2b"]);
+      expect(text(r.wire[i + 2]?.content)).toContain("REALOUT-B");
+      expect(r.body.includes("[interrupted]")).toBe(false);
+    },
+  );
+}, 30000);
