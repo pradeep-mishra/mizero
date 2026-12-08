@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { MAX_TRIES, type RetryInfo, withRetry } from "../llm/retry";
+import { EMPTY_TRIES, MAX_TRIES, type RetryInfo, withRetry } from "../llm/retry";
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
 import { type Meta, saveMeta } from "../session/store";
@@ -30,6 +30,7 @@ export function plain(e: Error) {
   if (!(e instanceof ProviderError)) return e.message;
   if (e.kind === "auth") return `the provider refused the API key (${e.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
   if (e.kind === "retryable") return `${e.message} after ${MAX_TRIES} tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL`;
+  if (e.kind === "empty") return `the model returned an empty reply ${EMPTY_TRIES} times; try again, or check model in ~/.mizero/config.json`;
   if (e.kind === "overflow") return "the conversation is too long for the model; start a new run with a shorter prompt";
   return `the provider rejected the request (${e.message}); check model and baseURL in ~/.mizero/config.json`;
 }
@@ -129,6 +130,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
             } else finish = e.finish;
             if (e.type === "text" || e.type === "reasoning") emit(e);
           }
+          if (!content && !toolCalls.length) throw new ProviderError("empty", "the model returned an empty reply");
           return { content, reasoning, toolCalls, finish, usage };
         },
         { signal, onRetry },

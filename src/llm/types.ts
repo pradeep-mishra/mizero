@@ -27,7 +27,7 @@ export interface Provider {
 }
 
 export class ProviderError extends Error {
-  kind: "retryable" | "overflow" | "rejected_input" | "auth" | "fatal";
+  kind: "retryable" | "empty" | "overflow" | "rejected_input" | "auth" | "fatal";
   status?: number;
   retryAfterMs?: number;
   body?: string;
