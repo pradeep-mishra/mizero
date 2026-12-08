@@ -51,8 +51,9 @@ const marked = (name: Name) => {
     expect(messages.slice(1, -1).filter((m) => count(JSON.stringify(m)) > 0).length).toBe(0);
     expect(Object.entries(req).filter(([k, v]) => k !== "messages" && count(JSON.stringify(v)) > 0).length).toBe(0);
   }
-  const last = JSON.parse(out[name].bodies[1] ?? "{}").messages?.at(-1);
-  expect(last?.role === "tool").toBe(true);
+  const messages = JSON.parse(out[name].bodies[1] ?? "{}").messages ?? [];
+  expect(messages.at(-2)?.role === "tool").toBe(true);
+  expect(messages.at(-1)?.role === "user" && JSON.stringify(messages.at(-1)).includes("[mizero] turn 1 · ")).toBe(true);
 };
 
 test("cacheControl absent: system and last message carry ephemeral cache_control, nothing else", () => marked("absent"));

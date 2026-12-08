@@ -66,8 +66,9 @@ async function resumeCase(args: (id: string) => string[]) {
   const first = wire(h, 2);
   expect(prior.length > 0).toBe(true);
   expect(JSON.stringify(first.slice(0, prior.length)) === JSON.stringify(prior)).toBe(true);
-  expect(first.slice(prior.length).map((m) => [m.role, m.content])).toEqual([
+  expect(first.slice(prior.length).map((m) => [m.role, String(m.content).split(" · ")[0]])).toEqual([
     ["assistant", "A done."],
+    ["user", "[mizero] turn 2"],
     ["user", "next"],
   ]);
 

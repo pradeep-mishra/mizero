@@ -38,6 +38,7 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
         model: config.model,
         system,
         maxOutputTokens: config.maxOutputTokens,
+        contextWindow: config.contextWindow,
         messages: session.messages,
         dir,
         cwd,

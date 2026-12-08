@@ -6,12 +6,14 @@ import { type Meta, saveMeta } from "../session/store";
 import { saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import type { AgentEvent } from "./events";
+import { statusLine } from "./status";
 
 export type Session = {
   provider: Provider;
   model: string;
   system: string;
   maxOutputTokens: number;
+  contextWindow: number;
   messages: Message[];
   dir: string;
   cwd: string;
@@ -47,6 +49,7 @@ function repair(m: Message[]) {
 }
 
 export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
+  const start = Date.now();
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
@@ -108,8 +111,14 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     }
     signal.throwIfAborted();
     const joined = reply + r.content;
-    if (!r.toolCalls.length && r.finish !== "length") return joined;
+    const done = !r.toolCalls.length && r.finish !== "length";
     reply = r.toolCalls.length ? "" : joined;
-    if (!r.toolCalls.length) s.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
+    if (!r.toolCalls.length && !done) s.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
+    const line = statusLine({ turn: s.turn, context: r.usage?.input ?? 0, window: s.contextWindow, input: s.meta.inputTokens, output: s.meta.outputTokens, ms: Date.now() - start });
+    s.messages.push({ role: "user", content: line });
+    s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    await saveMeta(s.dir, s.meta);
+    emit({ type: "status", line });
+    if (done) return joined;
   }
 }

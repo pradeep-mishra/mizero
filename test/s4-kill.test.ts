@@ -46,7 +46,7 @@ const waitFor = async (ok: () => boolean) => {
   expect(ok()).toBe(true);
 };
 
-type M = { role?: string; toolCalls?: { id?: string }[]; toolCallId?: string };
+type M = { role?: string; content?: unknown; toolCalls?: { id?: string }[]; toolCallId?: string };
 
 test("t4: SIGKILL mid-tool leaves a whole session dir", async () => {
   const step: Step = {};
@@ -100,9 +100,11 @@ test("t4: SIGKILL during a text reply leaves a paired transcript and a valid met
   expect(Array.isArray(msgs)).toBe(true);
   const list = msgs ?? [];
   const last = list.at(-1);
-  expect(last?.role).toBe("tool");
-  expect(last?.toolCallId).toBe("c1");
-  expect((list.at(-2)?.toolCalls ?? []).map((c) => c.id)).toEqual(["c1"]);
+  expect(last?.role).toBe("user");
+  expect(String(last?.content).startsWith("[mizero] turn 1 · ")).toBe(true);
+  expect(list.at(-2)?.role).toBe("tool");
+  expect(list.at(-2)?.toolCallId).toBe("c1");
+  expect((list.at(-3)?.toolCalls ?? []).map((c) => c.id)).toEqual(["c1"]);
   expect(typeof readJson(join(dir, "meta.json")) === "object").toBe(true);
 }, 20000);
 

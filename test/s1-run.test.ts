@@ -150,9 +150,10 @@ test("S3: after a length cut the next request ends with the partial reply and a 
   expect(r.stdout.trim()).toBe("Part one, part two.");
   expect(h.server.requests).toHaveLength(2);
   const msgs = JSON.parse(h.server.requests[1].body).messages;
-  expect(msgs.at(-2)).toMatchObject({ role: "assistant", content: "Part one, " });
-  expect(msgs.at(-1).role).toBe("user");
-  expect(String(msgs.at(-1).content).startsWith("[harness]")).toBe(true);
+  expect(msgs.at(-3)).toMatchObject({ role: "assistant", content: "Part one, " });
+  expect(msgs.at(-2).role).toBe("user");
+  expect(String(msgs.at(-2).content).startsWith("[harness]")).toBe(true);
+  expect(String(msgs.at(-1).content).startsWith("[mizero] turn 1 · ")).toBe(true);
 }, 20000);
 
 test("S3: a length cut then a tool call never sends two assistant messages in a row or ends on assistant", async () => {

@@ -59,18 +59,20 @@ test("t2: transcript.json holds user, assistant call, tool result, final answer;
   const t = readJson(join(dir, "transcript.json")) as M[] | undefined;
   expect(Array.isArray(t)).toBe(true);
   const msgs = t ?? [];
-  expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
+  expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user", "assistant", "user"]);
   expect(msgs.some((m) => m.role === "system")).toBe(false);
   expect(msgs[0]?.content).toBe("go");
   expect((msgs[1]?.toolCalls ?? []).map((c) => c.id)).toEqual(["c1"]);
   expect(msgs[2]?.toolCallId).toBe("c1");
   expect(typeof msgs[2]?.content === "string" && msgs[2].content.startsWith("hi")).toBe(true);
-  expect(msgs[3]?.content).toBe("done");
-  expect(msgs[3]?.toolCalls === undefined || msgs[3].toolCalls.length === 0).toBe(true);
+  expect(String(msgs[3]?.content).startsWith("[mizero] turn 1 · ")).toBe(true);
+  expect(msgs[4]?.content).toBe("done");
+  expect(msgs[4]?.toolCalls === undefined || msgs[4].toolCalls.length === 0).toBe(true);
+  expect(String(msgs[5]?.content).startsWith("[mizero] turn 2 · ")).toBe(true);
 
   const good = readJson(join(dir, "transcript.last_good.json"));
   expect(Array.isArray(good)).toBe(true);
-  expect(good).toEqual(msgs.slice(0, 3));
+  expect(good).toEqual(msgs.slice(0, 4));
 
   expect(h.server.requests).toHaveLength(2);
   const wire = (JSON.parse(h.server.requests[1].body).messages as { role: string }[]).filter((m) => m.role !== "system");
