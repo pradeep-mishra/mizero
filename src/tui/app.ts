@@ -1,5 +1,6 @@
 import pc from "picocolors";
-import { plain, type Session, submit } from "../agent/loop";
+import type { AgentEvent } from "../agent/events";
+import { compactNow, plain, type Session, submit } from "../agent/loop";
 import { k } from "../agent/status";
 import { setup } from "../headless";
 import { journal } from "../session/journal";
@@ -31,8 +32,9 @@ export async function app() {
     busy = true;
     for (let text; (text = queue.shift()) !== undefined; ) {
       r.commit([pc.bold("> " + text)]);
-      const out = await submit(s, text, () => {}, ac.signal).then(
-        (reply) => reply.split("\n"),
+      const emit = (e: AgentEvent) => e.type === "notice" && r.commit([pc.dim(e.text)]);
+      const out = await (text === "/compact" ? compactNow(s, emit, ac.signal).then(() => "") : submit(s, text, emit, ac.signal)).then(
+        (reply) => (reply ? reply.split("\n") : []),
         (e) => [`${pc.bold(pc.red("error:"))} ${plain(e)}`],
       );
       draw();

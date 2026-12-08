@@ -50,8 +50,7 @@ function repair(m: Message[]) {
   return changed;
 }
 
-export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
-  const start = Date.now();
+function ops(s: Session, emit: (e: AgentEvent) => void, signal: AbortSignal) {
   let saved = s.messages.length;
   const notes: Message[] = [];
   const sync = async () => {
@@ -85,11 +84,29 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     emit({ type: "notice", text: `compacted the conversation: ${c.before} messages to ${c.after}` });
     return true;
   };
+  const fix = async () => {
+    const edited = await sync();
+    if (repair(s.messages) || edited) await write();
+  };
+  return { notes, sync, write, save, onRetry, shrink, fix };
+}
+
+export async function compactNow(s: Session, emit: (e: AgentEvent) => void, signal: AbortSignal) {
+  const o = ops(s, emit, signal);
+  await o.fix();
+  s.messages.push(...o.notes.splice(0));
+  if (await o.shrink("command")) return;
+  await o.write();
+  emit({ type: "notice", text: "nothing to compact yet" });
+}
+
+export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
+  const start = Date.now();
+  const { notes, sync, write, save, onRetry, shrink, fix } = ops(s, emit, signal);
   s.messages.push({ role: "user", content: text });
   let reply = "";
   for (;;) {
-    const edited = await sync();
-    if (repair(s.messages) || edited) await write();
+    await fix();
     if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) await shrink("threshold");
     s.turn++;
     const ask = () =>
