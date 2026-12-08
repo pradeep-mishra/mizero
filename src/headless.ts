@@ -7,6 +7,7 @@ import { createChatCompletions } from "./llm/providers/chat-completions";
 import { ProviderError } from "./llm/types";
 import { journal } from "./session/journal";
 import { createSession, loadSession } from "./session/store";
+import { saveTranscript } from "./session/transcript";
 
 export async function headless(prompt: string, o: { json: boolean; model?: string; resume?: string }) {
   const ac = new AbortController();
@@ -30,6 +31,7 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
     if (session.notice) process.stderr.write(`${session.notice}\n`);
     const cwd = session.meta.trackedCwd;
     dir = session.dir;
+    if (o.resume !== undefined) session.meta.transcriptHash = await saveTranscript(join(dir, "transcript.json"), session.messages);
     journal(dir, "start", { model: config.model, cwd, resumed: o.resume !== undefined });
     const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
     const reply = await submit(
