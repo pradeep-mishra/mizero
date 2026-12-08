@@ -34,7 +34,7 @@ export async function headless(prompt: string, o: { json: boolean; model?: strin
     const system = await systemPrompt({ cwd, model: config.model, transcriptPath: join(dir, "transcript.json") });
     const reply = await submit(
       {
-        provider: createChatCompletions({ baseURL: config.baseURL, auth }),
+        provider: createChatCompletions({ baseURL: config.baseURL, auth, cacheControl: config.cacheControl }),
         model: config.model,
         system,
         maxOutputTokens: config.maxOutputTokens,

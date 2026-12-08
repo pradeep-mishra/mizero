@@ -15,6 +15,11 @@ function wireMessage(m: Message) {
   return { role: m.role, content: m.content };
 }
 
+function mark<T extends { content: unknown }>(m: T) {
+  if (typeof m.content !== "string" || !m.content) return m;
+  return { ...m, content: [{ type: "text", text: m.content, cache_control: { type: "ephemeral" } }] };
+}
+
 function retryAfter(h: string | null): number | undefined {
   if (!h || !/^\d+$/.test(h.trim())) return undefined;
   const ms = Number(h) * 1000;
@@ -30,17 +35,18 @@ function httpError(status: number, body: string, header: string | null): Provide
   return new ProviderError(kind, `HTTP ${status}`, { status, body, retryAfterMs: retryAfter(header) });
 }
 
-export function createChatCompletions(cfg: { baseURL: string; auth: () => Promise<Record<string, string>> }): Provider {
+export function createChatCompletions(cfg: { baseURL: string; auth: () => Promise<Record<string, string>>; cacheControl?: boolean }): Provider {
   return {
     id: "chat-completions",
     async *stream(req) {
       const headers = await cfg.auth();
+      const wire = [{ role: "system", content: req.system }, ...req.messages.map(wireMessage)];
       const body = JSON.stringify({
         model: req.model,
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: req.maxOutputTokens,
-        messages: [{ role: "system", content: req.system }, ...req.messages.map(wireMessage)],
+        messages: cfg.cacheControl ? wire.map((m, i) => (i === 0 || i === wire.length - 1 ? mark(m) : m)) : wire,
         tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })),
       });
       let res: Response;

@@ -50,7 +50,7 @@ test("path 9: env run by the model shows neither MIZERO_API_KEY nor the config's
     { text: answer },
   ]);
   harnesses.push(h);
-  writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url, apiKey: "$S2_KEY" }));
+  writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url, apiKey: "$S2_KEY", cacheControl: false }));
   vi.stubEnv("S2_KEY", h.canary);
   const r = await h.run(["-p", "go"], { timeoutMs: 15000 });
   expect(r.status).toBe(0);

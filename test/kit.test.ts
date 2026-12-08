@@ -535,7 +535,7 @@ test("harness run returns a handle with pid and kill that is awaitable for the R
 test("harness config holds the canary as apiKey and the scan skips only home/.mizero/config.json", async () => {
   const h = await harness();
   const cfg = JSON.parse(readFileSync(join(h.home, ".mizero", "config.json"), "utf8"));
-  expect(cfg).toEqual({ baseURL: h.server.url, apiKey: h.canary });
+  expect(cfg).toEqual({ baseURL: h.server.url, apiKey: h.canary, cacheControl: false });
   await expect(h.verify()).resolves.not.toThrow();
 });
 

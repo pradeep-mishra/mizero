@@ -23,7 +23,7 @@ export async function createHarness(script: Step[] = []) {
   const marker = `sleep 60.${Math.floor(Math.random() * 1e9)}`;
   const server = await startFakeServer(script);
   const config = join(home, ".mizero", "config.json");
-  writeFileSync(config, JSON.stringify({ baseURL: server.url, apiKey: canary }));
+  writeFileSync(config, JSON.stringify({ baseURL: server.url, apiKey: canary, cacheControl: false }));
   const runs: Run[] = [];
   const groups: number[] = [];
   let cleaned = false;
