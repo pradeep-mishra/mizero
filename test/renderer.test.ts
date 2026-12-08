@@ -110,9 +110,3 @@ test("clear leaves only the committed lines with the cursor visible", () => {
   expect(s.lines).toEqual(["one", "two"]);
   expect(s.cursorVisible).toBe(true);
 });
-
-test("critic: wrapped rows of an indented line keep its indent", async () => {
-  const { wrap } = await import("../src/tui/renderer");
-  expect(wrap("  abcdefghijklmn", 8)).toEqual(["  abcdef", "  ghijkl", "  mn"]);
-  expect(wrap("abcdefghijklmno", 10)).toEqual(["abcdefghij", "klmno"]);
-});

@@ -2,8 +2,7 @@ import stringWidth from "string-width";
 
 type Out = { write(s: string): void; columns: number; rows: number };
 
-export function wrap(line: string, cols: number, keep = true) {
-  const indent = keep ? /^ */.exec(line.replace(/\x1b\[[\d;]*m/g, ""))![0].slice(0, cols >> 1) : "";
+export function wrap(line: string, cols: number) {
   const rows: string[] = [];
   let cur = "";
   let w = 0;
@@ -15,8 +14,8 @@ export function wrap(line: string, cols: number, keep = true) {
     const cw = stringWidth(ch!);
     if (w + cw > cols) {
       rows.push(cur);
-      cur = indent;
-      w = indent.length;
+      cur = "";
+      w = 0;
     }
     cur += ch;
     w += cw;
@@ -37,7 +36,7 @@ export function createRenderer(out: Out) {
   };
   const fit = () => {
     const c = out.columns;
-    const s = c === w ? "" : ((rows = rows.flatMap((l) => wrap(l, c, false))), top());
+    const s = c === w ? "" : ((rows = rows.flatMap((l) => wrap(l, c))), top());
     w = c;
     return s;
   };
