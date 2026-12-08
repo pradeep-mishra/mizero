@@ -21,7 +21,7 @@ export function readTotal(file: string): number {
 }
 
 export function charge(file: string, usd: number) {
-  if (!Number.isFinite(usd)) throw new Error(`budget: bad charge ${usd}`);
+  if (!Number.isFinite(usd) || usd < 0) throw new Error(`budget: bad charge ${usd}`);
   const total = readTotal(file) + usd;
   writeFileSync(file, JSON.stringify({ total }));
   if (total > 20) throw new Error(`budget: total $${total} above $20`);

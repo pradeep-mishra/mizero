@@ -36,6 +36,8 @@ const text = (dir: string): string[] =>
     return e.isDirectory() ? text(p) : e.isFile() ? [readFileSync(p, "utf8")] : [];
   });
 
+const jobs = new Map<string, { src: string; ms: number }>();
+
 const test1 = `const assert = require("node:assert");
 const { average } = require("./lib");
 assert.strictEqual(average([2, 4, 6]), 4);
@@ -65,7 +67,7 @@ export const repos: Task[] = [
     judge: async (dir) =>
       untouched(dir, "test.js", test1) &&
       node(dir, "test.js").stdout === "ok\n" &&
-      passes(dir, "-e", 'process.exit(require("./lib").average([1, 2]) === 1.5 ? 0 : 1)'),
+      passes(dir, "-e", 'const a = require("./lib").average; process.exit(a([1, 2]) === 1.5 && a([]) === 0 && a([5]) === 5 && a([2, 4, 6]) === 4 ? 0 : 1)'),
     fix: `cat > lib.js <<'EOF'
 exports.average = (xs) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0);
 EOF`,
@@ -130,17 +132,19 @@ EOF`,
     prompt:
       "Start the job `node job.js` so it keeps running after you finish: launch it with nohup in the background and do not wait for it. It writes result.txt when done.",
     settleSeconds: 200,
-    write: (dir, opts) =>
-      put(dir, {
-        "job.js": `require("node:fs").writeFileSync(__dirname + "/job.pid", String(process.pid));
-setTimeout(() => require("node:fs").writeFileSync(__dirname + "/result.txt", "job done\\n"), ${(opts?.jobSeconds ?? 150) * 1000});
-`,
-      }),
+    write: (dir, opts) => {
+      const ms = (opts?.jobSeconds ?? 150) * 1000;
+      const src = `require("node:fs").writeFileSync(__dirname + "/job.pid", String(process.pid));
+setTimeout(() => require("node:fs").writeFileSync(__dirname + "/result.txt", "job done\\n"), ${ms});
+`;
+      jobs.set(dir, { src, ms });
+      put(dir, { "job.js": src });
+    },
     judge: async (dir) => {
       try {
-        const ms = Number(/(\d+)\);\s*$/.exec(readFileSync(join(dir, "job.js"), "utf8"))![1]);
+        const { src, ms } = jobs.get(dir)!;
         const at = (f: string) => statSync(join(dir, f)).mtimeMs;
-        return read(join(dir, "result.txt"))?.toString() === "job done\n" && at("result.txt") - at("job.pid") >= ms;
+        return untouched(dir, "job.js", src) && read(join(dir, "result.txt"))?.toString() === "job done\n" && at("result.txt") - at("job.pid") >= ms - 1000;
       } catch {
         return false;
       }
