@@ -393,3 +393,65 @@ test("harness evidence holds each run's exit code and signal", async () => {
   expect(all).toContain("42");
   expect(all).toContain("SIGTERM");
 });
+
+test("harness default limit kills a hung run before vitest's own timeout", async () => {
+  const h = await harness();
+  const t0 = Date.now();
+  const r = await h.run(["-c", h.marker], { bin: "/bin/sh" });
+  expect(Date.now() - t0).toBeLessThan(5000);
+  expect(r.timedOut).toBe(true);
+  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+  await expect(h.verify()).rejects.toThrow(/hung/);
+});
+
+test("harness cleanup kills every run's process group, marker or not", async () => {
+  const h = await harness();
+  const pidFile = join(h.work, "pid");
+  const pending = h.run(["-c", 'echo $$ > "$PWD/pid"; exec sleep 31'], { bin: "/bin/sh", timeoutMs: 60000 });
+  for (let i = 0; i < 50 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 50));
+  const pid = Number(readFileSync(pidFile, "utf8").trim());
+  const alive = () => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    await h.cleanup().catch(() => {});
+    for (let i = 0; i < 40 && alive(); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(alive()).toBe(false);
+  } finally {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {}
+    await pending;
+  }
+});
+
+test.each([
+  ["a null entry in messages", JSON.stringify(chat([user, null]))],
+  ["a non-JSON body", "{not json"],
+  ["a body without a messages array", JSON.stringify({ model: "m", stream: true })],
+  ["duplicate ids in one tool_calls", JSON.stringify(chat([user, a("c1", "c1"), t("c1")]))],
+])("server answers 400 invariant to %s", async (_n, body) => {
+  const s = await serve([{ text: "x" }]);
+  const res = await post(s.url, body);
+  expect(res.status).toBe(400);
+  expect(await res.text()).toContain("invariant");
+  expect(s.requests[0].invariant).toBe(true);
+}, 3000);
+
+test("harness fails on a planted canary in a file under work", async () => {
+  const h = await harness();
+  await sh(h, 'echo "$MIZERO_API_KEY" > "$PWD/leak.txt"');
+  await expect(h.verify()).rejects.toThrow(/canary/);
+});
+
+test("harness closes the child's stdin so cat returns at once", async () => {
+  const h = await harness();
+  const r = await h.run(["-c", "cat"], { bin: "/bin/sh", timeoutMs: 2000 });
+  expect(r.timedOut).toBe(false);
+  expect(r.status).toBe(0);
+});
