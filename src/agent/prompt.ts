@@ -27,7 +27,7 @@ Context:
 
 Check your work before the final reply. A reply without a tool call ends the task: say what was done and where.`;
   const home = process.env.HOME || homedir();
-  const files = [...new Set([join(home, ".mizero", "AGENTS.md"), join(o.cwd, "AGENTS.md")])];
-  const extra = await Promise.all(files.map((f) => readFile(f, "utf8").then((t) => `\n\n# ${f}\n\n${t.trim()}`, () => "")));
+  const files = [...new Set([join(o.cwd, "AGENTS.md"), join(home, ".mizero", "AGENTS.md")])];
+  const extra = await Promise.all(files.map((f) => readFile(f, "utf8").then((t) => (t.trim() ? `\n\n# ${f}\n\n${t.trim()}` : ""), () => "")));
   return base + extra.join("");
 }
