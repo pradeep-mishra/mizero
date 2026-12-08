@@ -4,26 +4,26 @@ import type { Message, Provider, StreamEvent, ToolCall } from "../types";
 
 const FINISH = { stop: "stop", tool_calls: "tool_calls", length: "length" } as const;
 
-function wireMessage(m: Message) {
-  if (m.role === "tool") return { role: "tool", tool_call_id: m.toolCallId, content: m.content };
-  if (m.role === "assistant" && m.toolCalls?.length)
+function wireMessage(message: Message) {
+  if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+  if (message.role === "assistant" && message.toolCalls?.length)
     return {
       role: "assistant",
-      content: m.content,
-      tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
+      content: message.content,
+      tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })),
     };
-  return { role: m.role, content: m.content };
+  return { role: message.role, content: message.content };
 }
 
-function mark<T extends { content: unknown }>(m: T) {
-  if (typeof m.content !== "string" || !m.content) return m;
-  return { ...m, content: [{ type: "text", text: m.content, cache_control: { type: "ephemeral" } }] };
+function mark<T extends { content: unknown }>(message: T) {
+  if (typeof message.content !== "string" || !message.content) return message;
+  return { ...message, content: [{ type: "text", text: message.content, cache_control: { type: "ephemeral" } }] };
 }
 
-function retryAfter(h: string | null): number | undefined {
-  if (!h || !/^\d+$/.test(h.trim())) return undefined;
-  const ms = Number(h) * 1000;
-  return ms <= 30000 ? ms : undefined;
+function retryAfter(header: string | null): number | undefined {
+  if (!header || !/^\d+$/.test(header.trim())) return undefined;
+  const milliseconds = Number(header) * 1000;
+  return milliseconds <= 30000 ? milliseconds : undefined;
 }
 
 function httpError(status: number, body: string, header: string | null): ProviderError {
@@ -35,38 +35,38 @@ function httpError(status: number, body: string, header: string | null): Provide
   return new ProviderError(kind, `HTTP ${status}`, { status, body, retryAfterMs: retryAfter(header) });
 }
 
-export function createChatCompletions(cfg: { baseURL: string; auth: () => Promise<Record<string, string>>; cacheControl?: boolean }): Provider {
+export function createChatCompletions(config: { baseURL: string; auth: () => Promise<Record<string, string>>; cacheControl?: boolean }): Provider {
   return {
     id: "chat-completions",
     async *stream(req) {
-      const headers = await cfg.auth();
+      const headers = await config.auth();
       const wire = [{ role: "system", content: req.system }, ...req.messages.map(wireMessage)];
       const body = JSON.stringify({
         model: req.model,
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: req.maxOutputTokens,
-        messages: cfg.cacheControl ? wire.map((m, i) => (i === 0 || i === wire.length - 1 ? mark(m) : m)) : wire,
-        ...(req.tools.length && { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })) }),
+        messages: config.cacheControl ? wire.map((message, i) => (i === 0 || i === wire.length - 1 ? mark(message) : message)) : wire,
+        ...(req.tools.length && { tools: req.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })) }),
       });
-      let res: Response;
+      let response: Response;
       try {
-        res = await fetch(`${cfg.baseURL}/chat/completions`, {
+        response = await fetch(`${config.baseURL}/chat/completions`, {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body,
           signal: req.signal,
         });
-      } catch (e) {
-        if (req.signal.aborted) throw e;
+      } catch (error) {
+        if (req.signal.aborted) throw error;
         throw new ProviderError("retryable", "network error");
       }
-      if (!res.ok) throw httpError(res.status, await res.text(), res.headers.get("retry-after"));
+      if (!response.ok) throw httpError(response.status, await response.text(), response.headers.get("retry-after"));
 
       const calls = new Map<number | string, ToolCall>();
       let finish: StreamEvent & { type: "done" } = { type: "done", finish: "other" };
       try {
-        for await (const data of parseSse(res.body as unknown as AsyncIterable<Uint8Array>)) {
+        for await (const data of parseSse(response.body as unknown as AsyncIterable<Uint8Array>)) {
           const json = JSON.parse(data);
           if (json.error) {
             const text = String(json.error.message ?? "stream error");
@@ -83,24 +83,24 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
             };
           const choice = json.choices?.[0];
           if (!choice) continue;
-          const d = choice.delta ?? {};
-          if (d.content) yield { type: "text", delta: d.content };
-          const reasoning = d.reasoning_content ?? d.reasoning;
+          const delta = choice.delta ?? {};
+          if (delta.content) yield { type: "text", delta: delta.content };
+          const reasoning = delta.reasoning_content ?? delta.reasoning;
           if (reasoning) yield { type: "reasoning", delta: reasoning };
-          for (const t of d.tool_calls ?? []) {
-            const c = calls.get(t.index ?? t.id) ?? { id: "", name: "", arguments: "" };
-            if (t.id) c.id = t.id;
-            if (t.function?.name) c.name += t.function.name;
-            if (t.function?.arguments) c.arguments += t.function.arguments;
-            calls.set(t.index ?? t.id, c);
+          for (const toolDelta of delta.tool_calls ?? []) {
+            const call = calls.get(toolDelta.index ?? toolDelta.id) ?? { id: "", name: "", arguments: "" };
+            if (toolDelta.id) call.id = toolDelta.id;
+            if (toolDelta.function?.name) call.name += toolDelta.function.name;
+            if (toolDelta.function?.arguments) call.arguments += toolDelta.function.arguments;
+            calls.set(toolDelta.index ?? toolDelta.id, call);
           }
           if (choice.finish_reason === "error")
             throw new ProviderError("retryable", "stream error", { body: "finish_reason error" });
           if (choice.finish_reason)
             finish = { type: "done", finish: FINISH[choice.finish_reason as keyof typeof FINISH] ?? "other" };
         }
-      } catch (e) {
-        if (req.signal.aborted || e instanceof ProviderError) throw e;
+      } catch (error) {
+        if (req.signal.aborted || error instanceof ProviderError) throw error;
         throw new ProviderError("retryable", "stream interrupted");
       }
       for (const [, call] of calls) {

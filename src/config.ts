@@ -19,8 +19,8 @@ async function readFileConfig(path: string): Promise<Record<string, unknown>> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw new Error(`cannot read ${path}`);
   }
   let data: unknown;
@@ -39,7 +39,7 @@ export async function loadConfig(flags: Partial<Config> = {}) {
     ...(env.MIZERO_BASE_URL && { baseURL: env.MIZERO_BASE_URL }),
     ...(env.MIZERO_MODEL && { model: env.MIZERO_MODEL }),
   };
-  const config: Config = { ...DEFAULTS, ...(file as Partial<Config>), ...fromEnv, ...Object.fromEntries(Object.entries(flags).filter(([, v]) => v !== undefined)) };
+  const config: Config = { ...DEFAULTS, ...(file as Partial<Config>), ...fromEnv, ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value !== undefined)) };
   if (config.provider !== "chat-completions") throw new Error(`unknown provider: ${config.provider}`);
   if (typeof config.cacheControl !== "boolean") throw new Error("cacheControl must be true or false");
   const ref = typeof apiKey === "string" && apiKey.startsWith("$");

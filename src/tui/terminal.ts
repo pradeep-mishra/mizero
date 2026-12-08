@@ -14,9 +14,9 @@ const named: Record<string, Key> = {
 
 export function decode(input: string) {
   const keys: Key[] = [];
-  const re = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O)?)$|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
-  for (const m of input.matchAll(re)) {
-    const [part, paste, open] = m;
+  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O)?)$|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
+  for (const match of input.matchAll(pattern)) {
+    const [part, paste, open] = match;
     if (paste !== undefined) keys.push({ kind: "paste", text: paste.replace(/\r\n?/g, "\n") });
     else if (open !== undefined) return { keys, rest: open };
     else if (named[part]) keys.push(named[part]);
@@ -25,15 +25,15 @@ export function decode(input: string) {
   return { keys, rest: "" };
 }
 
-export function startTerminal(onKey: (k: Key) => void, onResize: () => void) {
+export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
   const out = process.stdout;
   let rest = "";
   let timer: NodeJS.Timeout | undefined;
-  const read = (s: string) => {
+  const read = (data: string) => {
     clearTimeout(timer);
-    const d = decode(rest + s);
-    rest = d.rest;
-    d.keys.forEach(onKey);
+    const decoded = decode(rest + data);
+    rest = decoded.rest;
+    decoded.keys.forEach(onKey);
     if (rest === "\x1b") timer = setTimeout(() => ((rest = ""), onKey({ kind: "esc" })), 50);
   };
   process.stdin.setRawMode(true);
@@ -43,12 +43,12 @@ export function startTerminal(onKey: (k: Key) => void, onResize: () => void) {
   out.on("resize", onResize);
   out.write("\x1b[?2004h");
   const size = () => {
-    const s = [out.columns, out.rows];
-    (out as unknown as { _handle: { getWindowSize(s: number[]): number } })._handle.getWindowSize(s);
-    return s;
+    const dimensions = [out.columns, out.rows];
+    (out as unknown as { _handle: { getWindowSize(dimensions: number[]): number } })._handle.getWindowSize(dimensions);
+    return dimensions;
   };
   return {
-    write: (s: string) => out.write(s),
+    write: (text: string) => out.write(text),
     get columns() {
       return size()[0] || 80;
     },

@@ -27,91 +27,91 @@ export type Session = {
   approve?: (command: string) => Promise<boolean>;
 };
 
-export function plain(e: Error) {
-  if (!(e instanceof ProviderError)) return e.message;
-  if (e.kind === "auth") return `the provider refused the API key (${e.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
-  if (e.kind === "retryable") return `${e.message} after ${MAX_TRIES} tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL`;
-  if (e.kind === "empty") return `the model returned an empty reply ${EMPTY_TRIES} times; try again, or check model in ~/.mizero/config.json`;
-  if (e.kind === "overflow") return "the conversation is too long for the model; start a new run with a shorter prompt";
-  return `the provider rejected the request (${e.message}); check model and baseURL in ~/.mizero/config.json`;
+export function plain(error: Error) {
+  if (!(error instanceof ProviderError)) return error.message;
+  if (error.kind === "auth") return `the provider refused the API key (${error.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
+  if (error.kind === "retryable") return `${error.message} after ${MAX_TRIES} tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL`;
+  if (error.kind === "empty") return `the model returned an empty reply ${EMPTY_TRIES} times; try again, or check model in ~/.mizero/config.json`;
+  if (error.kind === "overflow") return "the conversation is too long for the model; start a new run with a shorter prompt";
+  return `the provider rejected the request (${error.message}); check model and baseURL in ~/.mizero/config.json`;
 }
 
-function repair(m: Message[]) {
+function repair(messages: Message[]) {
   const out: Message[] = [];
-  for (let i = 0; i < m.length; i++) {
-    const a = m[i]!;
-    if (a.role === "tool") continue;
-    out.push(a);
-    if (a.role !== "assistant" || !a.toolCalls) continue;
-    const ids = new Set(a.toolCalls.map((c) => c.id));
-    for (let t = m[i + 1]; t?.role === "tool"; t = m[++i + 1]) if (ids.delete(t.toolCallId)) out.push(t);
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]!;
+    if (message.role === "tool") continue;
+    out.push(message);
+    if (message.role !== "assistant" || !message.toolCalls) continue;
+    const ids = new Set(message.toolCalls.map((call) => call.id));
+    for (let toolResult = messages[i + 1]; toolResult?.role === "tool"; toolResult = messages[++i + 1]) if (ids.delete(toolResult.toolCallId)) out.push(toolResult);
     for (const id of ids) out.push({ role: "tool", toolCallId: id, content: "[interrupted]" });
   }
-  const changed = out.length !== m.length || out.some((x, i) => x !== m[i]);
-  m.splice(0, m.length, ...out);
+  const changed = out.length !== messages.length || out.some((entry, i) => entry !== messages[i]);
+  messages.splice(0, messages.length, ...out);
   return changed;
 }
 
-function ops(s: Session, emit: (e: AgentEvent) => void, signal: AbortSignal) {
-  let saved = s.messages.length;
+function ops(session: Session, emit: (event: AgentEvent) => void, signal: AbortSignal) {
+  let saved = session.messages.length;
   const notes: Message[] = [];
   const sync = async () => {
-    const r = await reload(s.dir, s.meta.transcriptHash, s.messages, saved);
-    if (!r) return false;
-    s.messages = r.messages;
-    s.usage = undefined;
-    notes.push({ role: "user", content: r.note });
+    const reloaded = await reload(session.dir, session.meta.transcriptHash, session.messages, saved);
+    if (!reloaded) return false;
+    session.messages = reloaded.messages;
+    session.usage = undefined;
+    notes.push({ role: "user", content: reloaded.note });
     return true;
   };
   const write = async () => {
-    s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
-    saved = s.messages.length;
-    await saveMeta(s.dir, s.meta);
+    session.meta.transcriptHash = await saveTranscript(join(session.dir, "transcript.json"), session.messages);
+    saved = session.messages.length;
+    await saveMeta(session.dir, session.meta);
   };
   const save = async () => {
     await sync();
     await write();
   };
-  const onRetry = (i: RetryInfo) => {
-    journal(s.dir, "retry", i);
-    emit({ type: "retry", ...i });
+  const onRetry = (info: RetryInfo) => {
+    journal(session.dir, "retry", info);
+    emit({ type: "retry", ...info });
   };
   const shrink = async (reason: string) => {
-    const c = await compact(s, signal, onRetry);
-    if (!c) return false;
-    s.messages = c.messages;
-    s.usage = undefined;
+    const compacted = await compact(session, signal, onRetry);
+    if (!compacted) return false;
+    session.messages = compacted.messages;
+    session.usage = undefined;
     await write();
-    journal(s.dir, "compact", { reason, before: c.before, after: c.after });
-    emit({ type: "notice", text: `compacted the conversation: ${c.before} messages to ${c.after}` });
+    journal(session.dir, "compact", { reason, before: compacted.before, after: compacted.after });
+    emit({ type: "notice", text: `compacted the conversation: ${compacted.before} messages to ${compacted.after}` });
     return true;
   };
   const fix = async () => {
     const edited = await sync();
-    if (repair(s.messages) || edited) await write();
+    if (repair(session.messages) || edited) await write();
   };
   return { notes, sync, write, save, onRetry, shrink, fix };
 }
 
-export async function compactNow(s: Session, emit: (e: AgentEvent) => void, signal: AbortSignal) {
-  const o = ops(s, emit, signal);
-  await o.fix();
-  s.messages.push(...o.notes.splice(0));
-  if (await o.shrink("command")) return;
-  await o.write();
+export async function compactNow(session: Session, emit: (event: AgentEvent) => void, signal: AbortSignal) {
+  const operations = ops(session, emit, signal);
+  await operations.fix();
+  session.messages.push(...operations.notes.splice(0));
+  if (await operations.shrink("command")) return;
+  await operations.write();
   emit({ type: "notice", text: "nothing to compact yet" });
 }
 
-export async function submit(s: Session, text: string, emit: (e: AgentEvent) => void, signal: AbortSignal) {
+export async function submit(session: Session, text: string, emit: (event: AgentEvent) => void, signal: AbortSignal) {
   const start = Date.now();
-  const { notes, sync, write, save, onRetry, shrink, fix } = ops(s, emit, signal);
-  s.messages.push({ role: "user", content: text });
+  const { notes, sync, write, save, onRetry, shrink, fix } = ops(session, emit, signal);
+  session.messages.push({ role: "user", content: text });
   let reply = "";
   let good = false;
   for (;;) {
     await fix();
-    if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE && (await shrink("threshold"))) good = false;
-    s.turn++;
+    if ((session.usage?.input || estimate(session.system, session.messages)) > session.contextWindow - RESERVE && (await shrink("threshold"))) good = false;
+    session.turn++;
     const ask = () =>
       withRetry(
         async () => {
@@ -120,17 +120,17 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
           let finish = "other";
           let usage: Session["usage"];
           const toolCalls: ToolCall[] = [];
-          journal(s.dir, "request", { turn: s.turn, messages: s.messages.length, tools: 1 });
-          const stream = s.provider.stream({ model: s.model, system: s.system, messages: s.messages, tools: [bashSpec], maxOutputTokens: s.maxOutputTokens, signal });
-          for await (const e of stream) {
-            if (e.type === "text") content += e.delta;
-            else if (e.type === "reasoning") reasoning += e.delta;
-            else if (e.type === "tool_call") toolCalls.push(e.call);
-            else if (e.type === "usage") {
-              usage = e;
-              journal(s.dir, "usage", { input: e.input, output: e.output, cachedInput: e.cachedInput });
-            } else finish = e.finish;
-            if (e.type === "text" || e.type === "reasoning") emit(e);
+          journal(session.dir, "request", { turn: session.turn, messages: session.messages.length, tools: 1 });
+          const stream = session.provider.stream({ model: session.model, system: session.system, messages: session.messages, tools: [bashSpec], maxOutputTokens: session.maxOutputTokens, signal });
+          for await (const event of stream) {
+            if (event.type === "text") content += event.delta;
+            else if (event.type === "reasoning") reasoning += event.delta;
+            else if (event.type === "tool_call") toolCalls.push(event.call);
+            else if (event.type === "usage") {
+              usage = event;
+              journal(session.dir, "usage", { input: event.input, output: event.output, cachedInput: event.cachedInput });
+            } else finish = event.finish;
+            if (event.type === "text" || event.type === "reasoning") emit(event);
           }
           if (!content && !toolCalls.length) throw new ProviderError("empty", "the model returned an empty reply");
           return { content, reasoning, toolCalls, finish, usage };
@@ -138,60 +138,60 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         { signal, onRetry },
       );
     const tried: string[] = [];
-    let r: Awaited<ReturnType<typeof ask>> | undefined;
-    while (!r)
+    let result: Awaited<ReturnType<typeof ask>> | undefined;
+    while (!result)
       try {
-        r = await ask();
-      } catch (e) {
-        if (!(e instanceof ProviderError) || tried.includes(e.kind)) throw e;
-        tried.push(e.kind);
-        const last = e.kind === "rejected_input" && e.status && good ? await lastGood(s.dir) : undefined;
-        if (!last && !(e.kind === "overflow" && (await shrink("overflow")))) throw e;
-        journal(s.dir, "error", { kind: e.kind, status: e.status, message: e.message });
+        result = await ask();
+      } catch (error) {
+        if (!(error instanceof ProviderError) || tried.includes(error.kind)) throw error;
+        tried.push(error.kind);
+        const last = error.kind === "rejected_input" && error.status && good ? await lastGood(session.dir) : undefined;
+        if (!last && !(error.kind === "overflow" && (await shrink("overflow")))) throw error;
+        journal(session.dir, "error", { kind: error.kind, status: error.status, message: error.message });
         if (last) {
-          s.messages = [...last, { role: "user", content: `[harness] the provider rejected the request (HTTP ${e.status}); transcript.json was restored from transcript.last_good.json` }];
-          s.usage = undefined;
+          session.messages = [...last, { role: "user", content: `[harness] the provider rejected the request (HTTP ${error.status}); transcript.json was restored from transcript.last_good.json` }];
+          session.usage = undefined;
           notes.length = 0;
           await write();
-          journal(s.dir, "revert", { reason: "rejected_input" });
+          journal(session.dir, "revert", { reason: "rejected_input" });
           emit({ type: "notice", text: "the provider rejected the request; restored the last good transcript" });
         }
         good = false;
       }
     good = true;
-    s.usage = r.usage;
-    s.meta.turns = s.turn;
-    s.meta.inputTokens += r.usage?.input ?? 0;
-    s.meta.outputTokens += r.usage?.output ?? 0;
-    await saveTranscript(join(s.dir, "transcript.last_good.json"), s.messages);
-    s.messages.push({ role: "assistant", content: r.content, ...(r.reasoning && { reasoning: r.reasoning }), ...(r.toolCalls.length && { toolCalls: r.toolCalls }) });
+    session.usage = result.usage;
+    session.meta.turns = session.turn;
+    session.meta.inputTokens += result.usage?.input ?? 0;
+    session.meta.outputTokens += result.usage?.output ?? 0;
+    await saveTranscript(join(session.dir, "transcript.last_good.json"), session.messages);
+    session.messages.push({ role: "assistant", content: result.content, ...(result.reasoning && { reasoning: result.reasoning }), ...(result.toolCalls.length && { toolCalls: result.toolCalls }) });
     await save();
     let call = 0;
-    for (const c of r.toolCalls) {
-      const a = parseBashArgs(c.arguments);
-      const cmd = typeof a === "string" ? "" : a.command;
-      const note = (content: string) => ({ content, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" });
-      emit({ type: "tool_start", id: c.id, description: typeof a === "string" ? "" : a.description, command: cmd });
+    for (const toolCall of result.toolCalls) {
+      const parsedArgs = parseBashArgs(toolCall.arguments);
+      const command = typeof parsedArgs === "string" ? "" : parsedArgs.command;
+      const note = (content: string) => ({ content, cwd: session.cwd, exit: null, seconds: 0, killed: false, path: "" });
+      emit({ type: "tool_start", id: toolCall.id, description: typeof parsedArgs === "string" ? "" : parsedArgs.description, command });
       const out =
-        c.name !== "bash"
-          ? note(`error: unknown tool ${c.name}`)
-          : cmd && s.approve && !(await s.approve(cmd))
+        toolCall.name !== "bash"
+          ? note(`error: unknown tool ${toolCall.name}`)
+          : command && session.approve && !(await session.approve(command))
             ? note("[refused by user]")
-            : await runBash(c.arguments, { dir: s.dir, turn: s.turn, call: ++call, cwd: s.cwd, timeoutS: s.timeoutS, maxChars: s.maxChars, keyVar: s.keyVar, signal }, a);
-      s.meta.trackedCwd = s.cwd = out.cwd;
-      journal(s.dir, "tool", { id: c.id, command: cmd, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
+            : await runBash(toolCall.arguments, { dir: session.dir, turn: session.turn, call: ++call, cwd: session.cwd, timeoutS: session.timeoutS, maxChars: session.maxChars, keyVar: session.keyVar, signal }, parsedArgs);
+      session.meta.trackedCwd = session.cwd = out.cwd;
+      journal(session.dir, "tool", { id: toolCall.id, command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
       await sync();
-      place(s.messages, { role: "tool", toolCallId: c.id, content: out.content });
+      place(session.messages, { role: "tool", toolCallId: toolCall.id, content: out.content });
       await write();
-      emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
+      emit({ type: "tool_end", id: toolCall.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
     signal.throwIfAborted();
-    const joined = reply + r.content;
-    const done = !r.toolCalls.length && r.finish !== "length";
-    reply = r.toolCalls.length ? "" : joined;
-    if (!r.toolCalls.length && !done) s.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
-    const line = statusLine({ turn: s.turn, context: r.usage?.input ?? 0, window: s.contextWindow, input: s.meta.inputTokens, output: s.meta.outputTokens, ms: Date.now() - start });
-    s.messages.push(...notes.splice(0), { role: "user", content: line });
+    const joined = reply + result.content;
+    const done = !result.toolCalls.length && result.finish !== "length";
+    reply = result.toolCalls.length ? "" : joined;
+    if (!result.toolCalls.length && !done) session.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
+    const line = statusLine({ turn: session.turn, context: result.usage?.input ?? 0, window: session.contextWindow, input: session.meta.inputTokens, output: session.meta.outputTokens, ms: Date.now() - start });
+    session.messages.push(...notes.splice(0), { role: "user", content: line });
     await save();
     emit({ type: "status", line });
     if (done) return joined;

@@ -10,12 +10,12 @@ const sha = (data: string) => createHash("sha256").update(data).digest("hex");
 export const valid = (v: any): v is Message[] =>
   Array.isArray(v) &&
   v.every(
-    (m, i) =>
-      m?.constructor === Object &&
-      ["user", "assistant", "tool"].includes(m.role) &&
-      typeof m.content === "string" &&
-      (m.toolCalls === undefined || (Array.isArray(m.toolCalls) && m.toolCalls.every((c: any) => [c?.id, c?.name, c?.arguments].every((s) => typeof s === "string")))) &&
-      (m.role !== "tool" || (typeof m.toolCallId === "string" && v.slice(0, i).some((p) => p.role === "assistant" && p.toolCalls?.some((c: any) => c.id === m.toolCallId)))),
+    (message, i) =>
+      message?.constructor === Object &&
+      ["user", "assistant", "tool"].includes(message.role) &&
+      typeof message.content === "string" &&
+      (message.toolCalls === undefined || (Array.isArray(message.toolCalls) && message.toolCalls.every((call: any) => [call?.id, call?.name, call?.arguments].every((field) => typeof field === "string")))) &&
+      (message.role !== "tool" || (typeof message.toolCallId === "string" && v.slice(0, i).some((earlier) => earlier.role === "assistant" && earlier.toolCalls?.some((call: any) => call.id === message.toolCallId)))),
   );
 
 export async function saveTranscript(path: string, messages: Message[]) {
@@ -25,15 +25,15 @@ export async function saveTranscript(path: string, messages: Message[]) {
 }
 
 export async function lastGood(dir: string) {
-  const m = JSON.parse(await readFile(join(dir, "transcript.last_good.json"), "utf8").catch(() => "null"));
-  return valid(m) ? m : undefined;
+  const messages = JSON.parse(await readFile(join(dir, "transcript.last_good.json"), "utf8").catch(() => "null"));
+  return valid(messages) ? messages : undefined;
 }
 
-export function place(out: Message[], m: Message & { role: "tool" }) {
-  let i = out.findLastIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
+export function place(out: Message[], message: Message & { role: "tool" }) {
+  let i = out.findLastIndex((earlier) => earlier.role === "assistant" && earlier.toolCalls?.some((call) => call.id === message.toolCallId));
   if (i < 0) return;
   while (out[i + 1]?.role === "tool") i++;
-  out.splice(i + 1, 0, m);
+  out.splice(i + 1, 0, message);
 }
 
 export async function reload(dir: string, hash: string, messages: Message[], saved: number) {
@@ -46,8 +46,8 @@ export async function reload(dir: string, hash: string, messages: Message[], sav
     const out = [...file, ...messages.slice(saved)];
     journal(dir, "transcript_edit", { before: saved, after: file.length });
     return { messages: out, note: `[harness] transcript.json was edited: ${saved} messages before, ${file.length} after` };
-  } catch (e) {
-    const error = (e as Error).message;
+  } catch (caught) {
+    const error = (caught as Error).message;
     journal(dir, "transcript_edit", { error });
     return { messages, note: `[harness] transcript.json could not be loaded (${error})` };
   }

@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import pc from "picocolors";
 import type { AgentEvent } from "../agent/events";
 import { compactNow, plain, type Session, submit } from "../agent/loop";
-import { k as formatTokens } from "../agent/status";
+import { formatTokens } from "../agent/status";
 import { setup } from "../headless";
 import { ProviderError } from "../llm/types";
 import { journal } from "../session/journal";

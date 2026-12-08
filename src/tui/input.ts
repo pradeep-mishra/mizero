@@ -3,40 +3,40 @@ import { visible } from "./markdown";
 export function createInput() {
   let text = "";
   let draft = "";
-  let at = -1;
+  let historyIndex = -1;
   const history: string[] = [];
   return {
     get text() {
       return text;
     },
-    insert(s: string) {
-      text += s;
+    insert(value: string) {
+      text += value;
     },
     backspace() {
       text = Array.from(text).slice(0, -1).join("");
     },
     clear() {
       text = "";
-      at = -1;
+      historyIndex = -1;
     },
     take() {
-      const t = text;
-      history.unshift(t);
+      const taken = text;
+      history.unshift(taken);
       text = "";
-      at = -1;
-      return t;
+      historyIndex = -1;
+      return taken;
     },
     up() {
-      if (at + 1 >= history.length) return;
-      if (at < 0) draft = text;
-      text = history[++at]!;
+      if (historyIndex + 1 >= history.length) return;
+      if (historyIndex < 0) draft = text;
+      text = history[++historyIndex]!;
     },
     down() {
-      if (at < 0) return;
-      text = --at < 0 ? draft : history[at]!;
+      if (historyIndex < 0) return;
+      text = --historyIndex < 0 ? draft : history[historyIndex]!;
     },
     lines() {
-      return text.split("\n").map((l, i) => (i ? "  " : "> ") + visible(l));
+      return text.split("\n").map((line, index) => (index ? "  " : "> ") + visible(line));
     },
   };
 }

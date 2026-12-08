@@ -1,12 +1,12 @@
 export async function* parseSse(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
-  const dec = new TextDecoder();
-  let buf = "";
+  const decoder = new TextDecoder();
+  let buffer = "";
   for await (const chunk of chunks) {
-    buf += dec.decode(chunk, { stream: true });
-    let i: number;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).replace(/\r$/, "");
-      buf = buf.slice(i + 1);
+    buffer += decoder.decode(chunk, { stream: true });
+    let lineEnd: number;
+    while ((lineEnd = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, lineEnd).replace(/\r$/, "");
+      buffer = buffer.slice(lineEnd + 1);
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).replace(/^ /, "");
       if (data === "[DONE]") return;

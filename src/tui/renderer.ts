@@ -1,44 +1,44 @@
 import stringWidth from "string-width";
 
-type Out = { write(s: string): void; columns: number; rows: number };
+type Out = { write(text: string): void; columns: number; rows: number };
 
 export function wrap(line: string, cols: number) {
   const rows: string[] = [];
-  let cur = "";
-  let w = 0;
-  for (const [, esc, ch] of line.matchAll(/(\x1b\[[\d;]*m)|(.)/gsu)) {
+  let current = "";
+  let width = 0;
+  for (const [, esc, char] of line.matchAll(/(\x1b\[[\d;]*m)|(.)/gsu)) {
     if (esc) {
-      cur += esc;
+      current += esc;
       continue;
     }
-    const cw = stringWidth(ch!);
-    if (w + cw > cols) {
-      rows.push(cur);
-      cur = "";
-      w = 0;
+    const charWidth = stringWidth(char!);
+    if (width + charWidth > cols) {
+      rows.push(current);
+      current = "";
+      width = 0;
     }
-    cur += ch;
-    w += cw;
+    current += char;
+    width += charWidth;
   }
-  return [...rows, cur];
+  return [...rows, current];
 }
 
 export function createRenderer(out: Out) {
   let live: string[] = [];
   let rows: string[] = [];
-  let w = out.columns;
-  const layout = (lines: string[]) => lines.flatMap((l) => wrap(l, w)).slice(-out.rows);
-  const up = (n: number) => (n > 0 ? `\x1b[${n}A` : "") + "\r\x1b[J";
+  let width = out.columns;
+  const layout = (lines: string[]) => lines.flatMap((line) => wrap(line, width)).slice(-out.rows);
+  const up = (count: number) => (count > 0 ? `\x1b[${count}A` : "") + "\r\x1b[J";
   const top = () => {
-    const s = rows.length ? up(rows.length - 1) : "";
+    const sequence = rows.length ? up(rows.length - 1) : "";
     rows = [];
-    return s;
+    return sequence;
   };
   const fit = () => {
-    const c = out.columns;
-    const s = c === w ? "" : ((rows = rows.flatMap((l) => wrap(l, c))), top());
-    w = c;
-    return s;
+    const columns = out.columns;
+    const sequence = columns === width ? "" : ((rows = rows.flatMap((line) => wrap(line, columns))), top());
+    width = columns;
+    return sequence;
   };
   const paint = () => {
     const next = layout(live);
@@ -46,9 +46,9 @@ export function createRenderer(out: Out) {
     while (i < rows.length && rows[i] === next[i]) i++;
     if (i === rows.length && i === next.length) return "";
     i = Math.max(0, Math.min(i, next.length - 1, rows.length - 1));
-    const s = (rows.length ? up(rows.length - 1 - i) : "") + next.slice(i).join("\r\n");
+    const sequence = (rows.length ? up(rows.length - 1 - i) : "") + next.slice(i).join("\r\n");
     rows = next;
-    return s;
+    return sequence;
   };
   return {
     setLive(lines: string[]) {
@@ -57,7 +57,7 @@ export function createRenderer(out: Out) {
     },
     commit(lines: string[], next = live) {
       live = next;
-      out.write(fit() + top() + lines.flatMap((l) => wrap(l, w)).join("\r\n") + "\r\n" + paint());
+      out.write(fit() + top() + lines.flatMap((line) => wrap(line, width)).join("\r\n") + "\r\n" + paint());
     },
     resize() {
       out.write(fit() + paint());
