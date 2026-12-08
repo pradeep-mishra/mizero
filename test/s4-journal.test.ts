@@ -158,3 +158,25 @@ test("t1: SIGINT during a delayed step ends with end reason aborted", async () =
   expect(j.at(-1)?.reason).toBe("aborted");
   clean(h);
 }, 20000);
+
+const shell = (command: string): Step => ({
+  toolCalls: [{ id: "call_s", name: "bash", arguments: JSON.stringify({ command, description: "Break the journal" }) }],
+  usage: { prompt_tokens: 100, completion_tokens: 10 },
+});
+
+test("t1: a read-only journal does not break the run", async () => {
+  const h = await harness([shell('chmod 444 "$MIZERO_SESSION/journal.jsonl"'), final]);
+  const r = await h.run(["-p", "go", "--model", model], { timeoutMs: 15000 });
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe("Done.");
+  expect(r.stderr.includes("    at ")).toBe(false);
+  expect(r.stderr.includes("EACCES")).toBe(false);
+}, 20000);
+
+test("t1: a deleted session folder does not break the run", async () => {
+  const h = await harness([shell('rm -rf "$MIZERO_SESSION"'), final]);
+  const r = await h.run(["-p", "go", "--model", model], { timeoutMs: 15000 });
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe("Done.");
+  expect(r.stderr.includes("    at ")).toBe(false);
+}, 20000);
