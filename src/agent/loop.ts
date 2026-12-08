@@ -3,7 +3,7 @@ import { EMPTY_TRIES, MAX_TRIES, type RetryInfo, withRetry } from "../llm/retry"
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
 import { type Meta, saveMeta } from "../session/store";
-import { place, reload, saveTranscript } from "../session/transcript";
+import { lastGood, place, reload, saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import { compact, estimate, RESERVE } from "./compact";
 import type { AgentEvent } from "./events";
@@ -106,6 +106,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
   const { notes, sync, write, save, onRetry, shrink, fix } = ops(s, emit, signal);
   s.messages.push({ role: "user", content: text });
   let reply = "";
+  let good = false;
   for (;;) {
     await fix();
     if ((s.usage?.input || estimate(s.system, s.messages)) > s.contextWindow - RESERVE) await shrink("threshold");
@@ -136,9 +137,21 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
         { signal, onRetry },
       );
     const r = await ask().catch(async (e) => {
-      if (!(e instanceof ProviderError && e.kind === "overflow") || !(await shrink("overflow"))) throw e;
+      if (!(e instanceof ProviderError)) throw e;
+      const last = e.kind === "rejected_input" && good ? await lastGood(s.dir) : undefined;
+      if (!last && !(e.kind === "overflow" && (await shrink("overflow")))) throw e;
+      journal(s.dir, "error", { kind: e.kind, status: e.status, message: e.message });
+      if (last) {
+        s.messages = [...last, { role: "user", content: `[harness] the provider rejected the request (HTTP ${e.status}); transcript.json was restored from transcript.last_good.json` }];
+        s.usage = undefined;
+        notes.length = 0;
+        await write();
+        journal(s.dir, "revert", { reason: "rejected_input" });
+        emit({ type: "notice", text: "the provider rejected the request; restored the last good transcript" });
+      }
       return ask();
     });
+    good = true;
     s.usage = r.usage;
     s.meta.turns = s.turn;
     s.meta.inputTokens += r.usage?.input ?? 0;

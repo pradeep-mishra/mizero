@@ -24,6 +24,11 @@ export async function saveTranscript(path: string, messages: Message[]) {
   return sha(data);
 }
 
+export async function lastGood(dir: string) {
+  const m = JSON.parse(await readFile(join(dir, "transcript.last_good.json"), "utf8").catch(() => "null"));
+  return valid(m) ? m : undefined;
+}
+
 export function place(out: Message[], m: Message & { role: "tool" }) {
   let i = out.findLastIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
   if (i < 0) return;
