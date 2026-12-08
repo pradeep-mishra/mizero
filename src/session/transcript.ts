@@ -31,10 +31,18 @@ export async function reload(dir: string, hash: string, messages: Message[], sav
     if (sha(data) === hash) return;
     const file = JSON.parse(data);
     if (!valid(file)) throw new Error("not a valid message list");
-    const fresh = messages.slice(saved);
-    const ids = new Set([...file, ...fresh].flatMap((m) => (m.role === "assistant" ? (m.toolCalls ?? []).map((c) => c.id) : [])));
+    const out = [...file];
+    for (const m of messages.slice(saved)) {
+      if (m.role !== "tool") out.push(m);
+      else {
+        let i = out.findIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
+        if (i < 0) continue;
+        while (out[i + 1]?.role === "tool") i++;
+        out.splice(i + 1, 0, m);
+      }
+    }
     journal(dir, "transcript_edit", { before: saved, after: file.length });
-    return { messages: [...file, ...fresh.filter((m) => m.role !== "tool" || ids.has(m.toolCallId))], note: `[harness] transcript.json was edited: ${saved} messages before, ${file.length} after` };
+    return { messages: out, note: `[harness] transcript.json was edited: ${saved} messages before, ${file.length} after` };
   } catch (e) {
     const error = (e as Error).message;
     journal(dir, "transcript_edit", { error });

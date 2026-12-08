@@ -120,7 +120,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
           : { content: `error: unknown tool ${c.name}`, cwd: s.cwd, exit: null, seconds: 0, killed: false, path: "" };
       s.meta.trackedCwd = s.cwd = out.cwd;
       journal(s.dir, "tool", { id: c.id, command: typeof a === "string" ? "" : a.command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
-      s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
+      if (s.messages.some((m) => m.role === "assistant" && m.toolCalls?.some((x) => x.id === c.id))) s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
       await save();
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
