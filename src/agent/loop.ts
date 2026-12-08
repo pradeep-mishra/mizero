@@ -70,6 +70,7 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
     await saveTranscript(join(s.dir, "transcript.last_good.json"), s.messages);
     s.messages.push({ role: "assistant", content: r.content, ...(r.reasoning && { reasoning: r.reasoning }), ...(r.toolCalls.length && { toolCalls: r.toolCalls }) });
     s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
+    await saveMeta(s.dir, s.meta);
     let call = 0;
     for (const c of r.toolCalls) {
       const a = parseBashArgs(c.arguments);
@@ -81,11 +82,10 @@ export async function submit(s: Session, text: string, emit: (e: AgentEvent) => 
       s.meta.trackedCwd = s.cwd = out.cwd;
       journal(s.dir, "tool", { id: c.id, command: typeof a === "string" ? "" : a.command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
       s.messages.push({ role: "tool", toolCallId: c.id, content: out.content });
+      s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
       await saveMeta(s.dir, s.meta);
       emit({ type: "tool_end", id: c.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
-    if (r.toolCalls.length) s.meta.transcriptHash = await saveTranscript(join(s.dir, "transcript.json"), s.messages);
-    await saveMeta(s.dir, s.meta);
     signal.throwIfAborted();
     const joined = reply + r.content;
     if (!r.toolCalls.length && r.finish !== "length") return joined;
