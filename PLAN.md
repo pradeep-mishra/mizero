@@ -189,7 +189,7 @@ submit(userText):
 
 ### 4.5 Status line (`agent/status.ts`)
 After every turn, a short user-role note:
-`[mizero] turn 12 · context 48.2k/200k · in 310k out 9k · 4m12s`
+`[mizero] turn 12 · context 48.2k/400k · in 310k out 9k · 4m12s`
 Context = `usage.prompt_tokens` from the last response.
 
 ### 4.6 Compaction fallback (`agent/compact.ts`)
@@ -235,7 +235,7 @@ Precedence: flags > env > `~/.mizero/config.json`.
   "baseURL": "https://openrouter.ai/api/v1",
   "apiKey": "$OPENROUTER_API_KEY",
   "model": "anthropic/claude-opus-4.5",
-  "contextWindow": 200000,
+  "contextWindow": 400000,
   "maxOutputTokens": 32000,
   "bashTimeoutS": 120,
   "toolOutputMaxChars": 30000,

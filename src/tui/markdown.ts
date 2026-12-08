@@ -1,12 +1,12 @@
 import pc from "picocolors";
 
-export const visible = (text: string) =>
+export const escapeControls = (text: string) =>
   text.replace(/\t/g, "  ").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, (character) => "^" + String.fromCharCode(character.charCodeAt(0) ^ 64));
 
 export function createMarkdown() {
   let fence = false;
   return (raw: string) => {
-    const text = visible(raw);
+    const text = escapeControls(raw);
     const edge = /^\s*```/.test(text);
     if (edge) fence = !fence;
     if (edge || fence) return pc.dim("│ " + text);

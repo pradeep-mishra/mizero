@@ -7,15 +7,15 @@ import { writeAtomic } from "./store";
 
 const sha = (data: string) => createHash("sha256").update(data).digest("hex");
 
-export const valid = (v: any): v is Message[] =>
-  Array.isArray(v) &&
-  v.every(
+export const isMessageList = (value: any): value is Message[] =>
+  Array.isArray(value) &&
+  value.every(
     (message, i) =>
       message?.constructor === Object &&
       ["user", "assistant", "tool"].includes(message.role) &&
       typeof message.content === "string" &&
       (message.toolCalls === undefined || (Array.isArray(message.toolCalls) && message.toolCalls.every((call: any) => [call?.id, call?.name, call?.arguments].every((field) => typeof field === "string")))) &&
-      (message.role !== "tool" || (typeof message.toolCallId === "string" && v.slice(0, i).some((earlier) => earlier.role === "assistant" && earlier.toolCalls?.some((call: any) => call.id === message.toolCallId)))),
+      (message.role !== "tool" || (typeof message.toolCallId === "string" && value.slice(0, i).some((earlier) => earlier.role === "assistant" && earlier.toolCalls?.some((call: any) => call.id === message.toolCallId)))),
   );
 
 export async function saveTranscript(path: string, messages: Message[]) {
@@ -26,14 +26,14 @@ export async function saveTranscript(path: string, messages: Message[]) {
 
 export async function lastGood(dir: string) {
   const messages = JSON.parse(await readFile(join(dir, "transcript.last_good.json"), "utf8").catch(() => "null"));
-  return valid(messages) ? messages : undefined;
+  return isMessageList(messages) ? messages : undefined;
 }
 
-export function place(out: Message[], message: Message & { role: "tool" }) {
-  let i = out.findLastIndex((earlier) => earlier.role === "assistant" && earlier.toolCalls?.some((call) => call.id === message.toolCallId));
+export function insertToolResult(messages: Message[], message: Message & { role: "tool" }) {
+  let i = messages.findLastIndex((earlier) => earlier.role === "assistant" && earlier.toolCalls?.some((call) => call.id === message.toolCallId));
   if (i < 0) return;
-  while (out[i + 1]?.role === "tool") i++;
-  out.splice(i + 1, 0, message);
+  while (messages[i + 1]?.role === "tool") i++;
+  messages.splice(i + 1, 0, message);
 }
 
 export async function reload(dir: string, hash: string, messages: Message[], saved: number) {
@@ -42,7 +42,7 @@ export async function reload(dir: string, hash: string, messages: Message[], sav
     const data = await readFile(join(dir, "transcript.json"), "utf8");
     if (sha(data) === hash) return;
     const file = JSON.parse(data);
-    if (!valid(file)) throw new Error("not a valid message list");
+    if (!isMessageList(file)) throw new Error("not a valid message list");
     const out = [...file, ...messages.slice(saved)];
     journal(dir, "transcript_edit", { before: saved, after: file.length });
     return { messages: out, note: `[harness] transcript.json was edited: ${saved} messages before, ${file.length} after` };

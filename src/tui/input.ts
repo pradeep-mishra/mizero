@@ -1,4 +1,4 @@
-import { visible } from "./markdown";
+import { escapeControls } from "./markdown";
 
 export function createInput() {
   let text = "";
@@ -36,7 +36,7 @@ export function createInput() {
       text = --historyIndex < 0 ? draft : history[historyIndex]!;
     },
     lines() {
-      return text.split("\n").map((line, index) => (index ? "  " : "> ") + visible(line));
+      return text.split("\n").map((line, index) => (index ? "  " : "> ") + escapeControls(line));
     },
   };
 }

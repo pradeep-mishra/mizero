@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { plain, type Session, submit } from "./agent/loop";
+import { errorMessage, type Session, submit } from "./agent/loop";
 import type { AgentEvent } from "./agent/events";
 import { systemPrompt } from "./agent/prompt";
 import { loadConfig } from "./config";
@@ -73,7 +73,7 @@ export async function headless(prompt: string, options: { json: boolean; model?:
       journal(dir, "error", { kind: error instanceof ProviderError ? error.kind : "fatal", status: (error as ProviderError).status, message: (error as Error).message });
       journal(dir, "end", { reason: "error" });
     }
-    const message = plain(error as Error);
+    const message = errorMessage(error as Error);
     if (options.json) emit({ type: "error", kind: error instanceof ProviderError ? error.kind : "fatal", message });
     else process.stderr.write(`error: ${message}\n`);
     process.exitCode = 1;

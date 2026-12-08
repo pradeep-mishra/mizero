@@ -3,7 +3,7 @@ import { EMPTY_TRIES, MAX_TRIES, type RetryInfo, withRetry } from "../llm/retry"
 import { type Message, type Provider, ProviderError, type StreamEvent, type ToolCall } from "../llm/types";
 import { journal } from "../session/journal";
 import { type Meta, saveMeta } from "../session/store";
-import { lastGood, place, reload, saveTranscript } from "../session/transcript";
+import { lastGood, insertToolResult, reload, saveTranscript } from "../session/transcript";
 import { bashSpec, parseBashArgs, runBash } from "../tools/bash";
 import { compact, estimate, RESERVE } from "./compact";
 import type { AgentEvent } from "./events";
@@ -27,7 +27,7 @@ export type Session = {
   approve?: (command: string) => Promise<boolean>;
 };
 
-export function plain(error: Error) {
+export function errorMessage(error: Error) {
   if (!(error instanceof ProviderError)) return error.message;
   if (error.kind === "auth") return `the provider refused the API key (${error.message}); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json`;
   if (error.kind === "retryable") return `${error.message} after ${MAX_TRIES} tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL`;
@@ -52,10 +52,10 @@ function repair(messages: Message[]) {
   return changed;
 }
 
-function ops(session: Session, emit: (event: AgentEvent) => void, signal: AbortSignal) {
+function turnHelpers(session: Session, emit: (event: AgentEvent) => void, signal: AbortSignal) {
   let saved = session.messages.length;
   const notes: Message[] = [];
-  const sync = async () => {
+  const reloadEdits = async () => {
     const reloaded = await reload(session.dir, session.meta.transcriptHash, session.messages, saved);
     if (!reloaded) return false;
     session.messages = reloaded.messages;
@@ -63,14 +63,14 @@ function ops(session: Session, emit: (event: AgentEvent) => void, signal: AbortS
     notes.push({ role: "user", content: reloaded.note });
     return true;
   };
-  const write = async () => {
+  const saveTranscriptAndMeta = async () => {
     session.meta.transcriptHash = await saveTranscript(join(session.dir, "transcript.json"), session.messages);
     saved = session.messages.length;
     await saveMeta(session.dir, session.meta);
   };
-  const save = async () => {
-    await sync();
-    await write();
+  const reloadAndSave = async () => {
+    await reloadEdits();
+    await saveTranscriptAndMeta();
   };
   const onRetry = (info: RetryInfo) => {
     journal(session.dir, "retry", info);
@@ -81,36 +81,36 @@ function ops(session: Session, emit: (event: AgentEvent) => void, signal: AbortS
     if (!compacted) return false;
     session.messages = compacted.messages;
     session.usage = undefined;
-    await write();
+    await saveTranscriptAndMeta();
     journal(session.dir, "compact", { reason, before: compacted.before, after: compacted.after });
     emit({ type: "notice", text: `compacted the conversation: ${compacted.before} messages to ${compacted.after}` });
     return true;
   };
-  const fix = async () => {
-    const edited = await sync();
-    if (repair(session.messages) || edited) await write();
+  const repairAndSave = async () => {
+    const edited = await reloadEdits();
+    if (repair(session.messages) || edited) await saveTranscriptAndMeta();
   };
-  return { notes, sync, write, save, onRetry, shrink, fix };
+  return { notes, reloadEdits, saveTranscriptAndMeta, reloadAndSave, onRetry, shrink, repairAndSave };
 }
 
 export async function compactNow(session: Session, emit: (event: AgentEvent) => void, signal: AbortSignal) {
-  const operations = ops(session, emit, signal);
-  await operations.fix();
+  const operations = turnHelpers(session, emit, signal);
+  await operations.repairAndSave();
   session.messages.push(...operations.notes.splice(0));
   if (await operations.shrink("command")) return;
-  await operations.write();
+  await operations.saveTranscriptAndMeta();
   emit({ type: "notice", text: "nothing to compact yet" });
 }
 
 export async function submit(session: Session, text: string, emit: (event: AgentEvent) => void, signal: AbortSignal) {
   const start = Date.now();
-  const { notes, sync, write, save, onRetry, shrink, fix } = ops(session, emit, signal);
+  const { notes, reloadEdits, saveTranscriptAndMeta, reloadAndSave, onRetry, shrink, repairAndSave } = turnHelpers(session, emit, signal);
   session.messages.push({ role: "user", content: text });
   let reply = "";
-  let good = false;
+  let canRevert = false;
   for (;;) {
-    await fix();
-    if ((session.usage?.input || estimate(session.system, session.messages)) > session.contextWindow - RESERVE && (await shrink("threshold"))) good = false;
+    await repairAndSave();
+    if ((session.usage?.input || estimate(session.system, session.messages)) > session.contextWindow - RESERVE && (await shrink("threshold"))) canRevert = false;
     session.turn++;
     const ask = () =>
       withRetry(
@@ -145,27 +145,27 @@ export async function submit(session: Session, text: string, emit: (event: Agent
       } catch (error) {
         if (!(error instanceof ProviderError) || tried.includes(error.kind)) throw error;
         tried.push(error.kind);
-        const last = error.kind === "rejected_input" && error.status && good ? await lastGood(session.dir) : undefined;
+        const last = error.kind === "rejected_input" && error.status && canRevert ? await lastGood(session.dir) : undefined;
         if (!last && !(error.kind === "overflow" && (await shrink("overflow")))) throw error;
         journal(session.dir, "error", { kind: error.kind, status: error.status, message: error.message });
         if (last) {
           session.messages = [...last, { role: "user", content: `[harness] the provider rejected the request (HTTP ${error.status}); transcript.json was restored from transcript.last_good.json` }];
           session.usage = undefined;
           notes.length = 0;
-          await write();
+          await saveTranscriptAndMeta();
           journal(session.dir, "revert", { reason: "rejected_input" });
           emit({ type: "notice", text: "the provider rejected the request; restored the last good transcript" });
         }
-        good = false;
+        canRevert = false;
       }
-    good = true;
+    canRevert = true;
     session.usage = result.usage;
     session.meta.turns = session.turn;
     session.meta.inputTokens += result.usage?.input ?? 0;
     session.meta.outputTokens += result.usage?.output ?? 0;
     await saveTranscript(join(session.dir, "transcript.last_good.json"), session.messages);
     session.messages.push({ role: "assistant", content: result.content, ...(result.reasoning && { reasoning: result.reasoning }), ...(result.toolCalls.length && { toolCalls: result.toolCalls }) });
-    await save();
+    await reloadAndSave();
     let call = 0;
     for (const toolCall of result.toolCalls) {
       const parsedArgs = parseBashArgs(toolCall.arguments);
@@ -180,9 +180,9 @@ export async function submit(session: Session, text: string, emit: (event: Agent
             : await runBash(toolCall.arguments, { dir: session.dir, turn: session.turn, call: ++call, cwd: session.cwd, timeoutS: session.timeoutS, maxChars: session.maxChars, keyVar: session.keyVar, signal }, parsedArgs);
       session.meta.trackedCwd = session.cwd = out.cwd;
       journal(session.dir, "tool", { id: toolCall.id, command, exit: out.exit, seconds: out.seconds, killed: out.killed, output: out.path });
-      await sync();
-      place(session.messages, { role: "tool", toolCallId: toolCall.id, content: out.content });
-      await write();
+      await reloadEdits();
+      insertToolResult(session.messages, { role: "tool", toolCallId: toolCall.id, content: out.content });
+      await saveTranscriptAndMeta();
       emit({ type: "tool_end", id: toolCall.id, output: out.content, exit: out.exit, seconds: out.seconds, killed: out.killed });
     }
     signal.throwIfAborted();
@@ -192,7 +192,7 @@ export async function submit(session: Session, text: string, emit: (event: Agent
     if (!result.toolCalls.length && !done) session.messages.push({ role: "user", content: "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped." });
     const line = statusLine({ turn: session.turn, context: result.usage?.input ?? 0, window: session.contextWindow, input: session.meta.inputTokens, output: session.meta.outputTokens, ms: Date.now() - start });
     session.messages.push(...notes.splice(0), { role: "user", content: line });
-    await save();
+    await reloadAndSave();
     emit({ type: "status", line });
     if (done) return joined;
   }

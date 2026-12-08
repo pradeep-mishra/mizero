@@ -37,12 +37,12 @@ export async function runBash(args: string, ctx: BashCtx, parsed = parseBashArgs
   let dir = ctx.cwd;
   while (!isDir(dir)) dir = dirname(dir);
   const timeoutS = parsed.timeout_s ?? ctx.timeoutS;
-  const path = join(ctx.dir, "outputs", `t${String(ctx.turn).padStart(3, "0")}_c${ctx.call}.txt`);
+  const outputPath = join(ctx.dir, "outputs", `t${String(ctx.turn).padStart(3, "0")}_c${ctx.call}.txt`);
   const cwdFile = join(ctx.dir, "cwd");
   const env: NodeJS.ProcessEnv = { ...process.env, PAGER: "cat", GIT_PAGER: "cat", CI: "1", TERM: "dumb", NO_COLOR: "1", MIZERO_SESSION: ctx.dir, MIZERO_CWD_FILE: cwdFile };
   delete env.MIZERO_API_KEY;
   if (ctx.keyVar) delete env[ctx.keyVar];
-  const outputFd = openSync(path, "w");
+  const outputFd = openSync(outputPath, "w");
   const start = Date.now();
   let killed = false;
   const result = await new Promise<{ exit: number | string | null; error?: string }>((resolve) => {
@@ -70,12 +70,12 @@ export async function runBash(args: string, ctx: BashCtx, parsed = parseBashArgs
   });
   closeSync(outputFd);
   const seconds = Math.round((Date.now() - start) / 100) / 10;
-  if (result.error) return { content: `error: ${result.error}`, cwd: dir, exit: null, seconds, killed, path };
+  if (result.error) return { content: `error: ${result.error}`, cwd: dir, exit: null, seconds, killed, path: outputPath };
   const cwd = killed ? dir : (await readFile(cwdFile, "utf8").catch(() => "")).trim() || dir;
-  let out = await readEnds(path, ctx.maxChars).catch(() => "");
+  let out = await readEnds(outputPath, ctx.maxChars).catch(() => "");
   if (out && !out.endsWith("\n")) out += "\n";
   const tail = killed ? (ctx.signal?.aborted ? "[killed: aborted]" : `[killed after ${timeoutS}s timeout]`) : `[exit ${result.exit}, ${seconds}s]`;
-  return { content: out + tail, cwd, exit: result.exit, seconds, killed, path };
+  return { content: out + tail, cwd, exit: result.exit, seconds, killed, path: outputPath };
 }
 
 async function readEnds(path: string, max: number) {

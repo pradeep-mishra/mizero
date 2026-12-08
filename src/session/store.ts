@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { valid } from "./transcript";
+import { isMessageList } from "./transcript";
 
 export type Meta = {
   id: string;
@@ -43,11 +43,11 @@ export async function loadSession(id?: string) {
   if (!meta) throw new Error(`session ${name} has no readable meta.json`);
   let messages = await read("transcript.json");
   let notice = "";
-  if (!valid(messages)) {
+  if (!isMessageList(messages)) {
     messages = await read("transcript.last_good.json");
     notice = "transcript.json is invalid; resuming from transcript.last_good.json";
   }
-  if (!valid(messages)) throw new Error(`session ${name} has no valid transcript.json or transcript.last_good.json`);
+  if (!isMessageList(messages)) throw new Error(`session ${name} has no valid transcript.json or transcript.last_good.json`);
   return { dir, meta, messages, notice };
 }
 

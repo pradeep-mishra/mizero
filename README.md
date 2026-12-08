@@ -163,7 +163,7 @@ Each run gets a folder `~/.mizero/sessions/<id>/`, with id `YYYYMMDD-HHMMSS-xxxx
 
 The model is told the `transcript.json` path and may edit it to drop noise. mizero reloads it before the next call. If the edit is not a valid message list, mizero keeps the old transcript and tells the model why.
 
-After every turn a status note is added for the model, like `[mizero] turn 12 · context 48.2k/200k · in 310k out 9k · 4m12s`.
+After every turn a status note is added for the model, like `[mizero] turn 12 · context 48.2k/400k · in 310k out 9k · 4m12s`.
 
 `--resume` restores the transcript and the last cwd. A command cut off by a crash gets the result `[interrupted]`.
 
