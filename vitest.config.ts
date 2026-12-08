@@ -1,4 +1,6 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+
+const real = process.env.MIZERO_REAL === "1";
 
 const checks = {
   onTestRunEnd(modules: readonly { children: { allTests(): Iterable<{ result(): { state: string } }> } }[]) {
@@ -21,5 +23,7 @@ export default defineConfig({
   test: {
     globalSetup: ["test/install.ts"],
     reporters: ["default", checks],
+    exclude: real ? configDefaults.exclude : [...configDefaults.exclude, "test/s7-real.test.ts"],
+    testTimeout: real ? 660_000 : undefined,
   },
 });
