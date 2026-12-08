@@ -13,6 +13,7 @@ export async function withRetry<T>(
       return await fn();
     } catch (e) {
       if (!(e instanceof ProviderError) || e.kind !== "retryable" || attempt >= MAX_TRIES) throw e;
+      opts.signal.throwIfAborted();
       const ra = e.retryAfterMs;
       const waitMs =
         ra !== undefined && ra >= 0 && ra <= MAX_RETRY_AFTER_MS

@@ -57,7 +57,7 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
       }
       if (!res.ok) throw httpError(res.status, await res.text(), res.headers.get("retry-after"));
 
-      const calls = new Map<number, ToolCall>();
+      const calls = new Map<number | string, ToolCall>();
       let finish: StreamEvent & { type: "done" } = { type: "done", finish: "other" };
       try {
         for await (const data of parseSse(res.body as unknown as AsyncIterable<Uint8Array>)) {
@@ -82,11 +82,11 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
           const reasoning = d.reasoning_content ?? d.reasoning;
           if (reasoning) yield { type: "reasoning", delta: reasoning };
           for (const t of d.tool_calls ?? []) {
-            const c = calls.get(t.index) ?? { id: "", name: "", arguments: "" };
+            const c = calls.get(t.index ?? t.id) ?? { id: "", name: "", arguments: "" };
             if (t.id) c.id = t.id;
             if (t.function?.name) c.name += t.function.name;
             if (t.function?.arguments) c.arguments += t.function.arguments;
-            calls.set(t.index, c);
+            calls.set(t.index ?? t.id, c);
           }
           if (choice.finish_reason === "error")
             throw new ProviderError("retryable", "stream error", { body: "finish_reason error" });
@@ -97,8 +97,8 @@ export function createChatCompletions(cfg: { baseURL: string; auth: () => Promis
         if (req.signal.aborted || e instanceof ProviderError) throw e;
         throw new ProviderError("retryable", "stream interrupted");
       }
-      for (const [, call] of [...calls].sort((a, b) => a[0] - b[0])) {
-        if (!call.id) throw new ProviderError("rejected_input", "tool call without id");
+      for (const [, call] of calls) {
+        if (!call.id || !call.name) throw new ProviderError("rejected_input", "tool call without id or name");
         yield { type: "tool_call", call };
       }
       yield finish;
