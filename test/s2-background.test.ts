@@ -49,7 +49,7 @@ test.each([
   ["read x; echo read-$?", "read-1"],
 ])("path 6: %s sees end of stdin at once", async (command, expected) => {
   const { r, content, gap } = await runOne(() => command);
-  expect(content.split("\n").some((l) => l.trim() === expected)).toBe(true);
+  expect(content.split("\n").some((l: string) => l.trim() === expected)).toBe(true);
   expect(gap).toBeLessThan(2000);
   expect(r.timedOut).toBe(false);
   expect(r.status).toBe(0);
