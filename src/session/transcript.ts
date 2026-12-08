@@ -38,11 +38,7 @@ export async function reload(dir: string, hash: string, messages: Message[], sav
     if (sha(data) === hash) return;
     const file = JSON.parse(data);
     if (!valid(file)) throw new Error("not a valid message list");
-    const out = [...file];
-    for (const m of messages.slice(saved)) {
-      if (m.role !== "tool") out.push(m);
-      else place(out, m);
-    }
+    const out = [...file, ...messages.slice(saved)];
     journal(dir, "transcript_edit", { before: saved, after: file.length });
     return { messages: out, note: `[harness] transcript.json was edited: ${saved} messages before, ${file.length} after` };
   } catch (e) {
