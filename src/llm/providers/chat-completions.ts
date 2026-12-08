@@ -15,7 +15,7 @@ function wireMessage(message: Message) {
   return { role: message.role, content: message.content };
 }
 
-function mark<T extends { content: unknown }>(message: T) {
+function withCacheControl<T extends { content: unknown }>(message: T) {
   if (typeof message.content !== "string" || !message.content) return message;
   return { ...message, content: [{ type: "text", text: message.content, cache_control: { type: "ephemeral" } }] };
 }
@@ -46,7 +46,7 @@ export function createChatCompletions(config: { baseURL: string; auth: () => Pro
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: req.maxOutputTokens,
-        messages: config.cacheControl ? wire.map((message, i) => (i === 0 || i === wire.length - 1 ? mark(message) : message)) : wire,
+        messages: config.cacheControl ? wire.map((message, i) => (i === 0 || i === wire.length - 1 ? withCacheControl(message) : message)) : wire,
         ...(req.tools.length && { tools: req.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })) }),
       });
       let response: Response;

@@ -28,9 +28,9 @@ export function createRenderer(out: Screen) {
   let rows: string[] = [];
   let width = out.columns;
   const layout = (lines: string[]) => lines.flatMap((line) => wrap(line, width)).slice(-out.rows);
-  const cursorUp = (count: number) => (count > 0 ? `\x1b[${count}A` : "") + "\r\x1b[J";
+  const upAndErase = (count: number) => (count > 0 ? `\x1b[${count}A` : "") + "\r\x1b[J";
   const eraseLive = () => {
-    const sequence = rows.length ? cursorUp(rows.length - 1) : "";
+    const sequence = rows.length ? upAndErase(rows.length - 1) : "";
     rows = [];
     return sequence;
   };
@@ -46,7 +46,7 @@ export function createRenderer(out: Screen) {
     while (i < rows.length && rows[i] === next[i]) i++;
     if (i === rows.length && i === next.length) return "";
     i = Math.max(0, Math.min(i, next.length - 1, rows.length - 1));
-    const sequence = (rows.length ? cursorUp(rows.length - 1 - i) : "") + next.slice(i).join("\r\n");
+    const sequence = (rows.length ? upAndErase(rows.length - 1 - i) : "") + next.slice(i).join("\r\n");
     rows = next;
     return sequence;
   };

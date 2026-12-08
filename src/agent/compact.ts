@@ -18,9 +18,9 @@ export function tailStart(messages: Message[], budget: number) {
 }
 
 export async function compact(session: Session, signal: AbortSignal, onRetry: (info: RetryInfo) => void) {
-  const cutIndex = tailStart(session.messages, Math.min(20000, (session.contextWindow - RESERVE) / 2));
-  if (!cutIndex) return;
-  const older = session.messages.slice(0, cutIndex);
+  const tailIndex = tailStart(session.messages, Math.min(20000, (session.contextWindow - RESERVE) / 2));
+  if (!tailIndex) return;
+  const older = session.messages.slice(0, tailIndex);
   const reply = await withRetry(
     async () => {
       let text = "";
@@ -31,6 +31,6 @@ export async function compact(session: Session, signal: AbortSignal, onRetry: (i
     { signal, onRetry },
   );
   if (!reply.trim()) throw new Error("the model returned an empty summary; nothing was compacted");
-  const messages: Message[] = [{ role: "user", content: `<summary>\n${reply.trim()}\n</summary>` }, ...session.messages.slice(cutIndex)];
+  const messages: Message[] = [{ role: "user", content: `<summary>\n${reply.trim()}\n</summary>` }, ...session.messages.slice(tailIndex)];
   return { messages, before: session.messages.length, after: messages.length };
 }
