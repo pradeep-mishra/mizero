@@ -25,7 +25,7 @@ export async function saveTranscript(path: string, messages: Message[]) {
 }
 
 export function place(out: Message[], m: Message & { role: "tool" }) {
-  let i = out.findIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
+  let i = out.findLastIndex((p) => p.role === "assistant" && p.toolCalls?.some((c) => c.id === m.toolCallId));
   if (i < 0) return;
   while (out[i + 1]?.role === "tool") i++;
   out.splice(i + 1, 0, m);
