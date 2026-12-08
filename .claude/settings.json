@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ril *)",
+      "Bash(git *)",
+      "Edit(./**)",
+      "Read(./**)",
+      "Read(//Users/pradeep.mishra/.claude/plugins/cache/ril/ril/e92d2b7d084c/**)",
+      "Bash(node *)",
+      "Bash(npm install)",
+      "Bash(npm install *)",
+      "Bash(npm ci)",
+      "Bash(npm pack *)",
+      "Bash(npm run build)",
+      "Bash(npm run verify)",
+      "Bash(npm run verify *)",
+      "Bash(npm test)",
+      "Bash(npm test *)",
+      "Bash(npx tsc *)",
+      "Bash(npx tsup *)",
+      "Bash(npx vitest *)",
+      "Bash(python3 test/*)",
+      "Bash(./bin/mizero *)",
+      "Bash(pgrep *)"
+    ],
+    "deny": [
+      "Edit(.claude/**)"
+    ]
+  }
+}
