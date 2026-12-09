@@ -2,6 +2,7 @@
   "name": "mizero",
   "version": "0.1.0",
   "type": "module",
+  "license": "MIT",
   "author": {
     "name": "Pradeep Mishra",
     "email": "pradeep23oct@gmail.com",
