@@ -25,7 +25,11 @@ export function wrap(line: string, cols: number) {
 }
 
 const accentColor = 63;
-const accent = (text: string) => (pc.isColorSupported ? `\x1b[38;5;${accentColor}m${text}\x1b[${closer.color}m` : text);
+const accent = (text: string) => {
+  const open = `\x1b[38;5;${accentColor}m`;
+  const end = `\x1b[${closer.color}m`;
+  return pc.isColorSupported ? open + text.replaceAll(end, end + open) + end : text;
+};
 
 export const look = {
   assistant: "● ",
@@ -43,7 +47,6 @@ export const look = {
   underline: pc.underline,
   red: pc.red,
   yellow: pc.yellow,
-  blue: accent,
   link: (text: string) => accent(pc.underline(text)),
   code: accent,
   heading: pc.bold,
