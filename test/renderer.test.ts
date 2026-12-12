@@ -339,3 +339,84 @@ test("scrollback at every frame boundary is a prefix of the final scrollback (20
     expect(shown).toEqual([...committed, ...current]);
   }
 }, 120000);
+
+const closers: Record<number, number[]> = { 22: [1, 2], 23: [3], 24: [4], 39: [31, 33, 34, 97], 49: [100] };
+const styledSegments = (frame: string) => {
+  const open = new Set<number>();
+  const segments: { text: string; open: number[] }[] = [];
+  for (const piece of frame.split(/(\x1b\[[\d;?]*[A-Za-z]|\r|\n)/)) {
+    const sgr = /^\x1b\[([\d;]*)m$/.exec(piece);
+    if (sgr) {
+      for (const code of sgr[1]!.split(";").map(Number)) {
+        if (closers[code]) closers[code]!.forEach((c) => open.delete(c));
+        else open.add(code);
+      }
+    } else if (piece && !piece.startsWith("\x1b") && piece !== "\r" && piece !== "\n") segments.push({ text: piece, open: [...open] });
+  }
+  return { segments, stillOpen: [...open] };
+};
+const bold = (t: string) => "\x1b[1m" + t + "\x1b[22m";
+
+test("a rewritten row of a wrapped bold line is drawn bold and leaves no style open", () => {
+  const out = fake(10, 12);
+  const r = createRenderer(out);
+  r.setLive([bold("a".repeat(25)), "status"]);
+  r.setLive([bold("a".repeat(24) + "b"), "status"]);
+  const { segments, stillOpen } = styledSegments(lastFrame(out));
+  expect(segments.find((x) => x.text.includes("aaaab"))?.open).toEqual([1]);
+  expect(stillOpen).toEqual([]);
+});
+
+test("a rewritten row does not carry its style into the next row written in the frame", () => {
+  const out = fake(10, 12);
+  const r = createRenderer(out);
+  r.setLive([bold("a".repeat(15)), "status"]);
+  r.setLive([bold("b" + "a".repeat(14)), "status2"]);
+  const { segments, stillOpen } = styledSegments(lastFrame(out));
+  expect(segments.find((x) => x.text.includes("status2"))?.open).toEqual([]);
+  expect(stillOpen).toEqual([]);
+});
+
+test("no frame leaves a style open while a wrapped styled line grows and changes", () => {
+  const out = fake(10, 12);
+  const r = createRenderer(out);
+  for (let n = 5; n < 40; n += 3) r.setLive([bold("a".repeat(n)), "status " + n]);
+  r.setLive([bold("c".repeat(30)), "status"]);
+  r.setLive([bold("c".repeat(12)), "status"]);
+  for (const w of out.writes) expect(styledSegments(w).stillOpen).toEqual([]);
+});
+
+test("the cursor sits right after the last typed wide character", () => {
+  const out = fake(10, 12);
+  createRenderer(out).setLive(["a" + "字".repeat(5), "rule"], { row: 0, col: 11 });
+  expect(view(out).cursor).toEqual({ row: 1, col: 2 });
+});
+
+test("the cursor stays on the input row when it is exactly window wide", () => {
+  const out = fake(10, 12);
+  createRenderer(out).setLive(["❯ " + "x".repeat(8), "rule", "status"], { row: 0, col: 10 });
+  expect(view(out).cursor).toEqual({ row: 0, col: 9 });
+});
+
+test("a commit with an unchanged strip writes under 400 bytes at 100 columns and under 1 KB at 300", () => {
+  for (const [columns, limit] of [[100, 400], [300, 1024]] as const) {
+    const out = fake(columns, 46);
+    const r = createRenderer(out);
+    const rule = "\x1b[2m" + "─".repeat(columns) + "\x1b[22m";
+    const strip = [rule, "❯ ", rule, "status"];
+    r.setLive(["● partial", "", ...strip]);
+    const writes = out.writes.length;
+    r.commit(["● finished line"], ["● next", "", ...strip]);
+    expect(Buffer.byteLength(out.writes.slice(writes).join(""))).toBeLessThan(limit);
+    expect(view(out).lines.filter((l) => l === "status")).toHaveLength(1);
+  }
+});
+
+test("commit with no rows and nothing changed writes nothing", () => {
+  const out = fake(40, 12);
+  const r = createRenderer(out);
+  r.setLive(["top", "rule", "status"]);
+  const writes = out.writes.length;
+  r.commit([]);
+  expect(out.writes).toHaveLength(writes);
+});

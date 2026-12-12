@@ -122,3 +122,9 @@ test("drive returns a chunk list of ascending byte offsets ending at the recordi
   expect(offsets.at(-1)).toBe(Buffer.byteLength(r.stdout));
   expect(r.chunks.every((c: number[]) => typeof c[1] === "number")).toBe(true);
 }, 15000);
+
+test("screen CSI L on a screen that is not full keeps blank rows as screen rows", () => {
+  const s = screen("a\r\nb\r\n\r\n\x1b[3A\x1b[L", 10, 5);
+  expect(s.lines).toEqual(["", "a", "b", "", ""]);
+  expect(s.scrollback).toBe(0);
+});
