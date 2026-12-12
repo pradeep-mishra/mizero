@@ -50,6 +50,24 @@ export const look = {
 
 type Cursor = { row: number; col: number };
 
+const slotOfOpen: Record<string, string> = { 1: "weight", 2: "weight", 3: "italic", 4: "underline", 31: "color", 33: "color", 34: "color", 97: "color", 100: "background" };
+const slotOfClose: Record<string, string> = { 22: "weight", 23: "italic", 24: "underline", 39: "color", 49: "background" };
+const closer: Record<string, number> = { weight: 22, italic: 23, underline: 24, color: 39, background: 49 };
+
+function settle(rows: string[]) {
+  const open = new Map<string, string[]>();
+  return rows.map((row) => {
+    const prefix = [...open.values()].flat().join("");
+    for (const [, code] of row.matchAll(/\x1b\[(\d+)m/g)) {
+      const opened = slotOfOpen[code!];
+      const closed = slotOfClose[code!];
+      if (opened) open.set(opened, [...(opened === "weight" ? (open.get(opened) ?? []) : []), `\x1b[${code}m`]);
+      else if (closed) open.delete(closed);
+    }
+    return prefix + row + [...open.keys()].map((slot) => `\x1b[${closer[slot]}m`).join("");
+  });
+}
+
 export function createRenderer(out: Screen) {
   let live: string[] = [];
   let cursor: Cursor | undefined;
@@ -79,85 +97,101 @@ export function createRenderer(out: Screen) {
     rows = [];
     col = -1;
   };
+  const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
   const rewrap = () => {
     if (out.columns === width) return;
+    const before = sum(rows.slice(0, pos).map((row) => wrap(row, out.columns).length));
+    const inRow = Math.floor(Math.max(col, 0) / out.columns);
     width = out.columns;
     if (!rows.length) return;
-    const counts = rows.map((row) => wrap(row, width).length);
-    pos = counts.slice(0, pos + 1).reduce((a, b) => a + b, 0) - 1;
+    pos = before + inRow;
     erase();
   };
-  const layout = () => live.flatMap((line) => wrap(line, width)).slice(-out.rows);
-  const paint = (next: string[]) => {
-    let i = 0;
-    while (i < rows.length && i < next.length && rows[i] === next[i]) i++;
-    let j = 0;
-    while (j < rows.length - i && j < next.length - i && rows[rows.length - 1 - j] === next[next.length - 1 - j]) j++;
-    const d = next.length - rows.length;
-    const fits = next.length <= out.rows && rows.length <= out.rows;
-    if (d && j && fits) {
-      const p = d > 0 ? rows.length - j : next.length - j;
-      if (d > 0) {
+  const pieces = () => live.map((line) => wrap(line, width));
+  const layout = (wrapped: string[][]) => settle(wrapped.flat()).slice(-out.rows);
+  const cursorSpot = (wrapped: string[][], next: string[]): [number, number] => {
+    const last = next.length - 1;
+    if (!cursor) return [last, Math.min(width - 1, stringWidth(next[last]!))];
+    const dropped = Math.max(0, sum(wrapped.map((p) => p.length)) - next.length);
+    const lineRows = wrapped[cursor.row] ?? [""];
+    let start = 0;
+    let index = 0;
+    while (index < lineRows.length - 1 && cursor.col >= start + stringWidth(lineRows[index]!)) start += stringWidth(lineRows[index++]!);
+    const row = sum(wrapped.slice(0, cursor.row).map((p) => p.length)) + index - dropped;
+    return [Math.min(last, Math.max(0, row)), Math.min(width - 1, cursor.col - start)];
+  };
+  const paint = (committed: string[]) => {
+    const wrapped = pieces();
+    const tail = layout(wrapped);
+    const next = [...committed, ...tail];
+    let head = 0;
+    while (head < rows.length && head < next.length && rows[head] === next[head]) head++;
+    let same = 0;
+    while (same < rows.length - head && same < next.length - head && rows[rows.length - 1 - same] === next[next.length - 1 - same]) same++;
+    const delta = next.length - rows.length;
+    if (delta && same && next.length <= out.rows && rows.length <= out.rows) {
+      if (delta > 0) {
+        const at = rows.length - same;
         go(rows.length - 1);
-        body += "\r\n".repeat(d);
-        pos += d;
-        go(p);
-        body += `\x1b[${d}L`;
-        rows.splice(p, 0, ...Array<string>(d).fill(""));
+        body += "\r\n".repeat(delta);
+        pos += delta;
+        go(at);
+        body += `\x1b[${delta}L`;
+        rows.splice(at, 0, ...Array<string>(delta).fill(""));
       } else {
-        go(p);
-        body += `\x1b[${-d}M`;
-        rows.splice(p, -d);
+        const at = next.length - same;
+        go(at);
+        body += `\x1b[${-delta}M`;
+        rows.splice(at, -delta);
       }
       col = -1;
     }
     if (rows.length === next.length) next.forEach((row, k) => row !== rows[k] && put(k, row));
     else {
-      go(i);
-      body += "\r\x1b[J" + next.slice(i).join("\r\n");
-      pos = Math.max(i, next.length - 1);
+      if (head && head === rows.length) {
+        go(head - 1);
+        body += "\r\n" + next.slice(head).join("\r\n");
+      } else {
+        go(head);
+        body += "\r\x1b[J" + next.slice(head).join("\r\n");
+      }
+      pos = Math.max(head, next.length - 1);
       col = -1;
     }
     rows = next;
-    if (!next.length) return;
-    let r = next.length - 1;
-    let c = stringWidth(next[r]!);
-    if (cursor) {
-      const dropped = Math.max(0, live.reduce((n, line) => n + wrap(line, width).length, 0) - next.length);
-      const before = live.slice(0, cursor.row).reduce((n, line) => n + wrap(line, width).length, 0);
-      r = Math.min(next.length - 1, Math.max(0, before + Math.floor(cursor.col / width) - dropped));
-      c = cursor.col % width;
+    if (tail.length) {
+      const [row, column] = cursorSpot(wrapped, tail);
+      go(committed.length + row);
+      if (column !== col) body += `\x1b[${column + 1}G`;
+      col = column;
+    } else if (committed.length) {
+      go(committed.length - 1);
+      body += "\r\n";
+      pos = committed.length;
+      col = 0;
     }
-    go(r);
-    if (c !== col) body += `\x1b[${c + 1}G`;
-    col = c;
-  };
-  const draw = () => {
-    paint(layout());
-    flush();
+    rows = tail;
+    pos -= committed.length;
   };
   return {
     setLive(lines: string[], at?: Cursor) {
       live = lines;
       cursor = at;
       rewrap();
-      draw();
+      paint([]);
+      flush();
     },
     commit(lines: string[], next = live, at = cursor) {
       live = next;
       cursor = at;
       rewrap();
-      erase();
-      if (lines.length) {
-        body += lines.flatMap((line) => wrap(line, width)).join("\r\n") + "\r\n";
-        pos = 0;
-        col = 0;
-      }
-      draw();
+      paint(settle(lines.flatMap((line) => wrap(line, width))));
+      flush();
     },
     resize() {
       rewrap();
-      draw();
+      paint([]);
+      flush();
     },
     clear() {
       rewrap();
