@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
@@ -10,7 +11,7 @@ type D = Awaited<ReturnType<typeof drive>>;
 const base = join(".ril", "evidence", "S6", process.env.EVIDENCE_VERSION ?? "local", "t7");
 const model = "anthropic/claude-opus-5.5";
 const reply = { text: "hello back", usage: { prompt_tokens: 1234, completion_tokens: 5 } };
-const allowed = new Set(["1", "2", "22", "31", "33", "36", "39"]);
+const allowed = new Set(["1", "2", "22", "31", "33", "36", "39", "49", "97", "100"]);
 const parse = (s: string): any => {
   try {
     return JSON.parse(s);
@@ -29,7 +30,7 @@ const keep = (dir: string | undefined, out: string) => {
 };
 
 const stepsA = [
-  { until: "> ", send: "hello" },
+  { until: "❯ ", send: "hello" },
   { after: 400, send: "\r" },
   { until: "hello back" },
   { after: 400, send: "abc" },
@@ -57,7 +58,7 @@ beforeAll(async () => {
   N = await drive(hA, { ...term(["NO_COLOR=1"]), steps: stepsA, timeoutMs: 12000 });
   dirN = sessions(hA).find((d) => d !== dirA);
   hB = await createHarness([]);
-  B = await drive(hB, { ...term([]), steps: [{ until: "> ", send: "/exit" }, { after: 300, send: "\r" }], timeoutMs: 8000 });
+  B = await drive(hB, { ...term([]), steps: [{ until: "❯ ", send: "/exit" }, { after: 300, send: "\r" }], timeoutMs: 8000 });
   hC = await createHarness([]);
   C = await hC.run([], { timeoutMs: 8000 });
 }, 90000);
@@ -76,54 +77,64 @@ const upto = (r: D, m?: number) => {
   return b.subarray(0, m ?? b.length).toString();
 };
 const view = (r: D, i?: number) => screen(upto(r, i === undefined ? undefined : r.marks[i]), 80, 24);
-const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/400k · in ${inn} out ${out} · ${work}`;
-const rows = (s: string) => {
-  const cs = Array.from(s);
-  const out: string[] = [];
-  for (let i = 0; i < cs.length; i += 80) out.push(cs.slice(i, i + 80).join("").trimEnd());
-  return out;
+const status = (ctx: string, inn: string, out: string) => {
+  const sets = [[`${ctx}/400k`, model, `in ${inn} out ${out}`, work], [`${ctx}/400k`, model, `in ${inn} out ${out}`], [`${ctx}/400k`, model], [`${ctx}/400k`]];
+  const lines = sets.map((f) => f.join(" · "));
+  return lines.find((l) => stringWidth(l) <= 80) ?? lines.at(-1)!;
+};
+const rule = "─".repeat(80);
+const strip = (s: string) => [rule, "❯", rule, s];
+const trimmed = (lines: string[]) => {
+  const ls = [...lines];
+  while (ls.length && ls.at(-1) === "") ls.pop();
+  return ls;
 };
 const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
 const restored = (r: D) => {
   const v = view(r);
-  return { steps: r.marks.length, exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k") || l.startsWith(model)) };
+  return { steps: r.marks.length, exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯"), status: v.lines.some((l) => l.includes("/400k")) };
 };
 
 test("run A: every step fired", () => {
   expect(A.marks.length).toBe(stepsA.length);
 });
 
-test("run A: idle screen is the dim status line then '> ', nothing else", () => {
+test("run A: idle screen is the rule, '❯', the rule and the dim status line, nothing else", () => {
   const v = view(A, 0);
-  expect(same(v.lines, [...rows(status("0", "0", "0")), ">"])).toBe(true);
+  const ls = trimmed(v.lines);
+  expect(ls).toEqual(strip(status("0", "0", "0")));
   expect(v.cursor.col).toBe(2);
-  expect(v.lines[v.cursor.row]).toBe(">");
-  expect(upto(A, A.marks[0]).includes(`\x1b[2m${model} ·`)).toBe(true);
+  expect(v.lines[v.cursor.row]).toBe("❯");
+  expect(v.cursor.row).toBe(ls.length - 3);
+  expect(upto(A, A.marks[0]).includes("\x1b[2m0/400k · ")).toBe(true);
 });
 
 test("run A: after typing, the cursor is on the input line at column 7", () => {
   const v = view(A, 1);
-  expect(v.lines.at(-1)).toBe("> hello");
-  expect(v.lines[v.cursor.row]).toBe("> hello");
+  const ls = trimmed(v.lines);
+  expect(ls.at(-3)).toBe("❯ hello");
+  expect(v.lines[v.cursor.row]).toBe("❯ hello");
+  expect(v.cursor.row).toBe(ls.length - 3);
   expect(v.cursor.col).toBe(7);
 });
 
-test("run A: after the reply, scrollback holds bold '> hello' then plain 'hello back' and the status shows the usage", () => {
+test("run A: after the reply, scrollback holds the '❯ hello' bar then '● hello back' and the status shows the usage", () => {
   const v = view(A, 3);
-  const s = rows(status("1.2k", "1.2k", "5"));
-  const i = v.lines.indexOf("> hello");
-  const j = v.lines.indexOf("hello back");
+  const ls = trimmed(v.lines);
+  const i = ls.indexOf("❯ hello");
+  const j = ls.indexOf("● hello back");
   expect(i).toBeGreaterThanOrEqual(0);
   expect(j).toBeGreaterThan(i);
-  expect(same(v.lines.slice(-(s.length + 1)), [...s, ">"])).toBe(true);
-  expect(v.lines.length - s.length - 1).toBeGreaterThan(j);
-  expect(v.lines.filter((l) => l.startsWith(model)).length).toBe(1);
+  expect(ls.slice(-4)).toEqual(strip(status("1.2k", "1.2k", "5")));
+  expect(ls.length - 4).toBeGreaterThan(j);
+  expect(ls.filter((l) => l.includes("/400k")).length).toBe(1);
   const raw = upto(A, A.marks[3]);
-  expect(raw.includes("\x1b[1m> hello")).toBe(true);
-  const line = raw.split("\n").find((l) => l.includes("hello back")) ?? "";
-  expect(line.length > 0).toBe(true);
-  expect(sgr(line).length).toBe(0);
+  expect(raw.includes("\x1b[100m\x1b[97m❯ hello")).toBe(true);
+  const at = raw.indexOf("hello back");
+  expect(at).toBeGreaterThan(0);
+  expect(/\x1b\[[\d;]*m$/.test(raw.slice(0, at))).toBe(false);
+  expect(/^hello back\x1b\[[\d;]*m/.test(raw.slice(at))).toBe(false);
 });
 
 test("run A: request 1's last message is user hello", () => {
@@ -133,13 +144,15 @@ test("run A: request 1's last message is user hello", () => {
   expect(String(typeof last?.content === "string" ? last.content : JSON.stringify(last?.content)).slice(0, 40)).toBe("hello");
 });
 
-test("run A: 'abc' then Ctrl+C clears the input line to '> '", () => {
+test("run A: 'abc' then Ctrl+C clears the input line to '❯ '", () => {
   const typed = view(A, 4);
-  expect(typed.lines.at(-1)).toBe("> abc");
+  expect(trimmed(typed.lines).at(-3)).toBe("❯ abc");
   const cleared = view(A, 5);
-  expect(cleared.lines.at(-1)).toBe(">");
+  const ls = trimmed(cleared.lines);
+  expect(ls.at(-3)).toBe("❯");
   expect(cleared.cursor.col).toBe(2);
-  expect(cleared.lines.some((l) => l.startsWith(model))).toBe(true);
+  expect(cleared.lines[cleared.cursor.row]).toBe("❯");
+  expect(ls.slice(-4)).toEqual(strip(status("1.2k", "1.2k", "5")));
 });
 
 test("run A: the second Ctrl+C exits 0 with the terminal restored and no live region left", () => {
@@ -159,12 +172,12 @@ test("run C: stdin not a TTY prints one error: line and exits 1", () => {
   expect(hC.server.requests.length).toBe(0);
 });
 
-test("look: no box-drawing character in runs A and B", () => {
-  expect(/[─-╿]/.test(A.stdout)).toBe(false);
-  expect(/[─-╿]/.test(B.stdout)).toBe(false);
+test("look: the only box-drawing character in runs A and B is '─'", () => {
+  expect(/[━-╿]/.test(A.stdout)).toBe(false);
+  expect(/[━-╿]/.test(B.stdout)).toBe(false);
 });
 
-test("look: SGR codes in run A are a subset of 1, 2, 22, 31, 33, 36, 39 and never 7", () => {
+test("look: SGR codes in run A are a subset of 1, 2, 22, 31, 33, 36, 39, 49, 97, 100 and never 7", () => {
   const codes = sgr(A.stdout);
   expect(codes.length > 0).toBe(true);
   expect([...new Set(codes)].filter((c) => !allowed.has(c))).toEqual([]);

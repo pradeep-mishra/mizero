@@ -53,7 +53,7 @@ const kill = async (sig: NodeJS.Signals) => {
   const step: Step = {};
   const h = await make([step], sig.toLowerCase());
   step.toolCalls = [{ id: "call_s", name: "bash", arguments: JSON.stringify({ command: h.marker, description: "Wait a long time here" }) }];
-  const run = drive(h, { ...term, steps: [{ until: "> ", send: "go" }, { after: 200, send: "\r" }], timeoutMs: 20000 });
+  const run = drive(h, { ...term, steps: [{ until: "❯ ", send: "go" }, { after: 200, send: "\r" }], timeoutMs: 20000 });
   const up = await waitFor(() => pids(h.marker).length > 0);
   await wait(3000);
   const pid = up ? owner(pids(h.marker)[0]) : 0;
@@ -68,7 +68,7 @@ const kill = async (sig: NodeJS.Signals) => {
     echo: r.echo,
     markerGone: gone,
     endRow: journal(h).some((x) => x?.type === "end"),
-    input: lines.includes(">"),
+    input: lines.includes("❯"),
     status: lines.some((l) => l.includes("/400k")),
   };
 };
@@ -86,13 +86,13 @@ beforeAll(async () => {
   const hC = await make([], "home");
   mkdirSync(join(hC.home, "proj"));
   const sh = `cd "${hC.home}" && H=$(pwd -P) && cd proj && exec env TERM=xterm-256color HOME="$H" "${bin}"`;
-  C = await drive(hC, { bin: "sh", args: ["-c", sh], cols: 120, rows: 24, steps: [{ until: "> ", send: "/exit" }, { after: 300, send: "\r" }], timeoutMs: 8000 });
+  C = await drive(hC, { bin: "sh", args: ["-c", sh], cols: 120, rows: 24, steps: [{ until: "❯ ", send: "/exit" }, { after: 300, send: "\r" }], timeoutMs: 8000 });
 
   const hE = await make([{ text: "hello\n" }, { text: "fine" }], "compact");
   E = await drive(hE, {
     ...term,
     steps: [
-      { until: "> ", send: "hi" },
+      { until: "❯ ", send: "hi" },
       { after: 200, send: "\r" },
       { until: "hello" },
       { after: 300, send: "/compact" },
@@ -111,7 +111,7 @@ beforeAll(async () => {
   F = await drive(hF, {
     ...term,
     steps: [
-      { until: "> ", send: "hi" },
+      { until: "❯ ", send: "hi" },
       { after: 200, send: "\r" },
       { until: "ZZ-END" },
       { after: 300, send: "/exit" },
@@ -142,13 +142,13 @@ test("rule 13: with cwd $HOME/proj the status line ends with ~/proj", () => {
   expect([line.length > 0, line.endsWith(" · ~/proj")]).toEqual([true, true]);
 });
 
-test("rule 1: no empty committed line after 'hello' or between 'nothing to compact yet' and the next '> hi'", () => {
+test("rule 1: exactly one empty line after '● hello' and between 'nothing to compact yet' and the next '❯ hi'", () => {
   const lines = view(E).lines;
-  const h = lines.indexOf("hello");
+  const h = lines.indexOf("● hello");
   const n = lines.indexOf("nothing to compact yet");
-  const j = lines.indexOf("> hi", n);
+  const j = lines.indexOf("❯ hi", n);
   expect([E.marks.length, h >= 0, n > h, j > n]).toEqual([11, true, true, true]);
-  expect({ blankAfterHello: lines[h + 1] === "", blanksAfterCompact: lines.slice(n + 1, j).filter((l) => l === "").length }).toEqual({ blankAfterHello: false, blanksAfterCompact: 0 });
+  expect({ blankAfterHello: lines[h + 1] === "" && lines[h + 2] !== "", blanksAfterCompact: lines.slice(n + 1, j).filter((l) => l === "").length, rowsBetween: j - n - 1 }).toEqual({ blankAfterHello: true, blanksAfterCompact: 1, rowsBetween: 1 });
 });
 
 test("rules 6 and 14: reply escapes do not reach the terminal and a tab shows as spaces", () => {

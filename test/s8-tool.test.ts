@@ -14,7 +14,7 @@ const base = join(".ril", "evidence", "S8", process.env.EVIDENCE_VERSION ?? "loc
 const cols = 100;
 const rows = 30;
 const steps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "$ sleep" },
   { after: 300 },
@@ -74,7 +74,8 @@ const styled = (bytes: string) => {
       for (const c of params === "" ? ["0"] : params.split(";")) {
         if (c === "0") on = new Set();
         else if (c === "22") (on.delete("1"), on.delete("2"));
-        else if (c === "39") on = new Set([...on].filter((k) => !/^3\d$/.test(k)));
+        else if (c === "39") on = new Set([...on].filter((k) => !/^(3|9)\d$/.test(k)));
+        else if (c === "49") on = new Set([...on].filter((k) => !/^10\d$/.test(k)));
         else on.add(c);
       }
     } else if (cmd === "A") y = Math.max(top, y - n);
@@ -135,9 +136,9 @@ test("path 3: the timeout block ends '  [killed after 1s timeout]'", () => {
   expect(at(sleepBlock())).toBeGreaterThanOrEqual(0);
 });
 
-test("path 3: scrollback order is '> go', seq block, true block, sleep block, 'done'", () => {
+test("path 3: scrollback order is '❯ go', seq block, true block, sleep block, 'done'", () => {
   const ls = lines();
-  const order = [ls.indexOf("> go"), at(seqBlock), at(trueBlock), at(sleepBlock()), ls.lastIndexOf("done")];
+  const order = [ls.indexOf("❯ go"), at(seqBlock), at(trueBlock), at(sleepBlock()), ls.lastIndexOf("● done")];
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 });

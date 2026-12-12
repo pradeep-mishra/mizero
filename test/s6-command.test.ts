@@ -40,7 +40,7 @@ const scriptA: Step[] = [
   { text: after, usage: u },
 ];
 const stepsA = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 200, send: "\r" },
   { after: 300, send: "/compact" },
   { after: 100, send: "\r" },
@@ -52,7 +52,7 @@ const stepsA = [
   { after: 200, send: "\r" },
 ];
 const stepsB = [
-  { until: "> ", send: "hi" },
+  { until: "❯ ", send: "hi" },
   { after: 200, send: "\r" },
   { until: "hello" },
   { after: 300, send: "/compact" },
@@ -109,7 +109,7 @@ const summaryIdx = (h: H) => h.server.requests.map((_, i) => i).filter((i) => is
 const view = (r: D) => screen(r.stdout, 100, 30);
 const restored = (r: D) => {
   const v = view(r);
-  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">") };
+  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯") };
 };
 const head = () => wire(hA, 27).slice(0, -1);
 const kept = () => wire(hA, 28).slice(1, -1);
@@ -162,11 +162,11 @@ test("path 5: journal has one compact row, reason command, counts from the reque
   expect([reqs.length >= 28, at > (reqs[26] ?? Infinity), reqs.some((i) => i > at)]).toEqual([true, true, true]);
 });
 
-test("path 5: scrollback holds ready, then '> /compact', then the dim compaction notice", () => {
+test("path 5: scrollback holds ready, then '❯ /compact', then the dim compaction notice", () => {
   const lines = view(A).lines;
   const want = `compacted the conversation: ${head().length + kept().length} messages to ${kept().length + 1}`;
-  const r = lines.indexOf("ready");
-  const c = lines.indexOf("> /compact");
+  const r = lines.indexOf("● ready");
+  const c = lines.indexOf("❯ /compact");
   const n = lines.indexOf(want);
   expect([r >= 0, c > r, n > c]).toEqual([true, true, true]);
   expect(A.stdout.includes(`\x1b[2m${want}`)).toBe(true);
@@ -174,8 +174,8 @@ test("path 5: scrollback holds ready, then '> /compact', then the dim compaction
 
 test("path 5: the session continues and the after-compaction answer is committed", () => {
   const lines = view(A).lines;
-  expect(lines.includes(after)).toBe(true);
-  expect(lines.indexOf(after) > lines.indexOf("> next?")).toBe(true);
+  expect(lines.includes(`● ${after}`)).toBe(true);
+  expect(lines.indexOf(`● ${after}`) > lines.indexOf("❯ next?")).toBe(true);
 });
 
 test("plan 5 kept: transcript.json starts with the summary message, meta hash matches, no transcript_edit, no invariant", () => {
@@ -202,6 +202,6 @@ test("path 6: again gets fine with no summary in its request, then /exit exits 0
   expect([w.at(-1)?.role, text(w.at(-1)?.content)]).toEqual(["user", "again"]);
   expect(w.some((m) => text(m.content).includes("<summary>"))).toBe(false);
   expect(summaryIdx(hB).length).toBe(0);
-  expect(view(B).lines.includes("fine")).toBe(true);
+  expect(view(B).lines.includes("● fine")).toBe(true);
   expect(restored(B)).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true, input: false });
 });

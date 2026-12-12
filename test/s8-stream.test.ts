@@ -18,7 +18,7 @@ const split = frames.slice(0, -1).map((_, i) => frames.slice(0, i + 1).reduce((a
 const reply = { text: parts, split, gapMs: 600, usage: { prompt_tokens: 2000, completion_tokens: 40 } };
 const probes = Array.from({ length: 6 }, () => ({ after: 50 }));
 const steps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   ...probes,
   { after: 600 },
@@ -33,8 +33,8 @@ const gaps = [7, 8, 9, 10];
 const endMark = 12;
 const fence = (l: string) => l.startsWith("│ ");
 const expected: ((l: string) => boolean)[] = [
-  (l) => l === "# Plan" || l === "Plan",
-  (l) => l === "use `parse` now" || l === "use parse now",
+  (l) => l === "● Plan",
+  (l) => l === "use parse now",
   fence,
   (l) => fence(l) && l.includes("let x = 1"),
   fence,
@@ -58,20 +58,27 @@ const upto = (m?: number) => {
   return b.subarray(0, m ?? b.length).toString();
 };
 const view = (i?: number) => screen(upto(i === undefined ? undefined : R.marks[i]), cols, rowsN);
-const status = (ctx: string, inn: string, out: string) => `${model} · ${ctx}/400k · in ${inn} out ${out} · ${work}`;
-const rows = (s: string) => {
-  const cs = Array.from(s);
-  const out: string[] = [];
-  for (let i = 0; i < cs.length; i += cols) out.push(cs.slice(i, i + cols).join("").trimEnd());
-  return out;
+const status = (ctx: string, inn: string, out: string, busy = false) => {
+  const sets = [[busy ? "esc to stop" : "", `${ctx}/400k`, model, `in ${inn} out ${out}`, work], [busy ? "esc to stop" : "", `${ctx}/400k`, model, `in ${inn} out ${out}`], [busy ? "esc to stop" : "", `${ctx}/400k`, model], [busy ? "esc to stop" : "", `${ctx}/400k`]];
+  const lines = sets.map((f) => f.filter(Boolean).join(" · "));
+  return lines.find((l) => stringWidth(l) <= cols) ?? lines.at(-1)!;
 };
-const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
+const rule = "─".repeat(cols);
+const strip = (s: string) => [rule, "❯", rule, s];
+const trimmed = (lines: string[]) => {
+  const ls = [...lines];
+  while (ls.length && ls.at(-1) === "") ls.pop();
+  return ls;
+};
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
-const spin = /[⠀-⣿] esc to stop · /u;
-const region = (lines: string[]) => {
-  const go = lines.indexOf("> go");
-  const st = lines.findIndex((l, i) => i > go && (/esc to stop/.test(l) || l.startsWith(`${model} ·`)));
-  return { go, st, body: go >= 0 && st > go ? lines.slice(go + 1, st) : [] };
+const spin = /[⠀-⣿] waiting for the model…/u;
+const region = (all: string[]) => {
+  const lines = trimmed(all);
+  const go = lines.indexOf("❯ go");
+  const top = lines.length - 4;
+  const gap = /^[⠀-⣿] /u.test(lines[top - 1] ?? "") ? 2 : 0;
+  const st = top - gap;
+  return { go, st, top, body: go >= 0 && st > go + 1 ? lines.slice(go + 2, st) : [] };
 };
 const matches = (body: string[], n: number) => body.length >= n && expected.slice(0, n).every((f, i) => f(body[i]));
 
@@ -98,25 +105,26 @@ test("every step fired", () => {
   expect(R.marks.length).toBe(steps.length);
 });
 
-test("path 1: first draw is the idle status line, dim, then '> ' at 100 columns", () => {
+test("path 1: first draw is the rule, '❯', the rule and the dim idle status at 100 columns", () => {
   const v = view(0);
-  expect(same(v.lines, [...rows(status("0", "0", "0")), ">"])).toBe(true);
-  expect(upto(R.marks[0]).includes(`\x1b[2m${model} ·`)).toBe(true);
+  expect(trimmed(v.lines)).toEqual(strip(status("0", "0", "0")));
+  expect(upto(R.marks[0]).includes(`\x1b[2m0/400k · ${model}`)).toBe(true);
 });
 
-test("rule 13/15: within 300 ms of Enter the recording holds a braille frame then 'esc to stop · '", () => {
+test("rule 13/15: within 300 ms of Enter the recording holds a braille activity row 'waiting for the model…' and the status lead 'esc to stop · '", () => {
   const b = Buffer.from(R.stdout).subarray(R.marks[enter], R.marks[gaps[0]]).toString();
   expect(spin.test(b)).toBe(true);
+  expect(b.includes("esc to stop · ")).toBe(true);
 });
 
-test("rule 2: at each gap mark the committed lines are exactly the completed lines and only the partial line is live, directly above the status", () => {
+test("rule 2: at each gap mark the committed lines are exactly the completed lines and only the partial line is live, directly above the activity row", () => {
   gaps.forEach((m, k) => {
     const { go, st, body } = region(view(m).lines);
     const n = committedAt[k];
     expect(go, `mark ${m} go`).toBeGreaterThanOrEqual(0);
     expect(matches(body, n), `mark ${m} committed ${JSON.stringify(body)}`).toBe(true);
     expect(body.slice(n), `mark ${m} live`).toEqual(k === 3 ? ["last"] : []);
-    expect(st, `mark ${m} status`).toBe(go + 1 + body.length);
+    expect(st, `mark ${m} strip`).toBe(go + 2 + body.length);
   });
 });
 
@@ -131,20 +139,21 @@ test("rule 1: committed rows at an earlier mark are unchanged at every later mar
   ms.forEach((a, i) => {
     const va = view(a).lines;
     const { go } = region(va);
-    const n = go + 1 + (committedAt[i] ?? expected.length);
+    const n = go + 2 + (committedAt[i] ?? expected.length);
     for (const b of ms.slice(i + 1)) expect(view(b).lines.slice(0, n), `mark ${a} vs ${b}`).toEqual(va.slice(0, n));
   });
 });
 
 test("rule 10: Plan bold, parse cyan, fence lines dim with '│ ', '- one' plain", () => {
   const raw = R.stdout;
-  expect(/\x1b\[1m(?:# )?Plan/.test(raw)).toBe(true);
+  expect(/\x1b\[1m(?:# |● )?Plan/.test(raw)).toBe(true);
   expect(/\x1b\[36m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
   expect((raw.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(3);
   expect(/\x1b\[2m│ [^\n]*let x = 1/.test(raw)).toBe(true);
-  const line = raw.split("\n").find((l) => l.includes("- one")) ?? "";
-  expect(line.length > 0).toBe(true);
-  expect(sgr(line).length).toBe(0);
+  const at = raw.indexOf("- one");
+  expect(at).toBeGreaterThan(0);
+  expect(/\x1b\[[\d;]*m$/.test(raw.slice(0, at))).toBe(false);
+  expect(/^- one\x1b\[[\d;]*m/.test(raw.slice(at))).toBe(false);
 });
 
 test("ANSI bytes in the reply are shown as '^[' and never written raw", () => {
@@ -158,21 +167,20 @@ test("wide and combining characters: the 字é line fits and no screen line is w
   for (let i = 0; i < R.marks.length; i++) for (const l of view(i).lines) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
 });
 
-test("end: scrollback holds bold '> go' then each reply line once, status shows 2k/400k in 2k out 40 with no spinner", () => {
+test("end: scrollback holds the bar '❯ go' then each reply line once, status shows 2k/400k in 2k out 40 with no spinner", () => {
   const v = view(endMark);
-  const s = rows(status("2k", "2k", "40"));
   const { go, body } = region(v.lines);
   expect(go).toBe(0);
   expect(body.length).toBe(expected.length);
   expect(matches(body, expected.length)).toBe(true);
-  expect(same(v.lines.slice(go + 1 + body.length), [...s, ">"])).toBe(true);
+  expect(trimmed(v.lines).slice(go + 2 + body.length)).toEqual(strip(status("2k", "2k", "40")));
   expect(v.lines.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
-  expect(upto(R.marks[endMark]).includes("\x1b[1m> go")).toBe(true);
+  expect(upto(R.marks[endMark]).includes("\x1b[100m\x1b[97m❯ go")).toBe(true);
 });
 
 test("exit 0 with the terminal restored and no live region left", () => {
   const v = view();
-  expect({ exit: R.exit, icanon: R.icanon, echo: R.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k")) }).toEqual({
+  expect({ exit: R.exit, icanon: R.icanon, echo: R.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯"), status: v.lines.some((l) => l.includes("/400k")) }).toEqual({
     exit: 0,
     icanon: true,
     echo: true,
