@@ -183,12 +183,12 @@ test("path 1: the 150-character word breaks, nothing else does, and the CJK text
   expect(v.body.join(" ")).toContain("Heading Two");
 });
 
-test("path 2: bold SGR 1, italic SGR 3, inline code SGR 34, and no marker shown", () => {
+test("path 2: bold SGR 1, italic SGR 3, inline code SGR 94, and no marker shown", () => {
   const v = view();
   const { row } = rowWith(v, "Intro with");
   expect(styleOf(row, "bold")).toEqual(["1"]);
   expect(styleOf(row, "italic")).toEqual(["3"]);
-  expect(styleOf(row, "code")).toEqual(["34"]);
+  expect(styleOf(row, "code")).toEqual(["94"]);
   expect(styleOf(row, "with ")).toEqual([""]);
   expect(v.body.join("\n")).not.toMatch(/\*\*|`|\|---\|/);
 });
@@ -201,10 +201,10 @@ test("path 2: the heading text is bold with no '#'", () => {
   expect(v.body.some((l) => l.includes("#"))).toBe(false);
 });
 
-test("path 2: the link text is SGR 34 and 4 then the address dim in parentheses", () => {
+test("path 2: the link text is SGR 94 and 4 then the address dim in parentheses", () => {
   const { row } = rowWith(view(), "See docs");
   expect(text(row)).toBe("  See docs (https://example.com/docs) now.");
-  expect(styleOf(row, "docs")).toEqual(["4,34"]);
+  expect(styleOf(row, "docs")).toEqual(["4,94"]);
   expect(styleOf(row, " (https://example.com/docs)")).toEqual(["2"]);
   expect(styleOf(row, "See")).toEqual([""]);
 });
@@ -262,4 +262,10 @@ test("path 3 and 1: the table sits at column 2 with every row within 100", () =>
   for (const l of v.body.slice(a, b + 1)) expect(stringWidth(l)).toBeLessThanOrEqual(100);
   const words = v.body.slice(a, b + 1).join(" ").match(/cw\d+/g) ?? [];
   expect(words.slice(0, 5)).toEqual(["cw0", "cw1", "cw2", "cw3", "cw4"]);
+});
+
+test("path 2: inline code and link text are bright blue on the wire, never SGR 34", () => {
+  expect(out.includes("\x1b[94mcode\x1b[39m")).toBe(true);
+  expect(out.includes("\x1b[94m\x1b[4mdocs\x1b[24m\x1b[39m")).toBe(true);
+  expect(out.includes("\x1b[34m")).toBe(false);
 });

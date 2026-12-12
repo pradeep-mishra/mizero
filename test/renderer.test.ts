@@ -138,7 +138,7 @@ test("look exports every glyph and style of the design language values", () => {
   expect(look).toBeDefined();
   const all = flatten(look).join("");
   for (const glyph of ["●", "❯", "◦", "─", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘", "│", "…", "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"]) expect(all).toContain(glyph);
-  for (const code of [1, 2, 3, 4, 31, 33, 34, 97, 100]) expect(all).toContain(`\x1b[${code}m`);
+  for (const code of [1, 2, 3, 4, 31, 33, 94, 97, 100]) expect(all).toContain(`\x1b[${code}m`);
   for (const code of [22, 23, 24, 39, 49]) expect(all).toContain(`\x1b[${code}m`);
 });
 
@@ -340,7 +340,7 @@ test("scrollback at every frame boundary is a prefix of the final scrollback (20
   }
 }, 120000);
 
-const closers: Record<number, number[]> = { 22: [1, 2], 23: [3], 24: [4], 39: [31, 33, 34, 97], 49: [100] };
+const closers: Record<number, number[]> = { 22: [1, 2], 23: [3], 24: [4], 39: [31, 33, 94, 97], 49: [100] };
 const styledSegments = (frame: string) => {
   const open = new Set<number>();
   const segments: { text: string; open: number[] }[] = [];
@@ -500,8 +500,8 @@ test("look holds the fence gutter and the assistant marker as the design languag
   expect(look.bullet).toBe("- ");
   expect(look.nested).toBe("◦ ");
   expect(look.hang).toBe(2);
-  expect(look.code("c")).toBe("\x1b[34mc\x1b[39m");
-  expect(look.link("l")).toBe("\x1b[34m\x1b[4ml\x1b[24m\x1b[39m");
+  expect(look.code("c")).toBe("\x1b[94mc\x1b[39m");
+  expect(look.link("l")).toBe("\x1b[94m\x1b[4ml\x1b[24m\x1b[39m");
   expect(look.heading("h")).toBe("\x1b[1mh\x1b[22m");
 });
 

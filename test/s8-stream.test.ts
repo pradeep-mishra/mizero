@@ -137,11 +137,12 @@ test("rule 1: committed rows at an earlier mark are unchanged at every later mar
   });
 });
 
-test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 34, never 36), the fence row's gutter dim and its code plain, '- one' plain", () => {
+test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 94, never 34 or 36), the fence row's gutter dim and its code plain, '- one' plain", () => {
   const raw = R.stdout;
   expect(/\x1b\[1m(?:# |● )?Plan/.test(raw)).toBe(true);
-  expect(/\x1b\[34m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
+  expect(/\x1b\[94m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
   expect(raw.includes("\x1b[36m")).toBe(false);
+  expect(raw.includes("\x1b[34m")).toBe(false);
   expect((raw.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(1);
   expect(/\x1b\[2m│ \x1b\[22mlet x = 1/.test(raw)).toBe(true);
   expect(view(endMark).lines.some((l) => l.includes("```"))).toBe(false);

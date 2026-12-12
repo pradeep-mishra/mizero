@@ -11,7 +11,7 @@ type D = Awaited<ReturnType<typeof drive>>;
 const base = join(".ril", "evidence", "S6", process.env.EVIDENCE_VERSION ?? "local", "t7");
 const model = "anthropic/claude-opus-5.5";
 const reply = { text: "hello back", usage: { prompt_tokens: 1234, completion_tokens: 5 } };
-const allowed = new Set(["1", "2", "22", "31", "33", "34", "39", "49", "97", "100"]);
+const allowed = new Set(["1", "2", "22", "31", "33", "94", "39", "49", "97", "100"]);
 const parse = (s: string): any => {
   try {
     return JSON.parse(s);
@@ -178,7 +178,7 @@ test("look: the only box-drawing character in runs A and B is '─'", () => {
   expect(/[━-╿]/.test(B.stdout)).toBe(false);
 });
 
-test("look: SGR codes in run A are a subset of 1, 2, 22, 31, 33, 34, 39, 49, 97, 100 and never 7", () => {
+test("look: SGR codes in run A are a subset of 1, 2, 22, 31, 33, 94, 39, 49, 97, 100 and never 7", () => {
   const codes = sgr(A.stdout);
   expect(codes.length > 0).toBe(true);
   expect([...new Set(codes)].filter((c) => !allowed.has(c))).toEqual([]);

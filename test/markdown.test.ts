@@ -57,7 +57,7 @@ const styleOf = (rows: string[], word: string) => {
 };
 
 const codes = (rows: string[]) => [...rows.join("").matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] || "0").split(";"));
-const allowed = new Set(["1", "2", "3", "4", "22", "23", "24", "34", "39"]);
+const allowed = new Set(["1", "2", "3", "4", "22", "23", "24", "94", "39"]);
 
 test("a paragraph's first row is '● ' and every other row starts at column 2, none wider than 20", async () => {
   const { rows } = await run("alpha beta gamma delta epsilon zeta eta theta iota kappa\n", 20);
@@ -115,12 +115,12 @@ test("no leading or trailing blank row and never two blank rows in a row", async
   for (let i = 1; i < p.length; i++) expect(p[i] === "" && p[i - 1] === "", `row ${i}`).toBe(false);
 });
 
-test("**bold** is SGR 1, *it* is SGR 3, `code` is SGR 34 and the markers are gone", async () => {
+test("**bold** is SGR 1, *it* is SGR 3, `code` is SGR 94 and the markers are gone", async () => {
   const { rows } = await run("x **bold** y *it* z `code` w\n");
   expect(plains(rows)).toEqual(["● x bold y it z code w"]);
   expect(styleOf(rows, "bold")).toEqual(["1"]);
   expect(styleOf(rows, "it")).toEqual(["3"]);
-  expect(styleOf(rows, "code")).toEqual(["34"]);
+  expect(styleOf(rows, "code")).toEqual(["94"]);
   expect(styleOf(rows, "x ")).toEqual([""]);
   expect(cellsOf(rows[0]!).end).toBe("");
 });
@@ -128,13 +128,13 @@ test("**bold** is SGR 1, *it* is SGR 3, `code` is SGR 34 and the markers are gon
 test("no SGR 36 and no SGR 0 anywhere in styled output", async () => {
   const { rows } = await run("# Head\n\nuse `parse` and [docs](https://example.com/docs) and **b** *i*\n\n```\ncode\n```\n", 60);
   expect(codes(rows).filter((c) => !allowed.has(c))).toEqual([]);
-  expect(codes(rows)).toContain("34");
+  expect(codes(rows)).toContain("94");
 });
 
 test("[docs](https://example.com/docs) is blue underlined text then the dim ' (https://example.com/docs)'", async () => {
   const { rows } = await run("see [docs](https://example.com/docs) now\n", 80);
   expect(plains(rows)).toEqual(["● see docs (https://example.com/docs) now"]);
-  expect(styleOf(rows, "docs")).toEqual(["4,34"]);
+  expect(styleOf(rows, "docs")).toEqual(["4,94"]);
   expect(styleOf(rows, " (https://example.com/docs)")).toEqual(["2"]);
   expect(styleOf(rows, "see ")).toEqual([""]);
   expect(styleOf(rows, " now")).toEqual([""]);
@@ -145,7 +145,7 @@ test("a link whose text equals its address shows the address once", async () => 
   const { rows } = await run("go [https://example.com](https://example.com) now\n", 80);
   const text = plains(rows).join("\n");
   expect(text.split("https://example.com").length).toBe(2);
-  expect(styleOf(rows, "https://example.com")).toEqual(["4,34"]);
+  expect(styleOf(rows, "https://example.com")).toEqual(["4,94"]);
 });
 
 test("a heading is bold with no '#', on its own row, with a blank row above unless first", async () => {
@@ -216,7 +216,7 @@ test("a marker left open at the end of a line styles to the end of the line and 
   expect(styleOf(rows, "a ")).toEqual([""]);
   const code = await run("see `half code\n");
   expect(plains(code.rows)).toEqual(["● see half code"]);
-  expect(styleOf(code.rows, "half code")).toEqual(["34"]);
+  expect(styleOf(code.rows, "half code")).toEqual(["94"]);
   const star = await run("2 * 3 = 6\n");
   expect(plains(star.rows)).toEqual(["● 2 * 3 = 6"]);
 });
@@ -450,7 +450,7 @@ test("inline styles work inside table cells", async () => {
   const { rows } = await run("| h |\n|---|\n| **b** |\n| `c` |\n", 40);
   expect(plains(rows).some((r) => /^(● |  )┌/.test(r))).toBe(true);
   expect(styleOf(rows, "b")).toEqual(["1"]);
-  expect(styleOf(rows, "c")).toEqual(["34"]);
+  expect(styleOf(rows, "c")).toEqual(["94"]);
   expect(plains(rows).join("")).not.toMatch(/\*\*|`/);
 });
 
@@ -719,7 +719,7 @@ test("a wrapped table cell keeps its style inside the cell: borders stay dim, no
     expect(end, plain(row)).toBe("");
     for (const c of cells) if (/[│─┌┬┐├┼┤└┴┘]/.test(c.ch)) expect(c.on, `${plain(row)} border ${c.ch}`).toBe("2");
   }
-  for (const word of ["alpha", "beta", "gamma", "delta"]) expect(styleOf(rows, word), word).toEqual(["34"]);
+  for (const word of ["alpha", "beta", "gamma", "delta"]) expect(styleOf(rows, word), word).toEqual(["94"]);
   for (const word of ["plain", "text", "here"]) expect(styleOf(rows, word), word).toEqual([""]);
 });
 
@@ -841,10 +841,10 @@ test("a backtick at the end of a line opens a code span closed on the next line"
   const { rows } = await run(src, 40);
   expect(plains(rows).join("\n")).not.toContain("`");
   expect(flat(rows)).toBe(oracle(src));
-  expect(styleOf(rows, "code")).toEqual(["34"]);
+  expect(styleOf(rows, "code")).toEqual(["94"]);
   const star = await run("`a *b\nc` d\n", 40);
   expect(flat(star.rows)).toBe(oracle("`a *b\nc` d\n"));
-  expect(styleOf(star.rows, "a *b")).toEqual(["34"]);
+  expect(styleOf(star.rows, "a *b")).toEqual(["94"]);
 });
 
 test("U+2E3A in the reply's text is shown", async () => {
@@ -1005,4 +1005,14 @@ test("a www or email autolink keeps the closing pass, and a lone backtick that c
   }
   const { createMarkdown } = await import("../src/tui/markdown");
   expect(plains(createMarkdown().push("see a@b.co and `cod", 80).live)).toEqual(["● see a@b.co (mailto:a@b.co) and cod"]);
+});
+
+test("inline code and link text are bright blue (SGR 94) and no SGR 34 appears anywhere", async () => {
+  const { rows } = await run("Use `code` and [docs](https://example.com/docs) and `more`.\n", 60);
+  expect(styleOf(rows, "code")).toEqual(["94"]);
+  expect(styleOf(rows, "more")).toEqual(["94"]);
+  expect(styleOf(rows, "docs")).toEqual(["4,94"]);
+  expect(rows.join("")).toContain("\x1b[94m");
+  expect(rows.join("")).not.toContain("\x1b[34m");
+  expect(codes(rows)).not.toContain("34");
 });
