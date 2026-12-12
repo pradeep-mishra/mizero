@@ -9,7 +9,7 @@ import { setup } from "../headless";
 import { ProviderError } from "../llm/types";
 import { journal } from "../session/journal";
 import { createInput } from "./input";
-import { createMarkdown, escapeControls } from "./markdown";
+import { escapeControls } from "./markdown";
 import { createRenderer, look, wrap } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
@@ -40,7 +40,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let spinTick = 0;
   let wrote = false;
   let running = "";
-  let renderMarkdown = createMarkdown();
+  const renderMarkdown = escapeControls;
   const cut = (text: string, width: number) => {
     if (stringWidth(text) <= width) return text;
     let kept = "";
@@ -123,7 +123,6 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       partial = reasoning = "";
       wrote = false;
       opening = true;
-      renderMarkdown = createMarkdown();
       return commit([pc.dim(`retrying (attempt ${event.attempt + 1})`)]);
     }
     commitThought();
@@ -177,7 +176,6 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       abortController = new AbortController();
       wrote = false;
       opening = true;
-      renderMarkdown = createMarkdown();
       const failure = await handleInput(text).then(
         () => undefined,
         (error: Error) => error,

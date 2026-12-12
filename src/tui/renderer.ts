@@ -50,7 +50,18 @@ export const look = {
 
 type Cursor = { row: number; col: number };
 
-const slotOfOpen: Record<string, string> = { 1: "weight", 2: "weight", 3: "italic", 4: "underline", 31: "color", 33: "color", 34: "color", 97: "color", 100: "background" };
+const slotOfOpen = (code: number) =>
+  code === 1 || code === 2
+    ? "weight"
+    : code === 3
+      ? "italic"
+      : code === 4
+        ? "underline"
+        : (code >= 30 && code <= 37) || (code >= 90 && code <= 97)
+          ? "color"
+          : (code >= 40 && code <= 47) || (code >= 100 && code <= 107)
+            ? "background"
+            : undefined;
 const slotOfClose: Record<string, string> = { 22: "weight", 23: "italic", 24: "underline", 39: "color", 49: "background" };
 const closer: Record<string, number> = { weight: 22, italic: 23, underline: 24, color: 39, background: 49 };
 
@@ -59,13 +70,53 @@ function settle(rows: string[]) {
   return rows.map((row) => {
     const prefix = [...open.values()].flat().join("");
     for (const [, code] of row.matchAll(/\x1b\[(\d+)m/g)) {
-      const opened = slotOfOpen[code!];
+      const opened = slotOfOpen(Number(code));
       const closed = slotOfClose[code!];
       if (opened) open.set(opened, [...(opened === "weight" ? (open.get(opened) ?? []) : []), `\x1b[${code}m`]);
       else if (closed) open.delete(closed);
     }
     return prefix + row + [...open.keys()].map((slot) => `\x1b[${closer[slot]}m`).join("");
   });
+}
+
+export function wrapWords(text: string, width: number) {
+  const rows: string[] = [];
+  let line = "";
+  let used = 0;
+  let carried = "";
+  let spaces = 1;
+  for (const piece of text.split(" ")) {
+    if (!piece) {
+      spaces++;
+      continue;
+    }
+    if (!stringWidth(piece)) {
+      carried += piece;
+      continue;
+    }
+    const word = carried + piece;
+    const size = stringWidth(word);
+    const gap = used ? spaces : 0;
+    carried = "";
+    spaces = 1;
+    if (size > width) {
+      if (used) rows.push(line);
+      const parts = wrap(word, width);
+      rows.push(...parts.slice(0, -1));
+      line = parts.at(-1)!;
+      used = stringWidth(line);
+      continue;
+    }
+    if (used && used + gap + size > width) {
+      rows.push(line);
+      line = "";
+      used = 0;
+    }
+    line += " ".repeat(used ? gap : 0) + word;
+    used += (used ? gap : 0) + size;
+  }
+  if (used) rows.push(line + carried);
+  return rows;
 }
 
 export function createRenderer(out: Screen) {
