@@ -177,7 +177,8 @@ export function createMarkdown() {
   const live = (width: number) => {
     const piece = pending ?? (rest !== "" ? rest : undefined);
     const sources = [...table, ...(piece !== undefined && isPipe(piece) && !state.fence ? [piece] : [])];
-    const rows = sources.length ? tableOut(sources, state, width).rows : piece === undefined ? [] : render(piece, state, width).rows;
+    const all = sources.length ? tableOut(sources, state, width).rows : piece === undefined ? [] : render(piece, state, width).rows;
+    const rows = sources.length && all.at(-1)?.includes(look.table.bl) ? all.slice(0, -1) : all;
     return rows[0] === "" ? rows.slice(1) : rows;
   };
   return {

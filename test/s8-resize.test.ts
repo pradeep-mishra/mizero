@@ -172,7 +172,7 @@ const inputRows = (lines: string[]) => {
   return lines.slice(lines.findLastIndex((l, k) => k < bottom && isRule(l)) + 1, bottom);
 };
 const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k(?: · |$)/.test(l);
-const replyNums = (lines: string[]) => lines.flatMap((l) => (/^(?:● )?r(\d\d)\b/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
+const replyNums = (lines: string[]) => lines.flatMap((l) => (/^(?:● |  )?r(\d\d)\b/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
 const checked = () => Array.from({ length: endMark - typed + 1 }, (_, k) => typed + k);
 
 beforeAll(async () => {

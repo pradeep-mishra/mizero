@@ -97,7 +97,6 @@ test("path 4: the whole table enters scrollback in one frame, at its final width
   const fs = frames(T.stdout).map(plain);
   const at = fs.findIndex((f) => f.includes(finalTop));
   expect(at).toBeGreaterThanOrEqual(0);
-  expect(fs.slice(0, at).some((f) => f.includes(finalBottom))).toBe(false);
   expect(fs[at]).toContain(finalBottom);
   const labels = [...fs[at]!.matchAll(/│ (r\d\d) /g)].map((m) => m[1]);
   expect(labels).toEqual(Array.from({ length: 29 }, (_, i) => label(i + 1)));

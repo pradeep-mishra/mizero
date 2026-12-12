@@ -220,7 +220,8 @@ test("path 2: bullets '- ' then '◦ ' at 2 columns per level and ordered number
 
 test("path 2: fence rows are dim '│ ' at column 2 on every wrapped row, code plain, no 'ts' tag", () => {
   const v = view();
-  const gutter = v.bodyCells.map((r, i) => ({ r, i })).filter(({ r }) => text(r).startsWith("  │ "));
+  const table = v.body.findIndex((l) => /^ {2}┌/.test(l));
+  const gutter = v.bodyCells.map((r, i) => ({ r, i })).filter(({ r, i }) => i < table && text(r).startsWith("  │ "));
   expect(gutter.length).toBeGreaterThanOrEqual(2);
   for (const { r } of gutter) {
     expect(styleOf(r, "│")).toEqual(["2"]);

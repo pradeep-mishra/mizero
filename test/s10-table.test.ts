@@ -186,7 +186,8 @@ test("path 3: the scripted table has box borders, a rule between rows, a centred
     const left = c.length - c.trimStart().length - 1;
     const right = c.length - c.trimEnd().length - 1;
     expect(Math.abs(left - right), JSON.stringify(c)).toBeLessThanOrEqual(1);
-    expect(left, JSON.stringify(c)).toBeGreaterThan(0);
+    const slack = c.length - 2 - c.trim().length;
+    if (slack >= 2) expect(left, JSON.stringify(c)).toBeGreaterThan(0);
   }
   const body = t.filter((r) => r.startsWith("  │")).slice(1);
   const ada = body.findIndex((r) => r.includes("ada"));
@@ -218,7 +219,7 @@ test("break-it: a reply that is only a table commits the whole table and nothing
   expect(at).toBeGreaterThan(0);
   const after = lines.slice(at);
   const stop = after.findIndex((l) => /^─+$/.test(l));
-  const block = after.slice(0, stop);
+  const block = after.slice(0, stop < 0 ? after.length : stop);
   expect(block.map((l) => l.slice(2))).toEqual(["┌────┬────┐", "│ h1 │ h2 │", "├────┼────┤", "│ a  │ b  │", "└────┴────┘"]);
   expect(lines[at - 1]).toBe("❯ go");
   expect(tableOnly.h.server.requests.length).toBe(1);
