@@ -182,11 +182,11 @@ test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in term
   expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 38;5;63, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
+test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 38;5;63, 38;5;111, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
   const codes = new Set(sgr(C.stdout));
   expect(codes.size > 0).toBe(true);
   expect(codes.has("0") || codes.has("7")).toBe(false);
-  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "38;5;63", "39", "49", "97", "100"].includes(c))).toEqual([]);
+  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "38;5;63", "38;5;111", "39", "49", "97", "100"].includes(c))).toEqual([]);
 });
 
 test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {

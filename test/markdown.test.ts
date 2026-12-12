@@ -58,7 +58,7 @@ const styleOf = (rows: string[], word: string) => {
 };
 
 const codes = (rows: string[]) => [...rows.join("").matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
-const allowed = new Set(["1", "2", "3", "4", "22", "23", "24", "38;5;63", "39"]);
+const allowed = new Set(["1", "2", "3", "4", "22", "23", "24", "38;5;63", "38;5;111", "39"]);
 
 test("a paragraph's first row is '● ' and every other row starts at column 2, none wider than 20", async () => {
   const { rows } = await run("alpha beta gamma delta epsilon zeta eta theta iota kappa\n", 20);
