@@ -21,100 +21,65 @@ const inline = (tokens: Token[]): string =>
     })
     .join("");
 
-const runAt = (line: string, i: number) => /^\*+/.exec(line.slice(i))![0].length;
+const texts = (tokens: Token[]): string[] =>
+  tokens.flatMap((token) => (token.type === "text" ? [token.text] : "tokens" in token ? texts(token.tokens as Token[]) : []));
 
-const closerAt = (line: string, marker: string) => {
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === "\\") i++;
-    else if (line[i] === "`") {
-      if (marker === "`") return i;
-      const end = line.indexOf("`", i + 1);
-      if (end < 0) break;
-      i = end;
-    } else if (line[i] === "*" && marker !== "`") {
-      const run = runAt(line, i);
-      const after = line[i + run];
-      if (run === marker.length && (i === 0 || !/\s/.test(line[i - 1]!)) && (!after || /[\s\p{P}]/u.test(after))) return i;
-      i += run - 1;
-    }
-  }
-  return -1;
+const ascii = /[A-Za-z0-9]/;
+const punct = /\p{P}/u;
+const sep = "\u2e3a";
+const wrapping = /["'“”‘’()\[\]{}]/;
+
+const openers = (tokens: Token[], more: boolean) =>
+  texts(tokens).flatMap((text) =>
+    [...text.matchAll(/\*+|`/g)].flatMap(({ 0: run, index }) => {
+      const prev = text[index - 1];
+      const next = text[index + run.length];
+      if (run === "`") return [run];
+      if (!next || /\s/.test(next) || run.length > 3) return [];
+      if (run.length === 1 && !more && prev && ascii.test(prev) && ascii.test(next)) return [];
+      return prev && punct.test(prev) && punct.test(next) && !wrapping.test(prev + next) ? [] : [run];
+    }),
+  );
+
+const styled = (text: string, orphans: string[], more: boolean) => {
+  const open = orphans.length ? orphans.join(sep) + sep + text.trimStart() : text.trimStart();
+  const closed = openers(Lexer.lexInline(open), more);
+  const source = closed.length ? open.trimEnd() + [...closed].reverse().join(sep) : open;
+  return { text: inline(Lexer.lexInline(source)).replace(new RegExp(sep, "g"), ""), closed };
 };
 
-const unclosed = (line: string) => {
-  const open: string[] = [];
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === "\\") i++;
-    else if (line[i] === "`") {
-      const end = line.indexOf("`", i + 1);
-      if (end < 0) return [...open, "`"];
-      i = end;
-    } else if (line[i] === "*") {
-      const run = runAt(line, i);
-      const marker = run > 1 ? "**" : "*";
-      const before = line[i - 1];
-      const after = line[i + run];
-      if (open.includes(marker) && before && !/\s/.test(before)) open.splice(open.lastIndexOf(marker));
-      else if (after && /[\p{L}\p{N}]/u.test(after) && (!before || !/[\p{L}\p{N}]/u.test(before))) open.push(marker);
-      i += run - 1;
-    }
-  }
-  return open;
-};
-
-const close = (text: string, orphans: string[]) => {
-  let line = text;
-  const left: string[] = [];
-  for (const marker of orphans) {
-    const at = closerAt(line, marker);
-    if (at < 0) left.push(marker);
-    else {
-      line = line.slice(0, at) + line.slice(at + marker.length);
-      if (!at) line = line.trimStart();
-    }
-  }
-  const closed = unclosed(line);
-  return { text: closed.length ? line.trimEnd() + [...closed].reverse().join("") : line, closed: [...left, ...closed] };
-};
-
-const styled = (text: string, orphans: string[]) => {
-  const { text: closedText, closed } = close(text, orphans);
-  return { text: inline(Lexer.lexInline(closedText)), closed };
-};
-
-const render = (source: string, state: State, width: number) => {
+const render = (source: string, state: State, width: number, more = false) => {
   const line = escapeControls(source.replace(/\r$/, ""));
   const next = { ...state };
   const rows: string[] = [];
   let kind = state.kind;
   const body = (lead: string, hang: string, parts: string[]) => parts.forEach((part, index) => rows.push((index ? hang : lead) + part));
-  if (/^\s*```/.test(line)) next.fence = !state.fence;
+  if (/^\s*```/.test(line)) [next.fence, next.orphans] = [!state.fence, []];
   else if (state.fence) {
     kind = "fence";
     const indent = /^\s*/.exec(line)![0];
     const parts = wrapWords(line.slice(indent.length), Math.max(1, width - 4 - indent.length));
     body("  " + look.gutter, "  " + look.gutter, parts.length ? [indent + parts[0], ...parts.slice(1)] : [indent]);
-  } else if (!line.trim()) next.gap = state.started;
+  } else if (!line.trim()) [next.gap, next.orphans] = [state.started, []];
   else {
     const heading = /^#{1,6}\s+(.*)$/.exec(line);
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
     next.orphans = [];
     if (heading) {
       kind = "heading";
-      const out = styled(heading[1]!, state.orphans);
-      next.orphans = out.closed;
+      const out = styled(heading[1]!, [], more);
       body("  ", "  ", wrapWords(look.heading(out.text), Math.max(1, width - 2)));
     } else if (item) {
       kind = "list";
       const depth = Math.floor(item[1]!.length / 2);
       const bullet = /\d/.test(item[2]!) ? item[2]!.replace(/\)$/, ".") + " " : (depth ? look.nested : look.bullet);
       const lead = "  " + "  ".repeat(depth) + bullet;
-      const out = styled(item[3]!, state.orphans);
+      const out = styled(item[3]!, [], more);
       next.orphans = out.closed;
       body(lead, " ".repeat(lead.length), wrapWords(out.text, Math.max(1, width - lead.length)));
     } else {
       kind = "paragraph";
-      const out = styled(line, state.orphans);
+      const out = styled(line, state.orphans, more);
       next.orphans = out.closed;
       body("  ", "  ", wrapWords(out.text, Math.max(1, width - 2)));
     }
@@ -184,10 +149,10 @@ export function createMarkdown() {
   let pending: string | undefined;
   let last = 80;
   let table: string[] = [];
-  const thread = (lines: string[], from: State, width: number) => {
+  const thread = (lines: string[], from: State, width: number, more = false) => {
     let at = from;
     const rows = lines.flatMap((line) => {
-      const out = render(line, at, width);
+      const out = render(line, at, width, more);
       at = out.next;
       return out.rows;
     });
@@ -206,14 +171,14 @@ export function createMarkdown() {
     table = [];
     return out.rows;
   };
-  const take = (lines: string[], width: number) =>
-    lines.flatMap((line) => {
+  const take = (lines: string[], width: number, after = "") =>
+    lines.flatMap((line, index) => {
       if (isPipe(line) && !state.fence) {
         table.push(line);
         return [];
       }
       const rows = flush(width);
-      const out = thread([line], state, width);
+      const out = thread([line], state, width, (lines[index + 1] ?? after).trim() !== "");
       state = out.at;
       return [...rows, ...out.rows];
     });
@@ -229,7 +194,7 @@ export function createMarkdown() {
       rest = parts.pop()!;
       const lines = pending === undefined ? parts : [pending, ...parts];
       pending = rest === "" && lines.length ? lines.pop() : undefined;
-      const commit = take(lines, width);
+      const commit = take(lines, width, pending ?? rest);
       const piece = pending ?? (rest !== "" ? rest : undefined);
       if (table.length && piece?.trim() && !isPipe(piece)) commit.push(...flush(width));
       return { commit, live: live(width) };

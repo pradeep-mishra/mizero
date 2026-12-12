@@ -151,13 +151,16 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       wrote = false;
       running = escapeControls(event.command.split("\n")[0]!);
       flush();
+      gap = true;
       commit([pc.bold(look.assistant + escapeControls(event.description)), pc.dim("  $ " + escapeControls(event.command))]);
     } else if (event.type === "tool_end") {
       running = "";
-      if (event.output === "[refused by user]") return;
-      const lines = event.output.split("\n").filter((line) => line.trim());
-      const last = lines.pop() ?? "";
-      commit([...lines.slice(-6), last].map((line) => pc.dim("  " + escapeControls(line))));
+      if (event.output !== "[refused by user]") {
+        const lines = event.output.split("\n").filter((line) => line.trim());
+        const last = lines.pop() ?? "";
+        commit([...lines.slice(-6), last].map((line) => pc.dim("  " + escapeControls(line))));
+      }
+      gap = true;
     }
   };
   const exit = (code: number, reason: string, error = "") => {
