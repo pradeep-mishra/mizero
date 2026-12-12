@@ -490,6 +490,7 @@ test("a wrapped cell keeps its row together between two rules and pads the other
 
 test("a 3-column table with a 200-character cell fits 100 and 40 columns, filling the window", async () => {
   const cellText = Array.from({ length: 40 }, (_, i) => `w${i}xyz`).join(" ").slice(0, 200);
+  const present = Array.from({ length: 40 }, (_, i) => `w${i}xyz`).filter((w) => cellText.includes(`${w} `) || cellText.endsWith(w));
   const src = `| One | Two | Three |\n|---|---|---|\n| a | ${cellText} | c |\n| d | e | f |\n`;
   for (const width of [100, 40]) {
     const { rows } = await run(`intro\n\n${src}`, width);
@@ -499,7 +500,7 @@ test("a 3-column table with a 200-character cell fits 100 and 40 columns, fillin
     expect(new Set(t.map((r) => stringWidth(r))).size, `width ${width}`).toBe(1);
     expect(t.slice(1, -1).every((r) => /^ {2}[│├]/.test(r) && /[│┤]$/.test(r))).toBe(true);
     const body = t.filter((r) => r.startsWith("  │")).join(" ").replace(/[│\s]+/g, " ");
-    for (let i = 0; i < 40 && i * 6 < 190; i++) expect(body, `width ${width} word ${i}`).toContain(`w${i}xyz`);
+    for (const w of present) expect(body, `width ${width} word ${w}`).toContain(w);
   }
 });
 

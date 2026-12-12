@@ -1,4 +1,5 @@
 import { Lexer, type Token } from "marked";
+import stringWidth from "string-width";
 import { look, wrap, wrapWords } from "./renderer";
 
 export const escapeControls = (text: string) =>
@@ -75,6 +76,10 @@ const render = (source: string, state: State, width: number) => {
       body("  ", "  ", wrapWords(out.text, Math.max(1, width - 2)));
     }
   }
+  return place(rows, kind, state, next);
+};
+
+const place = (rows: string[], kind: string, state: State, next: State) => {
   if (rows.length) {
     if (state.started && (state.gap || kind !== state.kind)) rows.unshift("");
     if (!state.marked && kind !== "fence") {
@@ -89,20 +94,91 @@ const render = (source: string, state: State, width: number) => {
   return { rows, next };
 };
 
+const isPipe = (line: string) => /^\s*\|/.test(line);
+const isDelimiter = (line: string) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(line) && line.includes("-");
+
+const layoutTable = (sources: string[], width: number) => {
+  if (sources.length < 2 || !isDelimiter(sources[1]!)) return undefined;
+  const token = new Lexer().lex(sources.map((line) => escapeControls(line.replace(/\r$/, ""))).join("\n"))[0];
+  if (token?.type !== "table") return undefined;
+  const { header, rows: body } = token as unknown as { header: { tokens: Token[] }[]; rows: { tokens: Token[] }[][] };
+  const columns = header.length;
+  const grid = [header.map((cell) => look.bold(inline(cell.tokens))), ...body.map((row) => Array.from({ length: columns }, (_, c) => (row[c] ? inline(row[c]!.tokens) : "")))];
+  const words = (c: number) => grid.flatMap((row) => row[c]!.split(" ").map((word) => stringWidth(word)));
+  const floor = Array.from({ length: columns }, (_, c) => Math.max(1, ...words(c)));
+  const sizes = Array.from({ length: columns }, (_, c) => Math.max(1, ...grid.map((row) => stringWidth(row[c]!))));
+  const room = width - 2 - 3 * columns - 1;
+  while (sizes.reduce((a, b) => a + b, 0) > room) {
+    const shrinkable = sizes.map((size, c) => ({ size, c })).filter(({ size, c }) => size > floor[c]!);
+    const pool = shrinkable.length ? shrinkable : sizes.map((size, c) => ({ size, c })).filter(({ size }) => size > 1);
+    if (!pool.length) break;
+    sizes[pool.reduce((best, item) => (item.size > best.size ? item : best)).c]!--;
+  }
+  const border = look.table.border;
+  const edge = (left: string, middle: string, right: string) => "  " + border(left + sizes.map((size) => look.table.line.repeat(size + 2)).join(middle) + right);
+  const lines = (cells: string[][], center: boolean) =>
+    Array.from({ length: Math.max(...cells.map((cell) => cell.length)) }, (_, k) => {
+      const parts = cells.map((cell, c) => {
+        const text = cell[k] ?? "";
+        const pad = sizes[c]! - stringWidth(text);
+        const left = center ? Math.floor(pad / 2) : 0;
+        return " ".repeat(left + 1) + text + " ".repeat(pad - left + 1);
+      });
+      return "  " + border(look.table.bar) + parts.join(border(look.table.bar)) + border(look.table.bar);
+    });
+  const wrapped = grid.map((row) => row.map((text, c) => (text ? wrapWords(text, sizes[c]!) : [""])));
+  return [
+    edge(look.table.tl, look.table.tm, look.table.tr),
+    ...lines(wrapped[0]!, true),
+    ...wrapped.slice(1).flatMap((row) => [edge(look.table.ml, look.table.mm, look.table.mr), ...lines(row, false)]),
+    edge(look.table.bl, look.table.bm, look.table.br),
+  ];
+};
+
 export function createMarkdown() {
   let state: State = { started: false, marked: false, kind: "", gap: false, fence: false, orphans: [] };
   let rest = "";
   let pending: string | undefined;
   let last = 80;
-  const take = (lines: string[], width: number) =>
-    lines.flatMap((line) => {
-      const out = render(line, state, width);
-      state = out.next;
+  let table: string[] = [];
+  const thread = (lines: string[], from: State, width: number) => {
+    let at = from;
+    const rows = lines.flatMap((line) => {
+      const out = render(line, at, width);
+      at = out.next;
       return out.rows;
     });
+    return { rows, at };
+  };
+  const tableOut = (sources: string[], from: State, width: number) => {
+    const laid = layoutTable(sources, width);
+    if (!laid) return thread(sources, from, width);
+    const out = place(laid, "table", from, { ...from });
+    return { rows: out.rows, at: out.next };
+  };
+  const flush = (width: number) => {
+    if (!table.length) return [];
+    const out = tableOut(table, state, width);
+    state = out.at;
+    table = [];
+    return out.rows;
+  };
+  const take = (lines: string[], width: number) =>
+    lines.flatMap((line) => {
+      if (isPipe(line) && !state.fence) {
+        table.push(line);
+        return [];
+      }
+      const rows = flush(width);
+      const out = thread([line], state, width);
+      state = out.at;
+      return [...rows, ...out.rows];
+    });
   const live = (width: number) => {
-    const text = pending ?? (rest !== "" ? rest : undefined);
-    return text === undefined ? [] : render(text, state, width).rows;
+    const piece = pending ?? (rest !== "" ? rest : undefined);
+    const sources = [...table, ...(piece !== undefined && isPipe(piece) && !state.fence ? [piece] : [])];
+    const rows = sources.length ? tableOut(sources, state, width).rows : piece === undefined ? [] : render(piece, state, width).rows;
+    return rows[0] === "" ? rows.slice(1) : rows;
   };
   return {
     push(delta: string, width: number) {
@@ -112,13 +188,16 @@ export function createMarkdown() {
       const lines = pending === undefined ? parts : [pending, ...parts];
       pending = rest === "" && lines.length ? lines.pop() : undefined;
       const commit = take(lines, width);
+      const piece = pending ?? (rest !== "" ? rest : undefined);
+      if (table.length && piece !== undefined && !isPipe(piece)) commit.push(...flush(width));
       return { commit, live: live(width) };
     },
     end() {
       const lines = [...(pending === undefined ? [] : [pending]), ...(rest === "" ? [] : [rest])];
       pending = undefined;
       rest = "";
-      return { commit: take(lines, last), live: [] as string[] };
+      const commit = take(lines, last);
+      return { commit: [...commit, ...flush(last)], live: [] as string[] };
     },
   };
 }
