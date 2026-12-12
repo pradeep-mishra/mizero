@@ -101,9 +101,12 @@ test("a sent message is one bar row of exactly 100 columns starting ❯ with SGR
 test("one blank row sits between the bar and the activity line", () => {
   const v = view(A, 3);
   const n = v.lines.length;
+  expect(n - v.scrollback).toBe(46);
   expect(v.lines[n - 5]).toMatch(new RegExp(`^${spinner} `, "u"));
   expect(v.lines[n - 6]).toBe("");
-  expect(v.lines[n - 7]).toBe("❯ " + short);
+  expect(v.lines[0]).toBe("❯ " + short);
+  expect(v.lines.slice(1, n - 5).every((l) => l === "")).toBe(true);
+  expect(v.lines.slice(1, n - 5).length).toBeGreaterThanOrEqual(1);
 });
 
 test("one blank row sits between the bar and the first committed block, never two", () => {
@@ -139,7 +142,9 @@ test("Enter on empty input commits no bar and sends no request", () => {
   expect(count(E.stdout, "\x1b[100m")).toBe(0);
   expect(hE.server.requests).toHaveLength(0);
   const v = view(E, E.marks.length - 1);
-  expect(v.lines).toHaveLength(4);
+  expect(v.lines).toHaveLength(46);
+  expect(v.lines.slice(0, 42).every((l) => l === "")).toBe(true);
+  expect(v.lines.slice(42, 45).filter((l) => /^─+$|^❯$/.test(l))).toHaveLength(3);
 });
 
 test("text typed while a reply streams stays in the strip before Enter", () => {

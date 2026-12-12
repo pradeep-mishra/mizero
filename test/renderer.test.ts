@@ -504,3 +504,57 @@ test("look holds the fence gutter and the assistant marker as the design languag
   expect(look.link("l")).toBe("\x1b[34m\x1b[4ml\x1b[24m\x1b[39m");
   expect(look.heading("h")).toBe("\x1b[1mh\x1b[22m");
 });
+
+const stripRows = ["─".repeat(20), "❯ ", "─".repeat(20), "status"];
+const pinnedLive = (rows: number, onScreen: number, part: string[]) => [...Array.from({ length: Math.max(0, rows - onScreen - part.length - 4) }, () => ""), ...part, ...stripRows];
+
+test("pinning: reserved blank rows above the live part keep the strip's four rows fixed while the live height changes", () => {
+  const rows = 12;
+  const out = fake(20, rows);
+  const r = createRenderer(out);
+  r.setLive(pinnedLive(rows, 0, []));
+  for (const part of [["p1"], ["p1", "p2", "p3"], [], ["p1", "p2"], ["x"], []]) {
+    const before = out.writes.length;
+    r.setLive(pinnedLive(rows, 0, part));
+    const s = view(out);
+    expect(s.lines).toHaveLength(rows);
+    expect(s.lines.slice(-4)).toEqual(stripRows.map((l) => l.trimEnd()));
+    expect(s.lines.slice(rows - 4 - part.length, rows - 4)).toEqual(part);
+    expect(s.scrollback).toBe(0);
+    for (const w of out.writes.slice(before)) for (const strip of ["status", "─".repeat(20)]) expect(w).not.toContain(strip);
+  }
+});
+
+test("pinning: a committed row takes a reserved blank row, so the committed rows sit at the top and no blank padding row is left behind or scrolled away", () => {
+  const rows = 12;
+  const out = fake(20, rows);
+  const r = createRenderer(out);
+  r.setLive(pinnedLive(rows, 0, ["live"]));
+  r.commit(["c1"]);
+  r.setLive(pinnedLive(rows, 1, ["live"]));
+  const s = view(out);
+  expect(s.scrollback).toBe(0);
+  expect(s.lines).toHaveLength(rows);
+  expect(s.lines[0]).toBe("c1");
+  expect(s.lines.slice(-5)).toEqual(["live", ...stripRows.map((l) => l.trimEnd())]);
+  expect(s.lines.slice(1, rows - 5).every((l) => l === "")).toBe(true);
+});
+
+test("pinning: committing past the reserved rows scrolls only committed rows into scrollback, never a blank, and the strip stays last", () => {
+  const rows = 12;
+  const out = fake(20, rows);
+  const r = createRenderer(out);
+  const all: string[] = [];
+  r.setLive(pinnedLive(rows, 0, []));
+  for (const size of [1, 2, 3, 1, 3, 2, 1, 3, 3, 2]) {
+    const added = Array.from({ length: size }, () => "c" + String(all.length + 1).padStart(2, "0"));
+    all.push(...added);
+    r.commit(added);
+    r.setLive(pinnedLive(rows, all.length, []));
+    const s = view(out);
+    expect(s.lines.slice(0, s.scrollback).every((l) => l !== "")).toBe(true);
+    expect(s.lines).toHaveLength(s.scrollback + rows);
+    expect(s.lines.slice(-4)).toEqual(stripRows.map((l) => l.trimEnd()));
+    expect(s.lines.filter((l) => /^c\d\d$/.test(l))).toEqual(all);
+  }
+});
