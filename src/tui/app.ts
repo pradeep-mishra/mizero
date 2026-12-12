@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import pc from "picocolors";
+import stringWidth from "string-width";
 import type { AgentEvent } from "../agent/events";
 import { compactNow, errorMessage, type Session, submit } from "../agent/loop";
 import { formatTokens } from "../agent/status";
@@ -16,8 +17,10 @@ const tilde = (path: string, home = homedir()) => (path === home || path.startsW
 
 export async function app(options: { confirm: boolean; model?: string; resume?: string }) {
   let session: Session;
+  let used = 0;
   const openSession = async (resume?: string, model = options.model) => {
     session = await setup({ model, resume, keyLater: true });
+    used = 0;
     if (options.confirm) session.approve = (command) => (abortController.signal.aborted ? Promise.resolve(true) : new Promise((resolve) => ((asking = { command, resolve }), draw())));
   };
   try {
@@ -35,18 +38,39 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let reasoning = "";
   let thought = "";
   let spinTick = 0;
+  let wrote = false;
+  let running = "";
   let renderMarkdown = createMarkdown();
-  const status = () => {
-    const spinner = look.spinner[spinTick % look.spinner.length];
-    const lead = !busy ? "" : reasoning ? `${spinner} thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens · esc to stop · ` : `${spinner} esc to stop · `;
-    return pc.dim(`${lead}${session.model} · ${formatTokens(session.usage?.input ?? 0)}/${formatTokens(session.contextWindow)} · in ${formatTokens(session.meta.inputTokens)} out ${formatTokens(session.meta.outputTokens)} · ${escapeControls(tilde(session.cwd))}`);
+  const cut = (text: string, width: number) => {
+    if (stringWidth(text) <= width) return text;
+    let kept = "";
+    for (const char of text) if (stringWidth(kept + char) < width) kept += char;
+    return kept + look.ellipsis;
+  };
+  const status = (width: number) => {
+    used = session.usage?.input ?? used;
+    const fields = [
+      `${formatTokens(used)}/${formatTokens(session.contextWindow)}`,
+      session.model,
+      `in ${formatTokens(session.meta.inputTokens)} out ${formatTokens(session.meta.outputTokens)}`,
+      escapeControls(tilde(session.cwd)),
+    ];
+    let lead = busy ? "esc to stop · " : "";
+    const text = () => lead + fields.join(" · ");
+    while (fields.length > 1 && stringWidth(text()) > width) fields.pop();
+    if (stringWidth(text()) > width) lead = "";
+    return pc.dim(cut(text(), width));
+  };
+  const activity = (width: number) => {
+    const label = running ? `running ${running}` : reasoning ? `thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens` : wrote ? "writing…" : "waiting for the model…";
+    return pc.dim(cut(`${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
   };
   const prompt = () => (asking ? [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}`] : []);
   const strip = () => {
     const width = terminal.columns;
     const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3)));
-    const above = [...(partial ? [escapeControls(partial)] : []), ...prompt()];
-    const lines = [...above, look.rule(width), ...rows, look.rule(width), wrap(status(), width)[0]!];
+    const above = [...(partial ? [escapeControls(partial)] : []), ...prompt(), ...(busy ? ["", activity(width)] : [])];
+    const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
   const draw = () => {
@@ -72,20 +96,26 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (event.type === "reasoning") return (reasoning += event.delta), draw();
     if (event.type === "retry") {
       partial = reasoning = "";
+      wrote = false;
       renderMarkdown = createMarkdown();
       return commit([pc.dim(`retrying (attempt ${event.attempt + 1})`)]);
     }
     commitThought();
     if (event.type === "notice") commit([pc.dim(event.text)]);
     else if (event.type === "text") {
+      wrote = true;
       const lines = (partial + event.delta).split("\n");
       partial = lines.pop()!;
       if (lines.length) commit(lines.map(renderMarkdown));
       else draw();
     } else if (event.type === "tool_start") {
+      wrote = false;
+      running = escapeControls(event.command.split("\n")[0]!);
       flush();
       commit([pc.bold("● " + escapeControls(event.description)), pc.dim("  $ " + escapeControls(event.command))]);
-    } else if (event.type === "tool_end" && event.output !== "[refused by user]") {
+    } else if (event.type === "tool_end") {
+      running = "";
+      if (event.output === "[refused by user]") return;
       const lines = event.output.split("\n").filter((line) => line.trim());
       const last = lines.pop() ?? "";
       commit([...lines.slice(-6), last].map((line) => pc.dim("  " + escapeControls(line))));
@@ -116,6 +146,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     for (let text; (text = queue.shift()) !== undefined; ) {
       commit([pc.bold("> " + escapeControls(text))]);
       abortController = new AbortController();
+      wrote = false;
       renderMarkdown = createMarkdown();
       const failure = await handleInput(text).then(
         () => undefined,
