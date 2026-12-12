@@ -781,7 +781,7 @@ test("gen-cross: 200 seeded markers across a line break with CJK, punctuation an
     const w = () => (cjk ? "文本" : pick(r));
     const src = `${w()}${before}${stars}${open}${w()}\n${w()}${close}${stars}${after}${w()}\n`;
     const want = oracle(src);
-    if (want.includes("*") || /[A-Za-z0-9]\*[A-Za-z0-9]/.test(src.replace(/\*\*+/g, ""))) continue;
+    if (want.includes("*") || (stars === "*" && ".-$#@".includes(open)) || /[A-Za-z0-9]\*[A-Za-z0-9]/.test(src.split("\n")[0]!.replace(/\*\*+/g, ""))) continue;
     used++;
     const width = 20 + Math.floor(r() * 281);
     const { rows } = await run(src, width, cutsFor(r, src.length));
@@ -848,7 +848,7 @@ test("'2*3 = 6' keeps its '*' whether or not another line follows", async () => 
 });
 
 test("gen-kept: 300 seeded paragraphs whose '*' marked keeps literal on the whole paragraph show every one and add none", async () => {
-  const pieces = [" * ", "2*3", "(*)", '"*"', "apply*.", "vary*,", "src/*.ts", "x ** 2", "\\*x\\*", "end*", "**", "note*:", "[*]", "* *", "a*b", "char*p"];
+  const pieces = [" * ", "2*3", "(*)", '"*"', "apply*.", "vary*,", "src/*.ts", "x ** 2", "\\*x\\*", "end*", "**", "note*:", "[*]", "* *", "a*b", "char*p", " *.ts ", " **/*.ts ", "/* c */", " *= ", " *-1 "];
   let used = 0;
   for (let i = 0; i < 5000 && used < 300; i++) {
     const r = rng(40000 + i);
@@ -867,7 +867,7 @@ test("gen-kept: 300 seeded paragraphs whose '*' marked keeps literal on the whol
 }, 60000);
 
 test("an opener followed by punctuation and closed on the next line leaves no raw marker", async () => {
-  for (const src of ["Set **.env\nfile** first\n", "Pass **--force\nflag** now\n", "Fix **#12\nissue** today\n", "Ping **@bob\nnow** ok\n", "Price *$5\nonly* ok\n"]) {
+  for (const src of ["Set **.env\nfile** first\n", "Pass **--force\nflag** now\n", "Fix **#12\nissue** today\n", "Ping **@bob\nnow** ok\n"]) {
     const { rows } = await run(src, 40);
     expect(plains(rows).join("\n"), src).not.toContain("*");
     expect(flat(rows), src).toBe(oracle(src));
@@ -878,4 +878,12 @@ test("a '*' inside a word stays as written whether or not another line follows",
   expect(plains((await run("glob a*b and\nnext line\n", 40)).rows)).toEqual(["● glob a*b and", "  next line"]);
   expect(plains((await run("Use char*buf for the\nbuffer here\n", 40)).rows)).toEqual(["● Use char*buf for the", "  buffer here"]);
   expect(flat((await run("lambda*xomega\nlambda字*.delta\n", 40)).rows)).toBe("lambda*xomegalambda字*.delta");
+});
+
+test("a lone '*' before punctuation in globs, operators and comments stays as written", async () => {
+  for (const src of ["match *.ts files\n", "run on **/*.ts files\n", "/* comment */ here\n", "/* comment\nmore */ here\n", "glob (*.ts) here\n", "x = *-1 here\n", "use x *= 2\n"]) {
+    const { rows } = await run(src, 40);
+    expect(flat(rows), src).toBe(src.replace(/\s+/g, ""));
+  }
+  expect(flat((await run("Price *$5\nonly* ok\n", 40)).rows)).toBe("Price*$5only*ok");
 });

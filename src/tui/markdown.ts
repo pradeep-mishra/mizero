@@ -36,7 +36,7 @@ const openers = (tokens: Token[]) =>
       if (run[0] === "`") return [run];
       if (run === "*" && /^[A-Za-z0-9]{2}$/.test(before + next.slice(0, 1))) return [];
       if (/^[\p{Ps}\p{Pi}"'`]*[\p{L}\p{N}]/u.test(next)) return [run];
-      return /^[^\s\p{Pe}\p{Pf}"'`]/u.test(next) && /^[\s\p{Ps}\p{Pi}"'⸺]?$/u.test(before) ? [run] : [];
+      return run.length > 1 && /^[^\s\p{Pe}\p{Pf}"'`/*]/u.test(next) &&/^[\s\p{Ps}\p{Pi}"'⸺]?$/u.test(before) ? [run] : [];
     }),
   );
 
