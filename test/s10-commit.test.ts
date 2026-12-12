@@ -77,9 +77,11 @@ test("DL 8: while a table streams under a committed heading, exactly one blank r
   for (const b of bounds) {
     const lines = view(G, b, 100, 46).lines;
     const h = lines.indexOf("● What changed");
-    if (h < 0 || !/^ {2}(┌|\|)/.test(lines[h + 1] ?? "") && !/^ {2}(┌|\|)/.test(lines[h + 2] ?? "")) continue;
+    if (h < 0) continue;
+    const next = lines.findIndex((l, i) => i > h && l !== "");
+    if (next < 0 || !/^ {2}(┌|\|)/.test(lines[next]!)) continue;
     seen++;
-    expect([lines[h + 1], /^ {2}(┌|\|)/.test(lines[h + 2] ?? "")], `at byte ${b}: ${JSON.stringify(lines.slice(h, h + 4))}`).toEqual(["", true]);
+    expect(next - h, `at byte ${b}: ${JSON.stringify(lines.slice(h, h + 5))}`).toBe(2);
   }
   expect(seen).toBeGreaterThan(5);
 });
