@@ -21,6 +21,7 @@ const checks = {
 
 export default defineConfig({
   test: {
+    include: ["test/**/*.test.ts"],
     globalSetup: ["test/install.ts"],
     reporters: ["default", checks],
     exclude: real ? configDefaults.exclude : [...configDefaults.exclude, "test/s7-real.test.ts"],
