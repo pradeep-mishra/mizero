@@ -11,7 +11,7 @@ import { ProviderError } from "../llm/types";
 import { journal } from "../session/journal";
 import { createInput } from "./input";
 import { createMarkdown, escapeControls } from "./markdown";
-import { createRenderer, look, wrap, wrapWords } from "./renderer";
+import { createRenderer, look, setBackground, wrap, wrapWords } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
 const tilde = (path: string, home = homedir()) => (path === home || path.startsWith(home + "/") ? "~" + path.slice(home.length) : path);
@@ -226,6 +226,9 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (key.kind === "ctrl-c") {
       if (!input.text) return exit(0, busy ? "aborted" : "done");
       input.clear();
+    } else if (key.kind === "osc") {
+      const channels = /rgb:(\w+)\/(\w+)\/(\w+)/.exec(key.text)?.slice(1).map((hex) => parseInt(hex, 16) / (16 ** hex.length - 1));
+      if (channels) setBackground(0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!);
     } else if (asking) answer(key);
     else if (key.kind === "text" || key.kind === "paste") input.insert(key.text);
     else if (key.kind === "alt-enter") input.insert("\n");

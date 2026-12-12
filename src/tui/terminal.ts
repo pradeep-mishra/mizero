@@ -1,4 +1,6 @@
-export type Key = { kind: "text" | "paste"; text: string } | { kind: "enter" | "backspace" | "ctrl-c" | "ctrl-o" | "alt-enter" | "up" | "down" | "esc" };
+import pc from "picocolors";
+
+export type Key = { kind: "text" | "paste" | "osc"; text: string } | { kind: "enter" | "backspace" | "ctrl-c" | "ctrl-o" | "alt-enter" | "up" | "down" | "esc" };
 
 const named: Record<string, Key> = {
   "\r": { kind: "enter" },
@@ -15,11 +17,12 @@ const named: Record<string, Key> = {
 
 export function decode(input: string) {
   const keys: Key[] = [];
-  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O)?)$|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
+  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O|\][^\x07\x1b]*\x1b?)?)$|(\x1b\][^\x07\x1b]*(?:\x07|\x1b\\))|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
   for (const match of input.matchAll(pattern)) {
-    const [part, paste, open] = match;
+    const [part, paste, open, osc] = match;
     if (paste !== undefined) keys.push({ kind: "paste", text: paste.replace(/\r\n?/g, "\n") });
     else if (open !== undefined) return { keys, rest: open };
+    else if (osc !== undefined) keys.push({ kind: "osc", text: osc });
     else if (named[part]) keys.push(named[part]);
     else if (!/^[\x00-\x1f\x7f]/.test(part)) keys.push({ kind: "text", text: part });
   }
@@ -42,7 +45,7 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
   process.stdin.on("data", read);
   process.stdin.resume();
   out.on("resize", onResize);
-  out.write("\x1b[?2004h");
+  out.write("\x1b[?2004h" + (pc.isColorSupported ? "\x1b]11;?\x07" : ""));
   const size = () => {
     const dimensions = [out.columns, out.rows];
     (out as unknown as { _handle: { getWindowSize(dimensions: number[]): number } })._handle.getWindowSize(dimensions);

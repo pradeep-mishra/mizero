@@ -24,7 +24,10 @@ export function wrap(line: string, cols: number) {
   return [...rows, current];
 }
 
-const accentColor = 63;
+let accentColor = 63;
+export const setBackground = (luminance: number) => {
+  accentColor = luminance < 0.5 ? 111 : 63;
+};
 const accent = (text: string) => {
   const open = `\x1b[38;5;${accentColor}m`;
   const end = `\x1b[${closer.color}m`;
