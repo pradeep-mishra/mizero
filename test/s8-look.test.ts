@@ -155,7 +155,7 @@ test("DL 5: live region order is partial line, blank row, activity row, rule, �
   expect(s[n - 3]).toBe("❯");
   expect(isActivity(s[n - 5]!)).toBe(true);
   expect(s[n - 6]).toBe("");
-  expect(s[n - 7]).toBe("do");
+  expect(s[n - 7]).toBe("  do");
   expect(s.slice(0, n - 4).some((l) => isRule(l) || isStatus(l))).toBe(false);
   const c = view(C, confirmM).lines;
   const m = c.length;
@@ -186,11 +186,11 @@ test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in term
   expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 36, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
+test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 34, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
   const codes = new Set(sgr(C.stdout));
   expect(codes.size > 0).toBe(true);
   expect(codes.has("0") || codes.has("7")).toBe(false);
-  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "36", "39", "49", "97", "100"].includes(c))).toEqual([]);
+  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "34", "39", "49", "97", "100"].includes(c))).toEqual([]);
 });
 
 test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
@@ -204,7 +204,7 @@ test("DL 25: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '❯ ' s
   const at = (r: D, m: number, f: (l: string) => boolean) => view(r, m).lines.flatMap((l, i) => (f(l) ? [i] : []));
   const checks: [number, (l: string) => boolean][] = [
     [confirmM, (l) => l.startsWith("run this command?")],
-    [endM, (l) => l.startsWith("error:")],
+    [endM, (l) => l.startsWith("● error:")],
     [endM, (l) => l.startsWith("  [exit ")],
     [endM, (l) => l.startsWith("❯ ")],
   ];
@@ -220,11 +220,11 @@ test("DL 18: the user message is a bar, SGR 100 and 97 with '❯ go'", () => {
   expect(view(C, endM).lines.includes("❯ go")).toBe(true);
 });
 
-test("rule 10: heading bold, `code` cyan, fence lines dim with '│ ', bullet '- item' plain", () => {
+test("rule 10: heading bold, `code` blue, fence lines dim with '│ ', bullet '- item' plain", () => {
   expect(/\x1b\[1m(?:# )?Title/.test(C.stdout)).toBe(true);
-  expect(/\x1b\[36m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
-  expect((C.stdout.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(3);
-  expect(/\x1b\[2m│ [^\n]*let a = 1/.test(C.stdout)).toBe(true);
+  expect(/\x1b\[34m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
+  expect((C.stdout.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(1);
+  expect(/\x1b\[2m│ \x1b\[22mlet a = 1/.test(C.stdout)).toBe(true);
   expect(C.stdout.includes("- item")).toBe(true);
   expect(/\x1b\[[\d;]*m- item|- item\x1b\[[\d;]*m/.test(C.stdout)).toBe(false);
 });
@@ -284,9 +284,9 @@ test("rule 15:something is drawn after Enter before the next mark (time reported
 
 test("rule 16: one 'error:' line, bold red, no stack frame, no key", () => {
   const v = view(C, endM).lines;
-  expect(v.filter((l) => l.startsWith("error:")).length).toBe(1);
+  expect(v.filter((l) => l.startsWith("● error:")).length).toBe(1);
   expect(v.some((l) => /^\s+at /.test(l))).toBe(false);
-  const lead = /((?:\x1b\[[\d;]*m)+)error:/.exec(C.stdout)?.[1] ?? "";
+  const lead = /((?:\x1b\[(?:1|31)m)+)error:/.exec(C.stdout)?.[1] ?? "";
   expect(new Set(sgr(lead))).toEqual(new Set(["1", "31"]));
   expect(C.stdout.includes(hC.canary)).toBe(false);
 });

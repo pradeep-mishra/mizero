@@ -176,7 +176,7 @@ const end = () => {
 test("stream retry: one dim 'retrying (attempt 2)' line committed right after the first attempt's lines", () => {
   const { f, t, go, r } = end();
   expect(t.filter((l) => l.includes("retrying")).length).toBe(1);
-  expect(t.slice(go + 1, r)).toEqual(["", "● intro line", "│ ```", "│ code1"]);
+  expect(t.slice(go + 1, r)).toEqual(["", "● intro line", "", "  │ code1"]);
   expect(style(f[r])).toEqual(["2"]);
 });
 
@@ -193,9 +193,9 @@ test("stream retry: after the retry line the second attempt is styled right (fen
   const { f, t, r } = end();
   const after = t.slice(r + 1);
   const st = after.findIndex((l) => /^─+$/.test(l));
-  expect(after.slice(0, st)).toEqual(["● intro line", "│ ```", "│ code1", "│ code2", "│ ```", "after fence"]);
+  expect(after.slice(0, st)).toEqual(["● intro line", "", "  │ code1", "  │ code2", "", "  after fence"]);
   const row = (k: number) => style(f[r + 1 + k]);
-  expect([0, 1, 2, 3, 4, 5].map(row)).toEqual([[""], ["2"], ["2"], ["2"], ["2"], [""]]);
+  expect([0, 1, 2, 3, 4, 5].map(row)).toEqual([[""], [], ["2", ""], ["2", ""], [], [""]]);
   expect(after.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
   expect(after.at(-3)).toBe("❯");
   expect(isStatus(after.at(-1)!)).toBe(true);

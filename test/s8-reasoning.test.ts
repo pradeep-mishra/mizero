@@ -122,7 +122,7 @@ test("path 4: the first Ctrl+O commits the 3 reasoning lines dim, indented 2, be
   expect(at.every((i) => i > a)).toBe(true);
   expect([...at].sort((x, y) => x - y)).toEqual(at);
   const added = bytes(A, A.marks[4], A.marks[5]);
-  for (const tag of ["R1:", "R2:", "R3:"]) expect(new RegExp(`\\x1b\\[2m(?: {2})?${tag}`).test(added), tag).toBe(true);
+  for (const tag of ["R1:", "R2:", "R3:"]) expect(new RegExp(`\\x1b\\[2m {2}${tag}`).test(added), tag).toBe(true);
   expect(added.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "").replace(/\s/g, "")).toContain(thoughts.join(""));
 });
 

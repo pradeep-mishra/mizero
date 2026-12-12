@@ -11,7 +11,7 @@ const base = join(".ril", "evidence", "S8", process.env.EVIDENCE_VERSION ?? "loc
 const cols = 100;
 const rows = 30;
 const other = "test/other-model";
-const need = "error: /model needs a model name, for example: /model anthropic/claude-opus-5.5";
+const need = "● error: /model needs a model name, for example: /model anthropic/claude-opus-5.5";
 const steps = [
   { until: "❯ ", send: "hi" },
   { after: 300, send: "\r" },
@@ -130,7 +130,7 @@ test("path 6: request 3 holds only system then user 'fresh' and model test/other
 test("rule 19: '/model' alone commits one error line naming an example and sends nothing", () => {
   const ls = view(afterError).lines;
   expect(ls.filter((l) => l === need).length).toBe(1);
-  expect(ls.filter((l) => l.startsWith("error:")).length).toBe(1);
+  expect(ls.filter((l) => l.startsWith("● error:")).length).toBe(1);
   expect(h.server.requests.length).toBe(3);
 });
 

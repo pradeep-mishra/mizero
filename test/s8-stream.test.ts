@@ -31,19 +31,9 @@ const steps = [
 const enter = 1;
 const gaps = [7, 8, 9, 10];
 const endMark = 12;
-const fence = (l: string) => l.startsWith("│ ");
-const expected: ((l: string) => boolean)[] = [
-  (l) => l === "● Plan",
-  (l) => l === "use parse now",
-  fence,
-  (l) => fence(l) && l.includes("let x = 1"),
-  fence,
-  (l) => l === "- one",
-  (l) => l === "- 字e wide",
-  (l) => l === "^[[31mraw^[[0m",
-  (l) => l === "last partial",
-];
-const committedAt = [2, 5, 7, 8];
+const expected = ["● Plan", "", "  use parse now", "", "  │ let x = 1", "", "  - one", "  - 字e wide", "", "  ^[[31mraw^[[0m", "  last partial"];
+const shownAt = [3, 5, 8, 11];
+const committedAt = [2, 4, 7, 10];
 
 let h: H;
 let R: D;
@@ -80,7 +70,6 @@ const region = (all: string[]) => {
   const st = top - gap;
   return { go, st, top, body: go >= 0 && st > go + 1 ? lines.slice(go + 2, st) : [] };
 };
-const matches = (body: string[], n: number) => body.length >= n && expected.slice(0, n).every((f, i) => f(body[i]));
 
 beforeAll(async () => {
   h = await createHarness([reply]);
@@ -117,21 +106,21 @@ test("rule 13/15: within 300 ms of Enter the recording holds a braille activity 
   expect(b.includes("esc to stop · ")).toBe(true);
 });
 
-test("rule 2: at each gap mark the committed lines are exactly the completed lines and only the partial line is live, directly above the activity row", () => {
+test("rule 2 / DL 9: at each gap mark the rows shown are exactly the blocks received so far, the last row of the partial line live, directly above the blank row and the activity row", () => {
   gaps.forEach((m, k) => {
     const { go, st, body } = region(view(m).lines);
-    const n = committedAt[k];
+    const shown = expected.slice(0, shownAt[k]);
+    if (k === 3) shown[shown.length - 1] = "  last";
     expect(go, `mark ${m} go`).toBeGreaterThanOrEqual(0);
-    expect(matches(body, n), `mark ${m} committed ${JSON.stringify(body)}`).toBe(true);
-    expect(body.slice(n), `mark ${m} live`).toEqual(k === 3 ? ["last"] : []);
+    expect(body, `mark ${m} rows`).toEqual(shown);
     expect(st, `mark ${m} strip`).toBe(go + 2 + body.length);
   });
 });
 
 test("'last' is live before 'last partial' is committed", () => {
-  expect(region(view(gaps[3]).lines).body.at(-1)).toBe("last");
+  expect(region(view(gaps[3]).lines).body.at(-1)).toBe("  last");
   expect(upto(R.marks[gaps[3]]).includes("last partial")).toBe(false);
-  expect(view(endMark).lines.includes("last partial")).toBe(true);
+  expect(view(endMark).lines.includes("  last partial")).toBe(true);
 });
 
 test("rule 1: committed rows at an earlier mark are unchanged at every later mark", () => {
@@ -144,12 +133,14 @@ test("rule 1: committed rows at an earlier mark are unchanged at every later mar
   });
 });
 
-test("rule 10: Plan bold, parse cyan, fence lines dim with '│ ', '- one' plain", () => {
+test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 34, never 36), the fence row's gutter dim and its code plain, '- one' plain", () => {
   const raw = R.stdout;
   expect(/\x1b\[1m(?:# |● )?Plan/.test(raw)).toBe(true);
-  expect(/\x1b\[36m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
-  expect((raw.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(3);
-  expect(/\x1b\[2m│ [^\n]*let x = 1/.test(raw)).toBe(true);
+  expect(/\x1b\[34m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
+  expect(raw.includes("\x1b[36m")).toBe(false);
+  expect((raw.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(1);
+  expect(/\x1b\[2m│ \x1b\[22mlet x = 1/.test(raw)).toBe(true);
+  expect(view(endMark).lines.some((l) => l.includes("```"))).toBe(false);
   const at = raw.indexOf("- one");
   expect(at).toBeGreaterThan(0);
   expect(/\x1b\[[\d;]*m$/.test(raw.slice(0, at))).toBe(false);
@@ -157,22 +148,22 @@ test("rule 10: Plan bold, parse cyan, fence lines dim with '│ ', '- one' plain
 });
 
 test("ANSI bytes in the reply are shown as '^[' and never written raw", () => {
-  expect(view(endMark).lines.includes("^[[31mraw^[[0m")).toBe(true);
+  expect(view(endMark).lines.includes("  ^[[31mraw^[[0m")).toBe(true);
   expect(R.stdout.includes("\x1b[31m")).toBe(false);
 });
 
 test("wide and combining characters: the 字é line fits and no screen line is wider than 100", () => {
   expect(R.stdout.includes("字é wide")).toBe(true);
-  expect(view(endMark).lines.includes("- 字e wide")).toBe(true);
+  expect(view(endMark).lines.includes("  - 字e wide")).toBe(true);
   for (let i = 0; i < R.marks.length; i++) for (const l of view(i).lines) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
 });
 
-test("end: scrollback holds the bar '❯ go' then each reply line once, status shows 2k/400k in 2k out 40 with no spinner", () => {
+test("end: scrollback holds the bar '❯ go' then each reply row once as an S10 block, status shows 2k/400k in 2k out 40 with no spinner", () => {
   const v = view(endMark);
   const { go, body } = region(v.lines);
   expect(go).toBe(0);
   expect(body.length).toBe(expected.length);
-  expect(matches(body, expected.length)).toBe(true);
+  expect(body).toEqual(expected);
   expect(trimmed(v.lines).slice(go + 2 + body.length)).toEqual(strip(status("2k", "2k", "40")));
   expect(v.lines.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
   expect(upto(R.marks[endMark]).includes("\x1b[100m\x1b[97m❯ go")).toBe(true);
