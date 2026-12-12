@@ -39,6 +39,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let thought = "";
   let spinTick = 0;
   let wrote = false;
+  let replied = false;
   let retrying = "";
   let running = "";
   let markdown = createMarkdown();
@@ -100,9 +101,11 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     renderer.setLive(lines, cursor);
   };
   let gap = false;
+  let last: string | undefined;
   let started = false;
   const commit = (lines: string[], bar = false) => {
-    const out = gap || (bar && started) ? ["", ...lines] : lines;
+    const out = (gap || (bar && started)) && last !== "" ? ["", ...lines] : lines;
+    last = lines.at(-1);
     const { lines: next, cursor } = strip(out.flatMap((line) => wrap(line, terminal.columns)).length);
     renderer.commit(out, next, cursor);
     gap = bar;
@@ -116,6 +119,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const commitThought = () => {
     if (reasoning) commit([pc.dim(`thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
     if (reasoning) thought = reasoning;
+    if (reasoning) gap = true;
     reasoning = "";
   };
   const fail = (line: string) => {
@@ -139,6 +143,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (event.type === "notice") commit([pc.dim(event.text)]);
     else if (event.type === "text") {
       wrote = true;
+      replied = true;
       const rows = markdown.push(event.delta, terminal.columns).commit;
       if (rows.length) commit(rows);
       else draw();
@@ -187,6 +192,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       commit(rows.map((row) => look.bar(row + " ".repeat(Math.max(0, width - stringWidth(row))))), true);
       abortController = new AbortController();
       wrote = false;
+      replied = false;
       markdown = createMarkdown();
       const failure = await handleInput(text).then(
         () => undefined,
@@ -199,7 +205,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
         fail(errorMessage(failure));
       }
       flush();
-      if (abortController.signal.aborted) commit([pc.dim("  stopped by esc, the reply above is incomplete")]);
+      if (abortController.signal.aborted && replied) commit([pc.dim("  stopped by esc, the reply above is incomplete")]);
     }
     clearInterval(timer);
     busy = false;

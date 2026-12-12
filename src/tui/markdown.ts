@@ -1,6 +1,6 @@
 import { Lexer, type Token } from "marked";
 import stringWidth from "string-width";
-import { look, wrap, wrapWords } from "./renderer";
+import { look, settle, wrapWords } from "./renderer";
 
 export const escapeControls = (text: string) =>
   text.replace(/\t/g, "  ").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, (character) => "^" + String.fromCharCode(character.charCodeAt(0) ^ 64));
@@ -21,18 +21,60 @@ const inline = (tokens: Token[]): string =>
     })
     .join("");
 
+const runAt = (line: string, i: number) => /^\*+/.exec(line.slice(i))![0].length;
+
+const closerAt = (line: string, marker: string) => {
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") i++;
+    else if (line[i] === "`") {
+      if (marker === "`") return i;
+      const end = line.indexOf("`", i + 1);
+      if (end < 0) break;
+      i = end;
+    } else if (line[i] === "*" && marker !== "`") {
+      const run = runAt(line, i);
+      const after = line[i + run];
+      if (run === marker.length && (i === 0 || !/\s/.test(line[i - 1]!)) && (!after || /[\s\p{P}]/u.test(after))) return i;
+      i += run - 1;
+    }
+  }
+  return -1;
+};
+
+const unclosed = (line: string) => {
+  const open: string[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") i++;
+    else if (line[i] === "`") {
+      const end = line.indexOf("`", i + 1);
+      if (end < 0) return [...open, "`"];
+      i = end;
+    } else if (line[i] === "*") {
+      const run = runAt(line, i);
+      const marker = run > 1 ? "**" : "*";
+      const before = line[i - 1];
+      const after = line[i + run];
+      if (open.includes(marker) && before && !/\s/.test(before)) open.splice(open.lastIndexOf(marker));
+      else if (after && /[\p{L}\p{N}]/u.test(after) && (!before || !/[\p{L}\p{N}]/u.test(before))) open.push(marker);
+      i += run - 1;
+    }
+  }
+  return open;
+};
+
 const close = (text: string, orphans: string[]) => {
   let line = text;
+  const left: string[] = [];
   for (const marker of orphans) {
-    const start = line.trimStart();
-    if (start.startsWith(marker) && /^[\s.,;:!?)]|^$/.test(start.slice(marker.length))) line = start.slice(marker.length).trimStart();
+    const at = closerAt(line, marker);
+    if (at < 0) left.push(marker);
+    else {
+      line = line.slice(0, at) + line.slice(at + marker.length);
+      if (!at) line = line.trimStart();
+    }
   }
-  const outside = line.replace(/`[^`]*`/g, "");
-  const closed: string[] = [];
-  if ((line.match(/`/g) ?? []).length % 2) closed.push("`");
-  if ((outside.match(/\*\*/g) ?? []).length % 2) closed.push("**");
-  if ((outside.replace(/\*\*/g, "").match(/(?<! )\*(?! )/g) ?? []).length % 2) closed.push("*");
-  return { text: closed.length ? line.trimEnd() + closed.join("") : line, closed };
+  const closed = unclosed(line);
+  return { text: closed.length ? line.trimEnd() + [...closed].reverse().join("") : line, closed: [...left, ...closed] };
 };
 
 const styled = (text: string, orphans: string[]) => {
@@ -49,8 +91,9 @@ const render = (source: string, state: State, width: number) => {
   if (/^\s*```/.test(line)) next.fence = !state.fence;
   else if (state.fence) {
     kind = "fence";
-    const parts = wrap(line, Math.max(1, width - 4));
-    body("  " + look.gutter, "  " + look.gutter, parts);
+    const indent = /^\s*/.exec(line)![0];
+    const parts = wrapWords(line.slice(indent.length), Math.max(1, width - 4 - indent.length));
+    body("  " + look.gutter, "  " + look.gutter, parts.length ? [indent + parts[0], ...parts.slice(1)] : [indent]);
   } else if (!line.trim()) next.gap = state.started;
   else {
     const heading = /^#{1,6}\s+(.*)$/.exec(line);
@@ -82,7 +125,7 @@ const render = (source: string, state: State, width: number) => {
 const place = (rows: string[], kind: string, state: State, next: State) => {
   if (rows.length) {
     if (state.started && (state.gap || kind !== state.kind)) rows.unshift("");
-    if (!state.marked && kind !== "fence") {
+    if (!state.marked) {
       const first = rows.findIndex((row) => row !== "");
       rows[first] = look.assistant + rows[first]!.slice(2);
       next.marked = true;
@@ -126,7 +169,7 @@ const layoutTable = (sources: string[], width: number) => {
       });
       return "  " + border(look.table.bar) + parts.join(border(look.table.bar)) + border(look.table.bar);
     });
-  const wrapped = grid.map((row) => row.map((text, c) => (text ? wrapWords(text, sizes[c]!) : [""])));
+  const wrapped = grid.map((row) => row.map((text, c) => (text ? settle(wrapWords(text, sizes[c]!)) : [""])));
   return [
     edge(look.table.tl, look.table.tm, look.table.tr),
     ...lines(wrapped[0]!, true),

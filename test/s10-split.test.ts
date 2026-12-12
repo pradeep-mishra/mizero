@@ -130,7 +130,7 @@ test("path 5: the reply cut at those points gives the same screen text as the re
 test("path 5: the final screen shows no '**', backtick or '|---|' outside code rows, and the table is drawn", () => {
   for (const r of [whole, cut]) {
     const rows = block(r);
-    expect(rows.filter((l) => !l.startsWith("  │ ")).join("\n")).not.toMatch(/\*\*|`|\|---\|/);
+    expect(rows.filter((l) => !/^(?:● | {2})│ /.test(l)).join("\n")).not.toMatch(/\*\*|`|\|---\|/);
     expect(rows.some((l) => /^ {2}┌/.test(l))).toBe(true);
     expect(rows.some((l) => l.startsWith("● Intro with bold and italic and code here."))).toBe(true);
   }
@@ -197,7 +197,7 @@ test("gen-split: 200 seeded replies give the same committed rows on random cut p
     const split = drain(src, width, cuts);
     expect(split.live, `case ${i}`).toEqual([]);
     expect(split.rows, `case ${i} width ${width} cuts ${cuts}`).toEqual(whole.rows);
-    const text = whole.rows.map((row) => row.replace(/\x1b\[[\d;]*m/g, "")).filter((row) => !row.startsWith("  │ "));
+    const text = whole.rows.map((row) => row.replace(/\x1b\[[\d;]*m/g, "")).filter((row) => !/^(?:● | {2})│ /.test(row));
     expect(text.join("\n"), `case ${i}`).not.toMatch(/\*\*|`|\|---\|/);
   }
 }, 60000);

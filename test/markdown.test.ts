@@ -21,7 +21,7 @@ const run = async (src: string, width = 40, cuts: number[] = []) => {
 
 const plain = (row: string) => row.replace(/\x1b\[[\d;]*m/g, "");
 const plains = (rows: string[]) => rows.map(plain);
-const gutterRow = /^ {2}│ /;
+const gutterRow = /^(?:● | {2})│ /;
 
 const cellsOf = (row: string) => {
   const on = new Set<number>();

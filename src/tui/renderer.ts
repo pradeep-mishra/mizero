@@ -65,7 +65,7 @@ const slotOfOpen = (code: number) =>
 const slotOfClose: Record<string, string> = { 22: "weight", 23: "italic", 24: "underline", 39: "color", 49: "background" };
 const closer: Record<string, number> = { weight: 22, italic: 23, underline: 24, color: 39, background: 49 };
 
-function settle(rows: string[]) {
+export function settle(rows: string[]) {
   const open = new Map<string, string[]>();
   return rows.map((row) => {
     const prefix = [...open.values()].flat().join("");
