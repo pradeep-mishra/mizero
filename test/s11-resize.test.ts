@@ -293,3 +293,39 @@ test("in a window of 5 rows the confirm prompt is never dropped while a command 
   expect(visible.at(-1)).toContain("/400k");
   expect(visible.at(-2)).toBe("─".repeat(100));
 });
+
+const confirmWhileWaiting = async (cols: number, typing: Spec[]) => {
+  const slow: Step = {};
+  const h = await createHarness([slow, { text: "end" }]);
+  hs.push(h);
+  Object.assign(slow, { delayMs: 1500, ...call("call_1", { command: "echo hi", description: "Say hi" }) });
+  const steps: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }, ...typing, { until: "run this command?", after: 800 }, { send: "n" }, { until: "end", after: 300 }];
+  const r = await drive(h, { bin: "env", args: [...term, "--confirm"], cols, rows: 5, timeoutMs: 20000, steps });
+  const mark = steps.findIndex((step) => step.until === "run this command?");
+  const bytes = Buffer.from(r.stdout).subarray(0, r.marks[mark] ?? undefined).toString();
+  const v = screen(bytes, cols, 5);
+  while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+  return v.lines;
+};
+
+const expectPromptAboveStrip = (lines: string[], cols: number) => {
+  const n = lines.length;
+  expect(lines[n - 5]!.startsWith("run this command? [y/N]")).toBe(true);
+  expect(stringWidth(lines[n - 5]!)).toBeLessThanOrEqual(cols);
+  expect(lines[n - 4]).toBe("─".repeat(cols));
+  expect(lines[n - 2]).toBe("─".repeat(cols));
+  expect(lines[n - 1]).toContain("/400k");
+};
+
+test("at 100x5 with two input rows typed while waiting the confirm prompt shows as one row above the strip", { timeout: 40000 }, async () => {
+  const lines = await confirmWhileWaiting(100, [{ send: "a" }, { after: 100, send: "\x1b\r" }, { after: 100, send: "b" }]);
+  expectPromptAboveStrip(lines, 100);
+  expect(lines[lines.length - 3]!.startsWith("❯") || lines[lines.length - 3]!.startsWith("  ")).toBe(true);
+  expect(lines[lines.length - 3]!.slice(2)).toBe("b");
+});
+
+test("at 30x5 with empty input the confirm prompt shows as one row above the strip, cut to fit", { timeout: 40000 }, async () => {
+  const lines = await confirmWhileWaiting(30, []);
+  expectPromptAboveStrip(lines, 30);
+  expect(lines[lines.length - 3]).toBe("❯");
+});

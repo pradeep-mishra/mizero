@@ -257,6 +257,16 @@ test("no write clears the whole screen or resets all styles", () => {
   }
 });
 
+test("on a width change the old live rows are rewrapped, erased and redrawn with no duplicate or leftover row", () => {
+  const out = fake(20, 12);
+  const r = createRenderer(out);
+  r.commit(["committed"]);
+  r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
+  out.columns = 10;
+  r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
+  expect(view(out).lines).toEqual(["committed", "aaaaaaaaaa", "aaaaaaaaaa", "bbbbbbbbbb", "bbbbbbbbbb", "status"]);
+});
+
 test("a paragraph token frame stays under 1 KB at 100 and 300 columns", () => {
   for (const columns of [100, 300]) {
     const out = fake(columns, 46);

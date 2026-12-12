@@ -53,9 +53,10 @@ test("--resume prints one dim resumed row above the strip", () => {
   const full = `resumed session ${id} · ${/ · (\d+) turns/.exec(row)?.[1]} turns · ${work}`;
   expect(row.startsWith(`resumed session ${id} · `)).toBe(true);
   expect(row).toMatch(/ · \d+ turns · /);
-  expect(row).toBe(stringWidth(full) <= 100 ? full : row);
-  if (stringWidth(full) > 100) {
+  if (stringWidth(full) <= 100) expect(row).toBe(full);
+  else {
     expect(row.endsWith("…")).toBe(true);
+    expect(full.startsWith(row.slice(0, -1))).toBe(true);
     expect(stringWidth(row)).toBeLessThanOrEqual(100);
   }
   expect(v.lines[n - 4]).toBe("─".repeat(100));
@@ -72,3 +73,32 @@ test("at 40 columns the resumed row is cut to one row with an ellipsis", () => {
   expect(stringWidth(v.lines[n - 5]!)).toBeLessThanOrEqual(40);
   expect(v.lines[n - 4]).toBe("─".repeat(40));
 });
+
+test("a wide character straddling the cut edge ends the row there and adds no later narrow character", async () => {
+  const wideHarness = await createHarness([{ text: "first answer" }]);
+  try {
+    const folder = "abcdefg中ijkl";
+    mkdirSync(join(wideHarness.work, folder));
+    const inFolder = ["-c", 'cd "$1" && exec "$0" "${@:2}"'];
+    await wideHarness.run([...inFolder, process.env.MIZERO_BIN!, folder, "-p", "first"], { bin: "bash", timeoutMs: 15000 });
+    const sessionId = readdirSync(join(wideHarness.home, ".mizero", "sessions"))[0]!;
+    const cwd = realpathSync(join(wideHarness.work, folder));
+    const first = `resumed session ${sessionId} · 1 turns · ${cwd}`;
+    const prefix = first.slice(0, first.indexOf("中"));
+    const cols = stringWidth(prefix) + 2;
+    const r = await drive(wideHarness, {
+      bin: "env",
+      args: ["TERM=xterm-256color", "bash", "-c", 'cd "$1" && exec "$0" --resume', process.env.MIZERO_BIN!, join(wideHarness.work, folder)],
+      cols,
+      rows: 12,
+      timeoutMs: 12000,
+      steps: [{ until: "❯ ", after: 500 }],
+    });
+    const v = screen(Buffer.from(r.stdout).subarray(0, r.marks[0]).toString(), cols, 12);
+    while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+    expect(v.lines).toHaveLength(5);
+    expect(v.lines[0]).toBe(prefix + "…");
+  } finally {
+    await wideHarness.cleanup();
+  }
+}, 40000);
