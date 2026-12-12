@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import pc from "picocolors";
 import stringWidth from "string-width";
+import { estimate } from "../agent/compact";
 import type { AgentEvent } from "../agent/events";
 import { compactNow, errorMessage, type Session, submit } from "../agent/loop";
 import { formatTokens } from "../agent/status";
@@ -38,6 +39,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let thought = "";
   let spinTick = 0;
   let wrote = false;
+  let retrying = "";
   let running = "";
   let markdown = createMarkdown();
   const cut = (text: string, width: number) => {
@@ -64,7 +66,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     return pc.dim(cut(text(), width));
   };
   const activity = (width: number) => {
-    const label = running ? `running ${running}` : reasoning ? `thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens` : wrote ? "writing…" : "waiting for the model…";
+    const label = running ? `running ${running}` : retrying ? retrying : reasoning ? `thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens` : wrote ? "writing…" : "waiting for the model…";
     return pc.dim(cut(`${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
   };
   const prompt = (width: number) => {
@@ -112,12 +114,17 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   };
   const fail = (line: string) => commit([`${pc.bold(pc.red("error:"))} ${line}`]);
   const onEvent = (event: AgentEvent) => {
+    if (event.type !== "retry") retrying = "";
     if (event.type === "reasoning") return (reasoning += event.delta), draw();
     if (event.type === "retry") {
       reasoning = "";
+      const shown = wrote;
+      if (shown) flush();
       markdown = createMarkdown();
       wrote = false;
-      return commit([pc.dim(`retrying (attempt ${event.attempt + 1})`)]);
+      if (shown) commit([pc.dim(`retrying (attempt ${event.attempt + 1})`)]);
+      if (event.status) retrying = `the model server is busy (${event.status}), retry ${event.attempt} of 4 in ${Math.ceil(event.waitMs / 1000)}s`;
+      return draw();
     }
     commitThought();
     if (event.type === "notice") commit([pc.dim(event.text)]);
@@ -149,7 +156,11 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   };
   const handleInput = async (text: string) => {
     const [name, arg] = [text.split(" ")[0], text.slice(text.indexOf(" ") + 1).trim()];
-    if (name === "/compact") return compactNow(session, onEvent, abortController.signal);
+    if (name === "/compact") {
+      await compactNow(session, onEvent, abortController.signal);
+      used = Math.round(estimate(session.system, session.messages));
+      return;
+    }
     if (name === "/model" && (!text.includes(" ") || !arg)) return fail("/model needs a model name, for example: /model anthropic/claude-opus-5.5");
     if (name === "/model") return void (session.model = session.meta.model = arg);
     if (name === "/clear") {

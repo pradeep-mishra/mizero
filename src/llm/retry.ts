@@ -2,7 +2,7 @@ import { ProviderError } from "./types";
 
 export const MAX_TRIES = 5;
 export const EMPTY_TRIES = 4;
-export type RetryInfo = { kind: string; attempt: number; waitMs: number };
+export type RetryInfo = { kind: string; attempt: number; waitMs: number; status?: number };
 const MAX_RETRY_AFTER_MS = 30000;
 
 export async function withRetry<T>(
@@ -26,7 +26,7 @@ export async function withRetry<T>(
         : retryAfterMs !== undefined && retryAfterMs >= 0 && retryAfterMs <= MAX_RETRY_AFTER_MS
           ? retryAfterMs
           : 500 * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5);
-      options.onRetry?.({ kind: error.kind, attempt, waitMs });
+      options.onRetry?.({ kind: error.kind, attempt, waitMs, status: empty ? undefined : error.status });
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           options.signal.removeEventListener("abort", onAbort);
