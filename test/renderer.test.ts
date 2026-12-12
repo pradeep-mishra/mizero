@@ -420,3 +420,87 @@ test("commit with no rows and nothing changed writes nothing", () => {
   r.commit([]);
   expect(out.writes).toHaveLength(writes);
 });
+
+const sgrRows = (bytes: string) =>
+  bytes
+    .replace(/\x1b\[[?\d;]*[A-LN-Za-ln-z]/g, "")
+    .split(/\r\n|\r|\n/)
+    .filter((p) => p !== "");
+
+const stateAt = (row: string) => {
+  const on = new Set<number>();
+  let first: number[] | undefined;
+  for (const part of row.split(/(\x1b\[[\d;]*m)/)) {
+    const m = part.match(/^\x1b\[([\d;]*)m$/);
+    if (!m) {
+      if (part && !first) first = [...on];
+      continue;
+    }
+    for (const code of m[1]!.split(";").map(Number)) {
+      if (code === 22) (on.delete(1), on.delete(2));
+      else if (code === 23) on.delete(3);
+      else if (code === 24) on.delete(4);
+      else if (code === 39) [...on].filter((c) => (c >= 30 && c <= 37) || (c >= 90 && c <= 97)).forEach((c) => on.delete(c));
+      else if (code === 49) [...on].filter((c) => (c >= 40 && c <= 47) || (c >= 100 && c <= 107)).forEach((c) => on.delete(c));
+      else on.add(code);
+    }
+  }
+  return { first: first ?? [], last: [...on] };
+};
+
+const leaks = (code: number, closer: number) => {
+  const out = fake(10, 24);
+  createRenderer(out).commit([`\x1b[${code}m${"x".repeat(25)}\x1b[${closer}m`]);
+  const rows = sgrRows(out.bytes);
+  const problems: string[] = [];
+  if (rows.length !== 3) problems.push(`rows ${rows.length}`);
+  rows.forEach((row, i) => {
+    const s = stateAt(row);
+    if (!s.first.includes(code)) problems.push(`row ${i} starts without ${code}`);
+    if (s.last.includes(code)) problems.push(`row ${i} ends inside ${code}`);
+  });
+  return problems;
+};
+
+test("settle: a wrapped SGR 36 span is closed at the end of each row and re-opened on the next", () => {
+  expect(leaks(36, 39)).toEqual([]);
+});
+
+test("settle: every foreground 30 to 37 and 90 to 97 and background 40 to 47 and 100 to 107 span leaks nothing across wrapped rows", () => {
+  const found: string[] = [];
+  for (const c of [...Array.from({ length: 8 }, (_, i) => 30 + i), ...Array.from({ length: 8 }, (_, i) => 90 + i)]) found.push(...leaks(c, 39).map((p) => `fg ${c}: ${p}`));
+  for (const c of [...Array.from({ length: 8 }, (_, i) => 40 + i), ...Array.from({ length: 8 }, (_, i) => 100 + i)]) found.push(...leaks(c, 49).map((p) => `bg ${c}: ${p}`));
+  expect(found).toEqual([]);
+});
+
+test("settle: foreground, background, bold, italic and underline open together all close at each wrapped row end and re-open", () => {
+  const out = fake(10, 24);
+  createRenderer(out).commit([`\x1b[1m\x1b[3m\x1b[4m\x1b[36m\x1b[102m${"y".repeat(25)}\x1b[49m\x1b[39m\x1b[24m\x1b[23m\x1b[22m`]);
+  const rows = sgrRows(out.bytes);
+  expect(rows).toHaveLength(3);
+  rows.forEach((row, i) => {
+    const s = stateAt(row);
+    expect(s.last, `row ${i} ends open`).toEqual([]);
+    expect([...s.first].sort((a, b) => a - b), `row ${i} starts`).toEqual([1, 3, 4, 36, 102]);
+  });
+});
+
+test("settle: a row that ends after a span closed carries no re-opened colour into the next row", () => {
+  const out = fake(10, 24);
+  createRenderer(out).commit([`\x1b[36m${"a".repeat(10)}\x1b[39m${"b".repeat(10)}`]);
+  const rows = sgrRows(out.bytes);
+  expect(rows).toHaveLength(2);
+  expect(stateAt(rows[1]!).first).toEqual([]);
+  expect(stateAt(rows[0]!).last).toEqual([]);
+});
+
+test("look holds the fence gutter and the assistant marker as the design language values", () => {
+  expect(look.assistant).toBe("● ");
+  expect(look.gutter).toBe("\x1b[2m│ \x1b[22m");
+  expect(look.bullet).toBe("- ");
+  expect(look.nested).toBe("◦ ");
+  expect(look.hang).toBe(2);
+  expect(look.code("c")).toBe("\x1b[34mc\x1b[39m");
+  expect(look.link("l")).toBe("\x1b[34m\x1b[4ml\x1b[24m\x1b[39m");
+  expect(look.heading("h")).toBe("\x1b[1mh\x1b[22m");
+});
