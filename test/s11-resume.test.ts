@@ -1,7 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { estimate } from "../src/agent/compact";
+import { formatTokens } from "../src/agent/status";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
 
@@ -105,3 +107,23 @@ test("a wide character straddling the cut edge ends the row there and adds no la
     await wideHarness.cleanup();
   }
 }, 40000);
+
+const stored = () => {
+  const system = (JSON.parse(h.server.requests[0]!.body).messages as { role: string; content: string }[]).find((m) => m.role === "system")!.content;
+  const messages = JSON.parse(readFileSync(join(h.home, ".mizero", "sessions", id, "transcript.json"), "utf8"));
+  return formatTokens(Math.round(estimate(system, messages)));
+};
+
+test("--resume shows the context figure of the stored session's system prompt and messages, above 0 and not 0/400k", () => {
+  const figure = stored();
+  expect(Number.parseFloat(figure)).toBeGreaterThan(0);
+  const status = view(wide, 100, 46).lines.at(-1)!;
+  expect(status.startsWith("0/400k")).toBe(false);
+  expect(status.startsWith(`${figure}/400k · `)).toBe(true);
+});
+
+test("at 40 columns the resumed status still leads with the stored session's context figure", () => {
+  const status = view(narrow, 40, 12).lines.at(-1)!;
+  expect(status.startsWith("0/400k")).toBe(false);
+  expect(status.startsWith(`${stored()}/400k`)).toBe(true);
+});
