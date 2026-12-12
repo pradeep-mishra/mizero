@@ -24,6 +24,9 @@ export function wrap(line: string, cols: number) {
   return [...rows, current];
 }
 
+const accentColor = 63;
+const accent = (text: string) => (pc.isColorSupported ? `\x1b[38;5;${accentColor}m${text}\x1b[${closer.color}m` : text);
+
 export const look = {
   assistant: "● ",
   prompt: "❯ ",
@@ -40,9 +43,9 @@ export const look = {
   underline: pc.underline,
   red: pc.red,
   yellow: pc.yellow,
-  blue: pc.blueBright,
-  link: (text: string) => pc.blueBright(pc.underline(text)),
-  code: pc.blueBright,
+  blue: accent,
+  link: (text: string) => accent(pc.underline(text)),
+  code: accent,
   heading: pc.bold,
   spinner: Array.from("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"),
   ellipsis: "…",
@@ -69,8 +72,8 @@ export function settle(rows: string[]) {
   const open = new Map<string, string[]>();
   return rows.map((row) => {
     const prefix = [...open.values()].flat().join("");
-    for (const [, code] of row.matchAll(/\x1b\[(\d+)m/g)) {
-      const opened = slotOfOpen(Number(code));
+    for (const [, code] of row.matchAll(/\x1b\[(\d+(?:;5;\d+)?)m/g)) {
+      const opened = code!.startsWith("38;5;") ? "color" : slotOfOpen(Number(code));
       const closed = slotOfClose[code!];
       if (opened) open.set(opened, [...(opened === "weight" ? (open.get(opened) ?? []) : []), `\x1b[${code}m`]);
       else if (closed) open.delete(closed);
