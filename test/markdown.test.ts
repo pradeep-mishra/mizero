@@ -951,15 +951,17 @@ const inOrder = (shown: string, source: string) => {
   return true;
 };
 
-test("gen-order: 300 seeded paragraphs with a marker carried over a line break show each row as its source line with characters only removed, in order", async () => {
-  const lone = [" * ", " *.ts ", " **/*.ts ", " `x` ", " ` ", " *a* ", " **b** ", " a *b ", " *", " `c "];
-  for (let i = 0; i < 300; i++) {
+test("gen-order: 400 seeded paragraphs, with or without a marker carried over a line break and with marker-only lines, show each row as its source line with characters only removed, in order", async () => {
+  const lone = [" * ", " *.ts ", " **/*.ts ", " `x` ", " ` ", " *a* ", " **b** ", " a *b ", " *", " `c ", "****b** ", "*****a* ", " ***x "];
+  for (let i = 0; i < 400; i++) {
     const r = rng(50000 + i);
-    const open = ["*", "**", "***", "`", "*`", "**`"][Math.floor(r() * 6)]!;
+    const open = ["", "*", "**", "***", "`", "*`", "**`"][Math.floor(r() * 7)]!;
     const piece = () => lone[Math.floor(r() * lone.length)]!;
     const lines = [
       `${pick(r)} ${open}${pick(r)}${piece()}${pick(r)}`,
-      ...Array.from({ length: 1 + Math.floor(r() * 2) }, () => `${pick(r)}${piece()}${pick(r)}${piece()}${pick(r)}`),
+      ...Array.from({ length: 1 + Math.floor(r() * 2) }, () =>
+        r() < 0.2 ? ["**`", "*`", "****`"][Math.floor(r() * 3)]! : `${pick(r)}${piece()}${pick(r)}${piece()}${pick(r)}`,
+      ),
     ];
     const src = `${lines.join("\n")}\n`;
     const { rows } = await run(src, 300, cutsFor(r, src.length));
@@ -968,3 +970,20 @@ test("gen-order: 300 seeded paragraphs with a marker carried over a line break s
     shown.forEach((row, n) => expect(inOrder(row, lines[n]!), `case ${i} row ${n}: ${JSON.stringify(src)} -> ${JSON.stringify(row)}`).toBe(true));
   }
 }, 60000);
+
+test("a line with nothing carried keeps the user's stars in place, and a line of only markers stays visible", async () => {
+  for (const [src, rows] of [
+    ["a****beta** text\n", ["● a****beta** text"]],
+    ["word*****a* rest\n", ["● word*****a* rest"]],
+    ["***x [y *z](http://u)\n", ["● ***x y *z (http://u)"]],
+    ["**Note** ***[a *b](http://u)\n", ["● Note ***a *b (http://u)"]],
+    ["./ . ~ 中文beta****b** .ts\n", ["● ./ . ~ 中文beta****b** .ts"]],
+    ["**`\nnext line\n", ["● **", "  next line"]],
+    ["*`\n", ["● *"]],
+    ["1. ****`\n", ["● 1. ****"]],
+    ["a *b\n****`\n", ["● a b", "  ****"]],
+    ["a **b\n**\n", ["● a b"]],
+  ] as const) {
+    expect(plains((await run(src, 60)).rows), src).toEqual(rows);
+  }
+});
