@@ -14,6 +14,7 @@ const auth401: Step = { status: 401, body: '{"error":{"message":"No auth credent
 const start: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }];
 const finish: Spec[] = [{ after: 300, send: "/exit" }, { after: 300, send: "\r" }];
 
+const tool = (): Step => ({ text: "first part", toolCalls: [{ id: "call_1", name: "bash", arguments: JSON.stringify({ command: "echo hi", description: "Say hi" }) }] });
 const hs: H[] = [];
 const go = async (script: Step[], steps: Spec[]) => {
   const h = await createHarness(script);
@@ -30,14 +31,18 @@ const lines = (c: { r: D }, mark: number) => {
 let afterError: Awaited<ReturnType<typeof go>>;
 let afterModel: Awaited<ReturnType<typeof go>>;
 let thought: Awaited<ReturnType<typeof go>>;
+let toolThought: Awaited<ReturnType<typeof go>>;
+let toolReply: Awaited<ReturnType<typeof go>>;
 let early: Awaited<ReturnType<typeof go>>;
 
 beforeAll(async () => {
-  [afterError, afterModel, thought, early] = await Promise.all([
+  [afterError, afterModel, thought, early, toolThought, toolReply] = await Promise.all([
     go([auth401, { text: "fine" }], [...start, { until: "error:", after: 600 }, { send: "again" }, { after: 300, send: "\r" }, { until: "● fine", after: 400 }, ...finish]),
     go([{ text: "fine" }], [{ until: "❯ ", after: 400 }, { send: "/model" }, { after: 300, send: "\r" }, { until: "error:", after: 600 }, { send: "again" }, { after: 300, send: "\r" }, { until: "● fine", after: 400 }, ...finish]),
     go([{ reasoning: "think about it for a while", text: "answer" }], [...start, { until: "● answer", after: 500 }, ...finish]),
     go([{ text: "late", delayMs: 6000 }], [...start, { until: "waiting for the model", after: 300 }, { send: "\x1b" }, { after: 1500 }, ...finish]),
+    go([tool(), { reasoning: "think about it for a while", text: "final answer" }], [...start, { until: "● final answer", after: 500 }, ...finish]),
+    go([tool(), { text: "final answer" }], [...start, { until: "● final answer", after: 500 }, ...finish]),
   ]);
 }, 120000);
 
@@ -96,4 +101,31 @@ test("DL 31: Esc before any reply row commits no stopped line and leaves the idl
   expect(l.at(-3)).toBe("❯");
   expect(early.r.stdout.includes("stopped by esc")).toBe(false);
   expect(early.r.exit).toBe(0);
+});
+
+const toolRows = (l: string[]) => {
+  const a = l.indexOf("● first part");
+  const b = l.findIndex((x) => x.startsWith("● Say hi"));
+  const c = l.findIndex((x) => /^ {2}\[exit 0, /.test(x));
+  expect([a, b, c].every((k) => k >= 0), JSON.stringify(l)).toBe(true);
+  return { a, b, c };
+};
+
+test("DL 8: exactly one blank row between a reply and the tool block, and between the tool block and the thought line", () => {
+  const l = lines(toolThought, toolThought.r.marks.length - 3);
+  const { a, b, c } = toolRows(l);
+  expect(b - a).toBe(2);
+  expect(l[a + 1]).toBe("");
+  expect(l[c + 1]).toBe("");
+  expect(l[c + 2]).toMatch(/^thought for \d+ tokens/);
+  expect(l[c + 3]).toBe("");
+  expect(l[c + 4]).toBe("● final answer");
+});
+
+test("DL 8: exactly one blank row between the tool block and the next reply", () => {
+  const l = lines(toolReply, toolReply.r.marks.length - 3);
+  const { a, b, c } = toolRows(l);
+  expect(b - a).toBe(2);
+  expect(l[c + 1]).toBe("");
+  expect(l[c + 2]).toBe("● final answer");
 });

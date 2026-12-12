@@ -1,3 +1,4 @@
+import { Lexer, type Token } from "marked";
 import stringWidth from "string-width";
 import { expect, test } from "vitest";
 
@@ -746,4 +747,53 @@ test("a reply opening with a fence has the first row '● │ code' and the late
 test("a reply of only code has '●' on its first row", async () => {
   const { rows } = await run("```\nlet a = 1\nlet b = 2\n```\n", 40);
   expect(plains(rows)).toEqual(["● │ let a = 1", "  │ let b = 2"]);
+});
+
+const visible = (tokens: Token[]): string =>
+  tokens
+    .map((t) => {
+      if (t.type === "escape" || t.type === "codespan") return (t as { text: string }).text;
+      const inner = (t as { tokens?: Token[] }).tokens;
+      if (inner) return visible(inner);
+      return (t as { text?: string }).text ?? t.raw;
+    })
+    .join("");
+const oracle = (src: string) => visible(new Lexer().lex(src)).replace(/\s+/g, "");
+
+test("a marker that spans two lines resolves with no raw marker, whatever sits next to it", async () => {
+  for (const src of ["这是**重要的\n内容**结束\n", "中文*强调\n文本*结束\n", "***x\ny*** end\n", '*"quoted\nend"* x\n', "foo**bar\nbaz** qux\n"]) {
+    const { rows } = await run(src, 40);
+    expect(plains(rows).join("\n"), src).not.toContain("*");
+    expect(flat(rows), src).toBe(oracle(src));
+  }
+});
+
+test("gen-cross: 200 seeded markers across a line break with CJK, punctuation and 3-star neighbours show the text marked itself renders", async () => {
+  let used = 0;
+  for (let i = 0; i < 3000 && used < 200; i++) {
+    const r = rng(30000 + i);
+    const stars = "*".repeat(1 + Math.floor(r() * 3));
+    const before = ["", " ", "字", "(", '"'][Math.floor(r() * 5)]!;
+    const open = ["x", "字", '"', "("][Math.floor(r() * 4)]!;
+    const close = ["y", "字", '"', ")"][Math.floor(r() * 4)]!;
+    const after = ["", " ", "字", ".", ")"][Math.floor(r() * 5)]!;
+    const cjk = r() < 0.4;
+    const w = () => (cjk ? "文本" : pick(r));
+    const src = `${w()}${before}${stars}${open}${w()}\n${w()}${close}${stars}${after}${w()}\n`;
+    const want = oracle(src);
+    if (want.includes("*")) continue;
+    used++;
+    const width = 20 + Math.floor(r() * 281);
+    const { rows } = await run(src, width, cutsFor(r, src.length));
+    expect(flat(rows), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(want);
+  }
+  expect(used).toBe(200);
+}, 60000);
+
+test("a carried marker never crosses a block boundary: the user's '*' survives in the next block", async () => {
+  const rowOf = async (src: string, row: string) => expect(plains((await run(src, 40)).rows), src).toContain(row);
+  await rowOf("Use *args\n\nthen the kwargs* rule\n", "  then the kwargs* rule");
+  await rowOf("# Head *x\nfoo* bar\n", "  foo* bar");
+  await rowOf("*open\n```\ncode*\n```\ntext* here\n", "  text* here");
+  await rowOf("*open\n```\ncode*\n```\ntext* here\n", "  │ code*");
 });
