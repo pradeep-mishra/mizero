@@ -1019,3 +1019,15 @@ test("inline code and link text are 256-colour blue (SGR 38;5;63) and no SGR 34 
   expect(codes(rows)).not.toContain("34");
   expect(codes(rows)).not.toContain("94");
 });
+
+test("every character of a link's text is colour 63 and underlined, also after an inner code span closes its colour", async () => {
+  const { rows } = await run("see [a `b` c](https://e.co) now\n", 80);
+  const { cells } = cellsOf(rows.find((row) => plain(row).includes("a b c"))!);
+  const at = cells.map((x) => x.ch).join("").indexOf("a b c");
+  expect(at).toBeGreaterThan(0);
+  for (let k = 0; k < 5; k++) {
+    expect(cells[at + k]!.on, `char ${k}`).toContain("38;5;63");
+    expect(cells[at + k]!.on, `char ${k}`).toContain("4");
+  }
+  expect(cells[at + 4]!.on).toBe("4,38;5;63");
+});
