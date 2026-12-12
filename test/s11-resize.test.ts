@@ -356,7 +356,8 @@ test("at 40x12 the confirm prompt takes two rows above the strip: the lead holdi
   expect(i).toBeGreaterThanOrEqual(0);
   expect(lines[i]).toBe(lead);
   expect(lines[i + 1]).toBe(hint);
-  expect(i + 1).toBeLessThan(lines.length - 4);
+  expect(i + 1).toBe(lines.length - 5);
+  expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
   expectStrip(lines, 40);
 });
 
@@ -387,4 +388,21 @@ test("at 40x5 the hint row gives way and only the lead shows above the strip wit
   expect(lines.some((l) => l.startsWith("enter or n"))).toBe(false);
   expect(lines[n - 3]).toBe("❯");
   expectStrip(lines, 40);
+});
+
+test("at 40x7 with empty input the lead and the hint sit directly above the top rule with no spinner row", { timeout: 40000 }, async () => {
+  const lines = await confirmWhileWaiting(40, [], 7);
+  const n = lines.length;
+  expect(lines[n - 6]).toBe(lead);
+  expect(lines[n - 5]).toBe(hint);
+  expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
+  expectStrip(lines, 40);
+});
+
+test("at 100x46 the prompt row sits directly above the top rule with no blank or spinner row between", { timeout: 40000 }, async () => {
+  const lines = await confirmWhileWaiting(100, [], 46);
+  const n = lines.length;
+  expect(lines[n - 5]).toBe(`${lead} ${hint}`);
+  expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
+  expectStrip(lines, 100);
 });
