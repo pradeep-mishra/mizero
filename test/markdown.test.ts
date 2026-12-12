@@ -657,3 +657,93 @@ test("escapeControls keeps its job: tab to two spaces, control bytes as carets",
   expect(escapeControls("\x1b[31mred\x1b[0m")).toBe("^[[31mred^[[0m");
   expect(escapeControls("\x07\r")).toBe("^G^M");
 });
+
+const flat = (rows: string[]) => plains(rows).join("").replace(/●/g, "").replace(/\s+/g, "");
+
+test("a marker opened mid-line and closed at the next line's start or middle leaves no raw marker and no extra marker", async () => {
+  for (const [src, text] of [
+    ["this is *italic\nstill* and more\n", "thisisitalicstillandmore"],
+    ["**Note: this spans\ntwo lines** and more\n", "Note:thisspanstwolinesandmore"],
+  ] as const) {
+    const { rows } = await run(src, 40);
+    expect(plains(rows).join("\n"), src).not.toContain("*");
+    expect(flat(rows), src).toBe(text);
+  }
+});
+
+test("the marker pass keeps the reply's own text: a glob, a spaced '**', escaped stars and a bullet with 'a*b'", async () => {
+  for (const [src, text] of [
+    ["use glob src/*.ts here\n", "useglobsrc/*.tshere"],
+    ["x ** 2 is square\n", "x**2issquare"],
+    ["a \\*not\\* b\n", "a*not*b"],
+    ["* a*b\n", "-a*b"],
+  ] as const) {
+    const { rows } = await run(src, 40);
+    expect(flat(rows), src).toBe(text);
+  }
+});
+
+test("gen-literal: 200 seeded replies of lone stars, globs, escaped stars, intraword stars, bullets and cross-line closers keep their text and show no marker that closed", async () => {
+  for (let i = 0; i < 200; i++) {
+    const r = rng(20000 + i);
+    const width = 20 + Math.floor(r() * 281);
+    const w = () => pick(r);
+    const paragraphs: string[] = [];
+    const wanted: string[] = [];
+    const closed: boolean[] = [];
+    for (let b = 0; b < 2 + Math.floor(r() * 5); b++) {
+      const [a, c, d, e, f] = [w(), w(), w(), w(), w()];
+      const k = Math.floor(r() * 8);
+      if (k === 0) (paragraphs.push(`${a} * ${c} ** ${d}`), wanted.push(`${a}*${c}**${d}`), closed.push(false));
+      else if (k === 1) (paragraphs.push(`use ${a} src/*.${c} ${d}`), wanted.push(`use${a}src/*.${c}${d}`), closed.push(false));
+      else if (k === 2) (paragraphs.push(`${a} \\*${c}\\* ${d}`), wanted.push(`${a}*${c}*${d}`), closed.push(false));
+      else if (k === 3) (paragraphs.push(`${a} ${c}*${d} ${e}`), wanted.push(`${a}${c}*${d}${e}`), closed.push(false));
+      else if (k === 4) (paragraphs.push(`${a} *${c} ${d}\n${e} ${f}* ${a}`), wanted.push(`${a}${c}${d}${e}${f}${a}`), closed.push(true));
+      else if (k === 5) (paragraphs.push(`${a} **${c} ${d}\n${e} ${f}** ${a}`), wanted.push(`${a}${c}${d}${e}${f}${a}`), closed.push(true));
+      else if (k === 6) (paragraphs.push(`* ${a}*${c}`), wanted.push(`-${a}*${c}`), closed.push(false));
+      else (paragraphs.push(`${a} *${c}\n${d}* ${e}`), wanted.push(`${a}${c}${d}${e}`), closed.push(true));
+    }
+    const src = `${paragraphs.join("\n\n")}\n`;
+    const { rows } = await run(src, width, cutsFor(r, src.length));
+    expect(flat(rows), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(wanted.join(""));
+  }
+}, 60000);
+
+test("a wrapped table cell keeps its style inside the cell: borders stay dim, no colour or bold leaks into other cells", async () => {
+  const { rows } = await run("| a | b |\n|---|---|\n| `alpha beta gamma delta` | plain text here |\n", 30);
+  const body = rows.filter((row) => /alpha|beta|gamma|delta|plain|text|here/.test(plain(row)));
+  expect(body.length).toBeGreaterThan(1);
+  for (const row of rows.filter((r) => /[│┌├└]/.test(plain(r)))) {
+    const { cells, end } = cellsOf(row);
+    expect(end, plain(row)).toBe("");
+    for (const c of cells) if (/[│─┌┬┐├┼┤└┴┘]/.test(c.ch)) expect(c.on, `${plain(row)} border ${c.ch}`).toBe("2");
+  }
+  for (const word of ["alpha", "beta", "gamma", "delta"]) expect(styleOf(rows, word), word).toEqual(["34"]);
+  for (const word of ["plain", "text", "here"]) expect(styleOf(rows, word), word).toEqual([""]);
+});
+
+test("bold body text in a wrapped table cell stays bold on every wrapped row", async () => {
+  const { rows } = await run("| a | b |\n|---|---|\n| **alpha beta gamma delta** | plain text here |\n", 30);
+  for (const word of ["alpha", "beta", "gamma", "delta"]) expect(styleOf(rows, word), word).toEqual(["1"]);
+  for (const word of ["plain", "text", "here"]) expect(styleOf(rows, word), word).toEqual([""]);
+});
+
+test("fence code wraps at word boundaries at width 30 and every row keeps the gutter", async () => {
+  const code = "const message = 'hello wonderful world of code';";
+  const { rows } = await run(`\`\`\`\n${code}\n\`\`\`\n`, 30);
+  const p = plains(rows).filter((r) => gutterRow.test(r));
+  expect(p.length).toBeGreaterThan(1);
+  for (const row of rows) expect(stringWidth(row)).toBeLessThanOrEqual(30);
+  for (const word of code.split(" ")) expect(p.some((r) => r.slice(4).split(" ").includes(word)), word).toBe(true);
+  expect(p.map((r) => r.slice(4)).join(" ").replace(/\s+/g, " ").trim()).toBe(code);
+});
+
+test("a reply opening with a fence has the first row '● │ code' and the later block hangs at column 2", async () => {
+  const { rows } = await run("```ts\nlet a = 1\n```\nthen text\n", 40);
+  expect(plains(rows)).toEqual(["● │ let a = 1", "", "  then text"]);
+});
+
+test("a reply of only code has '●' on its first row", async () => {
+  const { rows } = await run("```\nlet a = 1\nlet b = 2\n```\n", 40);
+  expect(plains(rows)).toEqual(["● │ let a = 1", "  │ let b = 2"]);
+});
