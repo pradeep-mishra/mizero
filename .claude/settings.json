@@ -21,7 +21,8 @@
       "Bash(npx vitest *)",
       "Bash(python3 test/*)",
       "Bash(./bin/mizero *)",
-      "Bash(pgrep *)"
+      "Bash(pgrep *)",
+      "Read(//Users/pradeep.mishra/.claude/plugins/cache/ril/ril/d47ae88d277e/**)"
     ],
     "deny": [
       "Edit(.claude/**)"
