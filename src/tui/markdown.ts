@@ -44,15 +44,18 @@ const markers = (shown: string) => shown.split(/[*`]/).length;
 
 const kept = (shown: string, line: string, closing: boolean) => {
   let at = 0;
-  const visible = [...shown.replace(/\x1b\[[\d;]*m|\s/g, "")];
+  const visible = [...shown.replace(/\x1b\[[\d;]*m/g, "").replace(/ \((?:https?:\/\/|mailto:)[^\s)]*\)|\s/g, "")];
   return (closing || visible.length > 0) && visible.every((character) => (at = line.indexOf(character, at) + 1) > 0);
 };
 
+const count = (text: string, mark: string) => text.split(mark).length - 1;
+
 const styled = (text: string, orphans: string[]) => {
+  const line = text.replace(/\s/g, "");
   for (const carried of orphans.length ? [orphans, []] : [[]]) {
     const out = attempt(text, carried);
-    const line = text.replace(/\s/g, "");
-    if (kept(out.text, line, /^\*+$/.test(line) && carried.join("").length >= line.length)) return out;
+    const closing = /^[*`]+$/.test(line) && [..."*`"].every((mark) => count(carried.join(""), mark) >= count(line, mark));
+    if (kept(out.text, line, closing)) return out;
   }
   return { text: inline(Lexer.lexInline(text.trim())), closed: [] };
 };

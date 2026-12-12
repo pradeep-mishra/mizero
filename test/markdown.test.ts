@@ -952,7 +952,7 @@ const inOrder = (shown: string, source: string) => {
 };
 
 test("gen-order: 400 seeded paragraphs, with or without a marker carried over a line break and with marker-only lines, show each row as its source line with characters only removed, in order", async () => {
-  const lone = [" * ", " *.ts ", " **/*.ts ", " `x` ", " ` ", " *a* ", " **b** ", " a *b ", " *", " `c ", "****b** ", "*****a* ", " ***x "];
+  const lone = [" * ", " *.ts ", " **/*.ts ", " `x` ", " ` ", " *a* ", " **b** ", " a *b ", " *", " `c ", "****b** ", "*****a* ", " ***x ", " www.x.com ", " a@b.co "];
   for (let i = 0; i < 400; i++) {
     const r = rng(50000 + i);
     const open = ["", "*", "**", "***", "`", "*`", "**`"][Math.floor(r() * 7)]!;
@@ -960,14 +960,19 @@ test("gen-order: 400 seeded paragraphs, with or without a marker carried over a 
     const lines = [
       `${pick(r)} ${open}${pick(r)}${piece()}${pick(r)}`,
       ...Array.from({ length: 1 + Math.floor(r() * 2) }, () =>
-        r() < 0.2 ? ["**`", "*`", "****`"][Math.floor(r() * 3)]! : `${pick(r)}${piece()}${pick(r)}${piece()}${pick(r)}`,
+        r() < 0.25 ? ["**`", "*`", "****`", "`"][Math.floor(r() * 4)]! : `${pick(r)}${piece()}${pick(r)}${piece()}${pick(r)}`,
       ),
     ];
     const src = `${lines.join("\n")}\n`;
     const { rows } = await run(src, 300, cutsFor(r, src.length));
     const shown = plains(rows).map((row) => row.slice(2));
-    expect(shown.length, JSON.stringify(src)).toBe(lines.length);
-    shown.forEach((row, n) => expect(inOrder(row, lines[n]!), `case ${i} row ${n}: ${JSON.stringify(src)} -> ${JSON.stringify(row)}`).toBe(true));
+    const own = shown.map((row) => row.replace(/ \((?:https?:\/\/|mailto:)[^\s)]*\)/g, ""));
+    let k = 0;
+    for (const line of lines) {
+      if (k < own.length && inOrder(own[k]!, line)) k++;
+      else expect(line, `case ${i}: ${JSON.stringify(src)} -> ${JSON.stringify(shown)}`).toBe("`");
+    }
+    expect(k, `case ${i}: ${JSON.stringify(src)} -> ${JSON.stringify(shown)}`).toBe(own.length);
   }
 }, 60000);
 
@@ -986,4 +991,18 @@ test("a line with nothing carried keeps the user's stars in place, and a line of
   ] as const) {
     expect(plains((await run(src, 60)).rows), src).toEqual(rows);
   }
+});
+
+test("a www or email autolink keeps the closing pass, and a lone backtick that closes a carried code span leaves no row", async () => {
+  for (const [src, rows] of [
+    ["Visit www.x.com for **details\n", ["● Visit www.x.com (http://www.x.com) for details"]],
+    ["**Note: visit www.x.com\nfor more** info\n", ["● Note: visit www.x.com (http://www.x.com)", "  for more info"]],
+    ["Email a@b.co for *help\nnow* ok\n", ["● Email a@b.co (mailto:a@b.co) for help", "  now ok"]],
+    ["a **b\nsee www.x.com now** ok\n", ["● a b", "  see www.x.com (http://www.x.com) now ok"]],
+    ["a `b\n`\n", ["● a b"]],
+  ] as const) {
+    expect(plains((await run(src, 80)).rows), src).toEqual(rows);
+  }
+  const { createMarkdown } = await import("../src/tui/markdown");
+  expect(plains(createMarkdown().push("see a@b.co and `cod", 80).live)).toEqual(["● see a@b.co (mailto:a@b.co) and cod"]);
 });
