@@ -21,31 +21,44 @@ const inline = (tokens: Token[]): string =>
     })
     .join("");
 
-const texts = (tokens: Token[]): string[] =>
-  tokens.flatMap((token) => (token.type === "text" ? [token.text] : "tokens" in token ? texts(token.tokens as Token[]) : []));
-
-const ascii = /[A-Za-z0-9]/;
-const punct = /\p{P}/u;
-const sep = "\u2e3a";
-const wrapping = /["'“”‘’()\[\]{}]/;
+const leaves = (tokens: Token[], after: string): { text: string; after: string }[] =>
+  tokens.flatMap((token, index) => {
+    const following = tokens[index + 1]?.raw ?? after;
+    if (token.type === "text") return [{ text: token.text, after: following }];
+    return "tokens" in token ? leaves(token.tokens as Token[], following) : [];
+  });
 
 const openers = (tokens: Token[], more: boolean) =>
-  texts(tokens).flatMap((text) =>
-    [...text.matchAll(/\*+|`/g)].flatMap(({ 0: run, index }) => {
-      const prev = text[index - 1];
-      const next = text[index + run.length];
-      if (run === "`") return [run];
-      if (!next || /\s/.test(next) || run.length > 3) return [];
-      if (run.length === 1 && !more && prev && ascii.test(prev) && ascii.test(next)) return [];
-      return prev && punct.test(prev) && punct.test(next) && !wrapping.test(prev + next) ? [] : [run];
+  leaves(tokens, "").flatMap(({ text, after }) =>
+    [...text.matchAll(/\*+|`+/g)].flatMap(({ 0: run, index }) => {
+      const next = text.slice(index + run.length) + after;
+      const around = (text[index - 1] ?? "") + next.slice(0, 1);
+      if (run[0] === "`") return [run];
+      if (run === "*" && /^[A-Za-z0-9]{2}$/.test(around) && (!more || /\d/.test(around))) return [];
+      return /^(⸺|[\p{Ps}\p{Pi}"'`]*[\p{L}\p{N}])/u.test(next) ? [run] : [];
     }),
   );
 
+const markers = (shown: string) => shown.split(/[*`]/).length;
+
 const styled = (text: string, orphans: string[], more: boolean) => {
-  const open = orphans.length ? orphans.join(sep) + sep + text.trimStart() : text.trimStart();
-  const closed = openers(Lexer.lexInline(open), more);
-  const source = closed.length ? open.trimEnd() + [...closed].reverse().join(sep) : open;
-  return { text: inline(Lexer.lexInline(source)).replace(new RegExp(sep, "g"), ""), closed };
+  let joins = orphans.length;
+  let source = [...orphans, text.trim()].join("⸺");
+  const tokens = Lexer.lexInline(source);
+  let shown = inline(tokens);
+  const found = openers(tokens, more);
+  const code = found.findIndex((run) => run[0] === "`") + 1 || found.length;
+  const closed = found
+    .slice(Math.max(0, code - 3), code)
+    .reverse()
+    .filter((run) => {
+      const tried = source + (run[0] === "`" ? "\x01" : "") + run;
+      const result = inline(Lexer.lexInline(tried));
+      if (markers(result) >= markers(shown)) return false;
+      [source, shown] = [tried, result];
+      return true;
+    });
+  return { text: shown.replace(/\x01|⸺/g, (mark) => (mark === "\x01" || joins-- > 0 ? "" : mark)), closed: closed.reverse() };
 };
 
 const render = (source: string, state: State, width: number, more = false) => {

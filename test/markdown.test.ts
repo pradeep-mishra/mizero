@@ -797,3 +797,71 @@ test("a carried marker never crosses a block boundary: the user's '*' survives i
   await rowOf("*open\n```\ncode*\n```\ntext* here\n", "  text* here");
   await rowOf("*open\n```\ncode*\n```\ntext* here\n", "  │ code*");
 });
+
+test("a '*' with punctuation after it keeps the line as written and gains no closer", async () => {
+  for (const src of ["Terms apply*. See below\n", "Prices may vary*, see notes\n", "footnote*: text\n"]) {
+    const { rows } = await run(src, 40);
+    expect(flat(rows), src).toBe(src.replace(/\s+/g, ""));
+  }
+});
+
+test("a '*' between brackets or quotes is kept", async () => {
+  for (const src of ["the star (*) means any\n", 'glob "*" matches\n']) {
+    const { rows } = await run(src, 40);
+    expect(flat(rows), src).toBe(src.replace(/\s+/g, ""));
+  }
+});
+
+test("an opener right before a code span or link, closed on the next line, leaves no raw marker", async () => {
+  for (const [src, text] of [
+    ["**`npm`\ninstall** it\n", "npminstallit"],
+    ["*`x`\ny* z\n", "xyz"],
+    ["**[a](http://x) b\nc** d\n", "a(http://x)bcd"],
+  ] as const) {
+    const { rows } = await run(src, 40);
+    expect(plains(rows).join("\n"), src).not.toContain("*");
+    expect(flat(rows), src).toBe(text);
+  }
+  expect(styleOf((await run("**`npm`\ninstall** it\n", 40)).rows, "install")).toEqual(["1"]);
+});
+
+test("a backtick at the end of a line opens a code span closed on the next line", async () => {
+  const src = "end with `\ncode` here\n";
+  const { rows } = await run(src, 40);
+  expect(plains(rows).join("\n")).not.toContain("`");
+  expect(flat(rows)).toBe(oracle(src));
+  expect(styleOf(rows, "code")).toEqual(["34"]);
+  const star = await run("`a *b\nc` d\n", 40);
+  expect(flat(star.rows)).toBe(oracle("`a *b\nc` d\n"));
+  expect(styleOf(star.rows, "a *b")).toEqual(["34"]);
+});
+
+test("U+2E3A in the reply's text is shown", async () => {
+  const { rows } = await run("a ⸺ b dash\n", 40);
+  expect(plains(rows)).toEqual(["● a ⸺ b dash"]);
+  expect(flat((await run("*a ⸺\nb ⸺ c* d\n", 40)).rows)).toBe("a⸺b⸺cd");
+});
+
+test("'2*3 = 6' keeps its '*' whether or not another line follows", async () => {
+  expect(plains((await run("2*3 = 6\nmore text\n", 40)).rows)).toEqual(["● 2*3 = 6", "  more text"]);
+  expect(plains((await run("2*3 = 6\n", 40)).rows)).toEqual(["● 2*3 = 6"]);
+});
+
+test("gen-kept: 300 seeded paragraphs whose '*' marked keeps literal on the whole paragraph show every one and add none", async () => {
+  const pieces = [" * ", "2*3", "(*)", '"*"', "apply*.", "vary*,", "src/*.ts", "x ** 2", "\\*x\\*", "end*", "**", "note*:", "[*]", "* *"];
+  let used = 0;
+  for (let i = 0; i < 5000 && used < 300; i++) {
+    const r = rng(40000 + i);
+    const lines = Array.from({ length: 1 + Math.floor(r() * 3) }, () =>
+      Array.from({ length: 1 + Math.floor(r() * 3) }, () => `${pick(r)} ${pieces[Math.floor(r() * pieces.length)]!} ${pick(r)}`).join(" "),
+    );
+    const src = `${pick(r)} ${lines.join("\n")}\n`;
+    const want = oracle(src);
+    if (want.split("*").length !== src.replace(/\\\*/g, "*").split("*").length) continue;
+    used++;
+    const width = 20 + Math.floor(r() * 281);
+    const { rows } = await run(src, width, cutsFor(r, src.length));
+    expect(flat(rows), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(want);
+  }
+  expect(used).toBe(300);
+}, 60000);
