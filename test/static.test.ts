@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { expect, test } from "vitest";
@@ -61,7 +61,31 @@ test("comments: no # comment line in test/pty_drive.py", () => {
 
 test("deps:dependency key sets match verify.md", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
-  expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(["picocolors", "string-width"]);
+  expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(["marked", "picocolors", "string-width"]);
+  expect(pkg.dependencies.marked).toBe("18.4.1");
   const allowed = new Set(["typescript", "tsup", "vitest", "@types/node"]);
   for (const k of Object.keys(pkg.devDependencies ?? {})) expect(allowed.has(k), k).toBe(true);
+});
+
+const markedUsers = (files: { path: string; text: string }[]) => files.filter((f) => /\b(?:from|import|require)\s*\(?\s*["']marked(?:\/[^"']*)?["']/.test(f.text)).map((f) => f.path);
+
+test("deps: the import check flags marked in any file but src/tui/markdown.ts", () => {
+  const probe = 'import { Lexer } from "marked";\n';
+  expect(markedUsers([{ path: "src/tui/app.ts", text: probe }])).toEqual(["src/tui/app.ts"]);
+  expect(markedUsers([{ path: "src/tui/app.ts", text: 'const m = await import("marked");\n' }])).toEqual(["src/tui/app.ts"]);
+  expect(markedUsers([{ path: "src/tui/app.ts", text: 'import x from "marked/lib/marked.esm.js";\n' }])).toEqual(["src/tui/app.ts"]);
+  expect(markedUsers([{ path: "src/tui/app.ts", text: 'import pc from "picocolors";\n' }])).toEqual([]);
+});
+
+test("deps: marked is imported only in src/tui/markdown.ts", () => {
+  const files = sources("src").map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  expect(markedUsers(files).filter((f) => f !== join("src", "tui", "markdown.ts"))).toEqual([]);
+});
+
+test("deps: marked is installed with no dependencies of its own", () => {
+  const file = join("node_modules", "marked", "package.json");
+  expect(existsSync(file)).toBe(true);
+  const pkg = JSON.parse(readFileSync(file, "utf8"));
+  expect(pkg.name).toBe("marked");
+  expect(pkg.dependencies).toBeUndefined();
 });
