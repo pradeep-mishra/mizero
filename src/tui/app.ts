@@ -44,7 +44,10 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const cut = (text: string, width: number) => {
     if (stringWidth(text) <= width) return text;
     let kept = "";
-    for (const char of text) if (stringWidth(kept + char) < width) kept += char;
+    for (const char of text) {
+      if (stringWidth(kept + char) >= width) break;
+      kept += char;
+    }
     return kept + look.ellipsis;
   };
   const status = (width: number) => {
@@ -65,17 +68,20 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const label = running ? `running ${running}` : reasoning ? `thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens` : wrote ? "writing…" : "waiting for the model…";
     return pc.dim(cut(`${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
   };
-  const prompt = () => (asking ? [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}`] : []);
+  const prompt = (width: number) => {
+    if (!asking) return [];
+    const plain = "run this command? [y/N] enter or n refuses, esc aborts the turn";
+    return [stringWidth(plain) <= width ? `${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}` : pc.yellow(cut(plain, width))];
+  };
   const strip = () => {
     const width = terminal.columns;
-    const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3)));
-    let room = terminal.rows - rows.length - 3;
-    const confirm = prompt().flatMap((row) => wrap(row, width));
-    room -= confirm.length;
+    const confirm = prompt(width);
+    const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.length)));
+    const room = terminal.rows - rows.length - 3 - confirm.length;
     const activityRows = busy && room >= 2 ? ["", activity(width)] : [];
-    room -= activityRows.length;
+    const left = room - activityRows.length;
     const content = partial ? [...(gap ? [""] : []), ...wrap((opening ? look.assistant : "") + escapeControls(partial), width)] : [];
-    const above = [...(room > 0 ? content.slice(-room) : []), ...confirm, ...activityRows];
+    const above = [...(left > 0 ? content.slice(-left) : []), ...confirm, ...activityRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
