@@ -11,7 +11,7 @@ import { ProviderError } from "../llm/types";
 import { journal } from "../session/journal";
 import { createInput } from "./input";
 import { createMarkdown, escapeControls } from "./markdown";
-import { createRenderer, look, wrap } from "./renderer";
+import { createRenderer, look, wrap, wrapWords } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
 const tilde = (path: string, home = homedir()) => (path === home || path.startsWith(home + "/") ? "~" + path.slice(home.length) : path);
@@ -88,6 +88,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const content = live.length && gap ? ["", ...live] : live;
     const above = [...(left > 0 ? content.slice(-left) : []), ...confirm.lead, ...hintRows, ...activityRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
+    if (asking && lines.length > terminal.rows) return { lines: lines.slice(0, terminal.rows), cursor: { row: 0, col: Math.min(width - 1, stringWidth(confirm.lead[0]!)) } };
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
   const draw = () => {
@@ -112,7 +113,10 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (reasoning) thought = reasoning;
     reasoning = "";
   };
-  const fail = (line: string) => commit([`${pc.bold(pc.red("error:"))} ${line}`]);
+  const fail = (line: string) => {
+    const [first, ...more] = wrapWords(`error: ${escapeControls(line)}`, Math.max(8, terminal.columns - 2));
+    commit([...(gap ? [] : [""]), look.bold(look.red(look.assistant)) + look.bold(look.red("error:")) + first!.slice(6), ...more.map((row) => "  " + row), ""]);
+  };
   const onEvent = (event: AgentEvent) => {
     if (event.type !== "retry") retrying = "";
     if (event.type === "reasoning") return (reasoning += event.delta), draw();
@@ -185,11 +189,12 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       );
       commitThought();
       if (failure && !abortController.signal.aborted) {
-        markdown = createMarkdown();
+        flush();
         journal(session.dir, "error", { kind: failure instanceof ProviderError ? failure.kind : "fatal", status: (failure as ProviderError).status, message: failure.message });
         fail(errorMessage(failure));
       }
       flush();
+      if (abortController.signal.aborted) commit([pc.dim("  stopped by esc, the reply above is incomplete")]);
     }
     clearInterval(timer);
     busy = false;
