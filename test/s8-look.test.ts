@@ -4,6 +4,7 @@ import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
+import { name, tokens } from "./sgr";
 import { parts } from "./layout";
 import { drive, screen } from "./pty";
 
@@ -113,7 +114,7 @@ const fit = (width: number, ctx: string, inn: string, out: string, busy: boolean
   while (fields.length > 1 && (lead + fields.join(" · ")).length > width) fields.pop();
   return lead + fields.join(" · ");
 };
-const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
+const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
 const plain = (s: string) => s.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "");
 const restored = (r: D) => {
   const v = view(r);
@@ -181,11 +182,11 @@ test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in term
   expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 94, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
+test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 38;5;63, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
   const codes = new Set(sgr(C.stdout));
   expect(codes.size > 0).toBe(true);
   expect(codes.has("0") || codes.has("7")).toBe(false);
-  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "94", "39", "49", "97", "100"].includes(c))).toEqual([]);
+  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "38;5;63", "39", "49", "97", "100"].includes(c))).toEqual([]);
 });
 
 test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
@@ -217,7 +218,7 @@ test("DL 18: the user message is a bar, SGR 100 and 97 with '❯ go'", () => {
 
 test("rule 10: heading bold, `code` blue, fence lines dim with '│ ', bullet '- item' plain", () => {
   expect(/\x1b\[1m(?:# )?Title/.test(C.stdout)).toBe(true);
-  expect(/\x1b\[94m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
+  expect(/\x1b\[38;5;63m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
   expect((C.stdout.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(1);
   expect(/\x1b\[2m│ \x1b\[22mlet a = 1/.test(C.stdout)).toBe(true);
   expect(C.stdout.includes("- item")).toBe(true);

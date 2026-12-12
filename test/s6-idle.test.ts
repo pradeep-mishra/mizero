@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { name, tokens } from "./sgr";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
 
@@ -11,7 +12,7 @@ type D = Awaited<ReturnType<typeof drive>>;
 const base = join(".ril", "evidence", "S6", process.env.EVIDENCE_VERSION ?? "local", "t7");
 const model = "anthropic/claude-opus-5.5";
 const reply = { text: "hello back", usage: { prompt_tokens: 1234, completion_tokens: 5 } };
-const allowed = new Set(["1", "2", "22", "31", "33", "94", "39", "49", "97", "100"]);
+const allowed = new Set(["1", "2", "22", "31", "33", "38;5;63", "39", "49", "97", "100"]);
 const parse = (s: string): any => {
   try {
     return JSON.parse(s);
@@ -90,7 +91,7 @@ const trimmed = (lines: string[]) => {
   return ls;
 };
 const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
-const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
+const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
 const restored = (r: D) => {
   const v = view(r);
   return { steps: r.marks.length, exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯"), status: v.lines.some((l) => l.includes("/400k")) };
@@ -178,7 +179,7 @@ test("look: the only box-drawing character in runs A and B is '─'", () => {
   expect(/[━-╿]/.test(B.stdout)).toBe(false);
 });
 
-test("look: SGR codes in run A are a subset of 1, 2, 22, 31, 33, 94, 39, 49, 97, 100 and never 7", () => {
+test("look: SGR codes in run A are a subset of 1, 2, 22, 31, 33, 38;5;63, 39, 49, 97, 100 and never 7", () => {
   const codes = sgr(A.stdout);
   expect(codes.length > 0).toBe(true);
   expect([...new Set(codes)].filter((c) => !allowed.has(c))).toEqual([]);

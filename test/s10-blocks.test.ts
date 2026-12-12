@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { isForeground, label, tokens } from "./sgr";
 import { createHarness } from "./harness";
 import { drive } from "./pty";
 
@@ -83,12 +84,12 @@ const styled = (bytes: string) => {
     if (y - top >= rowsN) top++;
   };
   const sgr = (params: string) => {
-    for (const code of (params || "0").split(";").map(Number)) {
+    for (const code of tokens(params)) {
       if (code === 0) on = new Set();
       else if (code === 22) (on.delete(1), on.delete(2));
       else if (code === 23) on.delete(3);
       else if (code === 24) on.delete(4);
-      else if (code === 39) on = new Set([...on].filter((c) => !((c >= 30 && c <= 37) || (c >= 90 && c <= 97))));
+      else if (code === 39) on = new Set([...on].filter((c) => !isForeground(c)));
       else if (code === 49) on = new Set([...on].filter((c) => !((c >= 40 && c <= 47) || (c >= 100 && c <= 107))));
       else on.add(code);
     }
@@ -123,7 +124,7 @@ const styled = (bytes: string) => {
         x = 0;
         down();
       }
-      buf[y]![x] = { t, s: [...on].sort((a, b) => a - b).join(",") };
+      buf[y]![x] = { t, s: label(on) };
       if (w === 2) buf[y]![x + 1] = { t: "", s: "" };
       x += w;
     }
@@ -183,12 +184,12 @@ test("path 1: the 150-character word breaks, nothing else does, and the CJK text
   expect(v.body.join(" ")).toContain("Heading Two");
 });
 
-test("path 2: bold SGR 1, italic SGR 3, inline code SGR 94, and no marker shown", () => {
+test("path 2: bold SGR 1, italic SGR 3, inline code SGR 38;5;63, and no marker shown", () => {
   const v = view();
   const { row } = rowWith(v, "Intro with");
   expect(styleOf(row, "bold")).toEqual(["1"]);
   expect(styleOf(row, "italic")).toEqual(["3"]);
-  expect(styleOf(row, "code")).toEqual(["94"]);
+  expect(styleOf(row, "code")).toEqual(["38;5;63"]);
   expect(styleOf(row, "with ")).toEqual([""]);
   expect(v.body.join("\n")).not.toMatch(/\*\*|`|\|---\|/);
 });
@@ -201,10 +202,10 @@ test("path 2: the heading text is bold with no '#'", () => {
   expect(v.body.some((l) => l.includes("#"))).toBe(false);
 });
 
-test("path 2: the link text is SGR 94 and 4 then the address dim in parentheses", () => {
+test("path 2: the link text is SGR 38;5;63 and 4 then the address dim in parentheses", () => {
   const { row } = rowWith(view(), "See docs");
   expect(text(row)).toBe("  See docs (https://example.com/docs) now.");
-  expect(styleOf(row, "docs")).toEqual(["4,94"]);
+  expect(styleOf(row, "docs")).toEqual(["4,38;5;63"]);
   expect(styleOf(row, " (https://example.com/docs)")).toEqual(["2"]);
   expect(styleOf(row, "See")).toEqual([""]);
 });
@@ -264,8 +265,9 @@ test("path 3 and 1: the table sits at column 2 with every row within 100", () =>
   expect(words.slice(0, 5)).toEqual(["cw0", "cw1", "cw2", "cw3", "cw4"]);
 });
 
-test("path 2: inline code and link text are bright blue on the wire, never SGR 34", () => {
-  expect(out.includes("\x1b[94mcode\x1b[39m")).toBe(true);
-  expect(out.includes("\x1b[94m\x1b[4mdocs\x1b[24m\x1b[39m")).toBe(true);
+test("path 2: inline code and link text are 256-colour blue on the wire, never SGR 34 or 94", () => {
+  expect(out.includes("\x1b[38;5;63mcode\x1b[39m")).toBe(true);
+  expect(out.includes("\x1b[38;5;63m\x1b[4mdocs\x1b[24m\x1b[39m")).toBe(true);
   expect(out.includes("\x1b[34m")).toBe(false);
+  expect(out.includes("\x1b[94m")).toBe(false);
 });

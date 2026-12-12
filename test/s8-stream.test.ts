@@ -3,6 +3,7 @@ import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
+import { name, tokens } from "./sgr";
 import { parts as layoutParts } from "./layout";
 import { drive, screen } from "./pty";
 
@@ -61,7 +62,7 @@ const trimmed = (lines: string[]) => {
   while (ls.length && ls.at(-1) === "") ls.pop();
   return ls;
 };
-const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
+const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
 const spin = /[⠀-⣿] waiting for the model…/u;
 const region = (all: string[]) => {
   const lines = trimmed(all);
@@ -137,12 +138,13 @@ test("rule 1: committed rows at an earlier mark are unchanged at every later mar
   });
 });
 
-test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 94, never 34 or 36), the fence row's gutter dim and its code plain, '- one' plain", () => {
+test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 38;5;63, never 34, 94 or 36), the fence row's gutter dim and its code plain, '- one' plain", () => {
   const raw = R.stdout;
   expect(/\x1b\[1m(?:# |● )?Plan/.test(raw)).toBe(true);
-  expect(/\x1b\[94m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
+  expect(/\x1b\[38;5;63m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
   expect(raw.includes("\x1b[36m")).toBe(false);
   expect(raw.includes("\x1b[34m")).toBe(false);
+  expect(raw.includes("\x1b[94m")).toBe(false);
   expect((raw.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(1);
   expect(/\x1b\[2m│ \x1b\[22mlet x = 1/.test(raw)).toBe(true);
   expect(view(endMark).lines.some((l) => l.includes("```"))).toBe(false);

@@ -2,6 +2,7 @@ import stringWidth from "string-width";
 import { expect, test, vi } from "vitest";
 import { createRenderer, look } from "../src/tui/renderer";
 import { frames, screen } from "./pty";
+import { isForeground, tokens } from "./sgr";
 
 vi.hoisted(() => {
   delete process.env.NO_COLOR;
@@ -138,8 +139,11 @@ test("look exports every glyph and style of the design language values", () => {
   expect(look).toBeDefined();
   const all = flatten(look).join("");
   for (const glyph of ["●", "❯", "◦", "─", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘", "│", "…", "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"]) expect(all).toContain(glyph);
-  for (const code of [1, 2, 3, 4, 31, 33, 94, 97, 100]) expect(all).toContain(`\x1b[${code}m`);
+  for (const code of [1, 2, 3, 4, 31, 33, 97, 100]) expect(all).toContain(`\x1b[${code}m`);
   for (const code of [22, 23, 24, 39, 49]) expect(all).toContain(`\x1b[${code}m`);
+  expect(all).toContain("\x1b[38;5;63m");
+  expect(all).not.toContain("\x1b[34m");
+  expect(all).not.toContain("\x1b[94m");
 });
 
 test("commit writes its rows once and never again", () => {
@@ -340,14 +344,14 @@ test("scrollback at every frame boundary is a prefix of the final scrollback (20
   }
 }, 120000);
 
-const closers: Record<number, number[]> = { 22: [1, 2], 23: [3], 24: [4], 39: [31, 33, 94, 97], 49: [100] };
+const closers: Record<number, number[]> = { 22: [1, 2], 23: [3], 24: [4], 39: [31, 33, 97, 38063], 49: [100] };
 const styledSegments = (frame: string) => {
   const open = new Set<number>();
   const segments: { text: string; open: number[] }[] = [];
   for (const piece of frame.split(/(\x1b\[[\d;?]*[A-Za-z]|\r|\n)/)) {
     const sgr = /^\x1b\[([\d;]*)m$/.exec(piece);
     if (sgr) {
-      for (const code of sgr[1]!.split(";").map(Number)) {
+      for (const code of tokens(sgr[1]!)) {
         if (closers[code]) closers[code]!.forEach((c) => open.delete(c));
         else open.add(code);
       }
@@ -436,11 +440,11 @@ const stateAt = (row: string) => {
       if (part && !first) first = [...on];
       continue;
     }
-    for (const code of m[1]!.split(";").map(Number)) {
+    for (const code of tokens(m[1]!)) {
       if (code === 22) (on.delete(1), on.delete(2));
       else if (code === 23) on.delete(3);
       else if (code === 24) on.delete(4);
-      else if (code === 39) [...on].filter((c) => (c >= 30 && c <= 37) || (c >= 90 && c <= 97)).forEach((c) => on.delete(c));
+      else if (code === 39) [...on].filter(isForeground).forEach((c) => on.delete(c));
       else if (code === 49) [...on].filter((c) => (c >= 40 && c <= 47) || (c >= 100 && c <= 107)).forEach((c) => on.delete(c));
       else on.add(code);
     }
@@ -464,6 +468,29 @@ const leaks = (code: number, closer: number) => {
 
 test("settle: a wrapped SGR 36 span is closed at the end of each row and re-opened on the next", () => {
   expect(leaks(36, 39)).toEqual([]);
+});
+
+test("settle: a wrapped SGR 38;5;63 span is the foreground slot: closed by 39 at each row end and re-opened on the next row", () => {
+  const out = fake(10, 24);
+  createRenderer(out).commit([`\x1b[38;5;63m${"x".repeat(25)}\x1b[39m`]);
+  const rows = sgrRows(out.bytes);
+  expect(rows).toHaveLength(3);
+  rows.forEach((row, i) => {
+    const s = stateAt(row);
+    expect(s.first, `row ${i} start`).toContain(38063);
+    expect(s.last, `row ${i} end`).not.toContain(38063);
+  });
+});
+
+test("settle: a foreground 38;5;n replaced by another foreground colour mid-row leaves one foreground open and none at the row end", () => {
+  const out = fake(10, 24);
+  createRenderer(out).commit([`\x1b[38;5;63m${"a".repeat(6)}\x1b[31m${"b".repeat(12)}\x1b[39m`]);
+  const rows = sgrRows(out.bytes);
+  rows.forEach((row, i) => {
+    const s = stateAt(row);
+    expect(s.last, `row ${i} end`).toEqual([]);
+    expect(s.first.filter((c) => c === 31 || c === 38063).length, `row ${i} start`).toBeLessThanOrEqual(1 + Number(i === 0));
+  });
 });
 
 test("settle: every foreground 30 to 37 and 90 to 97 and background 40 to 47 and 100 to 107 span leaks nothing across wrapped rows", () => {
@@ -500,8 +527,8 @@ test("look holds the fence gutter and the assistant marker as the design languag
   expect(look.bullet).toBe("- ");
   expect(look.nested).toBe("◦ ");
   expect(look.hang).toBe(2);
-  expect(look.code("c")).toBe("\x1b[94mc\x1b[39m");
-  expect(look.link("l")).toBe("\x1b[94m\x1b[4ml\x1b[24m\x1b[39m");
+  expect(look.code("c")).toBe("\x1b[38;5;63mc\x1b[39m");
+  expect(look.link("l")).toBe("\x1b[38;5;63m\x1b[4ml\x1b[24m\x1b[39m");
   expect(look.heading("h")).toBe("\x1b[1mh\x1b[22m");
 });
 
