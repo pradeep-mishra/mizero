@@ -46,7 +46,7 @@ describe("decode", () => {
   });
 
   test("other control bytes give nothing", async () => {
-    const others = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31];
+    const others = [0, 1, 2, 4, 5, 6, 7, 8, 9, 11, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31];
     for (const c of others) expect([c, await decode(String.fromCharCode(c))]).toEqual([c, done()]);
   });
 
@@ -56,6 +56,11 @@ describe("decode", () => {
 
   test("t5: ESC CR is one alt-enter key", async () => {
     expect(await decode("\x1b\r")).toEqual(done({ kind: "alt-enter" }));
+  });
+
+  test("t3: Ctrl+J (LF) is one alt-enter key", async () => {
+    expect(await decode("\n")).toEqual(done({ kind: "alt-enter" }));
+    expect(await decode("a\nb")).toEqual(done(t("a"), { kind: "alt-enter" }, t("b")));
   });
 
   test("t5: CSI A and SS3 A are up", async () => {
