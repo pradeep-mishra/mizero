@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, expect, test } from "vitest";
 import { createHarness } from "./harness";
-import { drive, screen } from "./pty";
+import { drive, frames, screen } from "./pty";
 
 const harnesses: { cleanup(): Promise<void> }[] = [];
 
@@ -76,3 +76,49 @@ test("drive ends at timeoutMs and kills the child when the awaited text never ap
   expect(r.exit).not.toBe(0);
   expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
 }, 10000);
+
+const filled = "a\r\nb\r\nc\r\nd\r\ne\x1b[3A";
+
+test("screen CSI L inserts a blank line at the cursor row and pushes the bottom row off", () => {
+  expect(screen(`${filled}\x1b[L`, 10, 5).lines).toEqual(["a", "", "b", "c", "d"]);
+  expect(screen(`${filled}\x1b[2L`, 10, 5).lines).toEqual(["a", "", "", "b", "c"]);
+});
+
+test("screen CSI M deletes lines at the cursor row and pulls blank rows in", () => {
+  expect(screen(`${filled}\x1b[M`, 10, 5).lines.slice(0, 4)).toEqual(["a", "c", "d", "e"]);
+  expect(screen(`${filled}\x1b[2M`, 10, 5).lines.slice(0, 3)).toEqual(["a", "d", "e"]);
+  expect(screen(`${filled}\x1b[2M`, 10, 5).lines.slice(3).join("")).toBe("");
+});
+
+test("screen leaves the cursor on the last cell after a row exactly window wide", () => {
+  expect(screen("abcdefghij", 10, 5)).toMatchObject({ lines: ["abcdefghij"], cursor: { row: 0, col: 9 } });
+});
+
+test("screen starts the next row with the character printed after a full row", () => {
+  expect(screen("abcdefghijk", 10, 5)).toMatchObject({ lines: ["abcdefghij", "k"], cursor: { row: 1, col: 1 } });
+});
+
+test("screen erase to end on a pending wrap clears the last cell", () => {
+  expect(screen("abcdefghij\x1b[K", 10, 5).lines).toEqual(["abcdefghi"]);
+});
+
+test("screen reports the scrollback length", () => {
+  expect(screen("1\r\n2\r\n3\r\n4", 10, 2).scrollback).toBe(2);
+  expect(screen("1\r\n2", 10, 5).scrollback).toBe(0);
+});
+
+test("frames splits a recording at the sync markers and keeps outside bytes as their own item", () => {
+  const rec = "pre\x1b[?2026hA\x1b[1mB\x1b[?2026lmid\x1b[?2026hC\x1b[?2026l";
+  expect(frames(rec)).toEqual(["pre", "A\x1b[1mB", "mid", "C"]);
+  expect(frames("\x1b[?2026hX\x1b[?2026l")).toEqual(["X"]);
+});
+
+test("drive returns a chunk list of ascending byte offsets ending at the recording length", async () => {
+  const h = await harness();
+  const r = await drive(h, { bin: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second"], cols: 40, rows: 10, timeoutMs: 5000, steps: [{ until: "second" }] });
+  expect(r.chunks.length).toBeGreaterThanOrEqual(2);
+  const offsets = r.chunks.map((c: number[]) => c[0]);
+  expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
+  expect(offsets.at(-1)).toBe(Buffer.byteLength(r.stdout));
+  expect(r.chunks.every((c: number[]) => typeof c[1] === "number")).toBe(true);
+}, 15000);
