@@ -69,7 +69,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const strip = () => {
     const width = terminal.columns;
     const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3)));
-    const above = [...(partial ? [escapeControls(partial)] : []), ...prompt(), ...(busy ? ["", activity(width)] : [])];
+    const above = [...(partial ? [...(gap ? [""] : []), (opening ? look.assistant : "") + escapeControls(partial)] : []), ...prompt(), ...(busy ? ["", activity(width)] : [])];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
@@ -77,14 +77,24 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const { lines, cursor } = strip();
     renderer.setLive(lines, cursor);
   };
-  const commit = (lines: string[]) => {
+  let gap = false;
+  let opening = true;
+  const reply = (lines: string[]) => {
+    const marked = opening ? [look.assistant + lines[0], ...lines.slice(1)] : lines;
+    opening = false;
+    return marked;
+  };
+  let started = false;
+  const commit = (lines: string[], bar = false) => {
     const { lines: next, cursor } = strip();
-    renderer.commit(lines, next, cursor);
+    renderer.commit(gap || (bar && started) ? ["", ...lines] : lines, next, cursor);
+    gap = bar;
+    started = true;
   };
   const flush = () => {
     const pending = partial;
     partial = "";
-    if (pending) commit([renderMarkdown(pending)]);
+    if (pending) commit(reply([renderMarkdown(pending)]));
   };
   const commitThought = () => {
     if (reasoning) commit([pc.dim(`thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
@@ -97,6 +107,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (event.type === "retry") {
       partial = reasoning = "";
       wrote = false;
+      opening = true;
       renderMarkdown = createMarkdown();
       return commit([pc.dim(`retrying (attempt ${event.attempt + 1})`)]);
     }
@@ -106,7 +117,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       wrote = true;
       const lines = (partial + event.delta).split("\n");
       partial = lines.pop()!;
-      if (lines.length) commit(lines.map(renderMarkdown));
+      if (lines.length) commit(reply(lines.map(renderMarkdown)));
       else draw();
     } else if (event.type === "tool_start") {
       wrote = false;
@@ -115,6 +126,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       commit([pc.bold("● " + escapeControls(event.description)), pc.dim("  $ " + escapeControls(event.command))]);
     } else if (event.type === "tool_end") {
       running = "";
+      opening = true;
       if (event.output === "[refused by user]") return;
       const lines = event.output.split("\n").filter((line) => line.trim());
       const last = lines.pop() ?? "";
@@ -144,9 +156,12 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     busy = true;
     const timer = setInterval(() => asking || (spinTick++, draw()), 80);
     for (let text; (text = queue.shift()) !== undefined; ) {
-      commit([pc.bold("> " + escapeControls(text))]);
+      const width = terminal.columns;
+      const rows = text.split("\n").flatMap((line, index) => wrap(escapeControls(line), Math.max(1, width - 2)).map((row, part) => (index || part ? "  " : look.prompt) + row));
+      commit(rows.map((row) => look.bar(row + " ".repeat(Math.max(0, width - stringWidth(row))))), true);
       abortController = new AbortController();
       wrote = false;
+      opening = true;
       renderMarkdown = createMarkdown();
       const failure = await handleInput(text).then(
         () => undefined,

@@ -117,7 +117,7 @@ test("one blank row sits between the bar and the first committed block, never tw
 test("a 250-character message wraps to rows each 100 wide with the continuation at column 2", () => {
   const rows = barRows(bytesTo(B));
   expect(rows).toHaveLength(3);
-  expect(rows.map(stringWidth)).toEqual([100, 100, 100]);
+  expect(rows.map((r) => stringWidth(r))).toEqual([100, 100, 100]);
   expect(count(B.stdout, "\x1b[100m")).toBe(3);
   const v = view(B, B.marks.length - 1);
   const i = v.lines.indexOf("❯ " + long.slice(0, 98));
@@ -130,7 +130,7 @@ test("a 250-character message wraps to rows each 100 wide with the continuation 
 test("a message of only wide characters and combining marks gives rows exactly window wide by string-width", () => {
   const rows = barRows(bytesTo(C));
   expect(rows).toHaveLength(2);
-  expect(rows.map(stringWidth)).toEqual([100, 100]);
+  expect(rows.map((r) => stringWidth(r))).toEqual([100, 100]);
   expect(count(C.stdout, "\x1b[100m")).toBe(2);
   expect(rows.map((r) => r.replace(/^(❯ |  )/, "").trimEnd()).join("").replace(/́/g, "")).toBe("字".repeat(60));
 });
