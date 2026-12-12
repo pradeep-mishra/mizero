@@ -17,7 +17,7 @@ const named: Record<string, Key> = {
 
 export function decode(input: string) {
   const keys: Key[] = [];
-  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O|\][^\x07\x1b]*\x1b?)?)$|(\x1b\][^\x07\x1b]*(?:\x07|\x1b\\))|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
+  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O|\](?:1(?:1(?:;(?:r(?:g(?:b(?::[0-9a-fA-F/]*\x1b?)?)?)?)?)?)?)?)?)$|(\x1b\]11;rgb:[0-9a-fA-F/]*(?:\x07|\x1b\\))|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
   for (const match of input.matchAll(pattern)) {
     const [part, paste, open, osc] = match;
     if (paste !== undefined) keys.push({ kind: "paste", text: paste.replace(/\r\n?/g, "\n") });
@@ -38,7 +38,7 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
     const decoded = decode(rest + data);
     rest = decoded.rest;
     decoded.keys.forEach(onKey);
-    if (rest === "\x1b") timer = setTimeout(() => ((rest = ""), onKey({ kind: "esc" })), 50);
+    if (rest) timer = setTimeout(() => ((rest = ""), onKey({ kind: "esc" })), rest === "\x1b" ? 50 : 300);
   };
   process.stdin.setRawMode(true);
   process.stdin.setEncoding("utf8");
