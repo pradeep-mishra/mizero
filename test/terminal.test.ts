@@ -97,3 +97,50 @@ describe("decode", () => {
     expect(await decode(first.rest + "[A")).toEqual(done(up));
   });
 });
+
+describe("decode as separate reads, the way startTerminal feeds it", () => {
+  const feed = async (chunks: string[]) => {
+    let rest = "";
+    const steps: { kinds: string[]; text: string }[] = [];
+    const all: { kind: string; text?: string }[] = [];
+    for (const chunk of chunks) {
+      const d = await decode(rest + chunk);
+      rest = d.rest;
+      all.push(...d.keys);
+      steps.push({ kinds: all.map((k) => k.kind), text: all.filter((k) => k.kind === "text").map((k) => (k as { text: string }).text).join("") });
+    }
+    return { steps, all, rest };
+  };
+
+  test("Alt+] then h, i, Enter, Ctrl-C as separate reads delivers h, i, Enter and Ctrl-C promptly and holds nothing", async () => {
+    const { steps, all, rest } = await feed(["\x1b]", "h", "i", "\r", "\x03"]);
+    expect(steps[1]!.text.endsWith("h")).toBe(true);
+    expect(steps[2]!.text.replace(/^\]/, "")).toBe("hi");
+    expect(steps[3]!.kinds.includes("enter")).toBe(true);
+    expect(steps[4]!.kinds.at(-1)).toBe("ctrl-c");
+    expect(all.filter((k) => k.kind === "text").map((k) => k.text).join("").replace(/^\]/, "")).toBe("hi");
+    expect(rest).toBe("");
+  });
+
+  test("Esc and ] in one read, then typing in later reads, is delivered at once", async () => {
+    const { steps, rest } = await feed(["\x1b]", "ab", "\r"]);
+    expect(steps[1]!.text.replace(/^\]/, "")).toBe("ab");
+    expect(steps[2]!.kinds.at(-1)).toBe("enter");
+    expect(rest).toBe("");
+  });
+
+  test("Esc, ] and the typing in one read gives the text, Enter and Ctrl-C with nothing held", async () => {
+    const d = await decode("\x1b]hi\r\x03");
+    expect(d.rest).toBe("");
+    expect(d.keys.at(-2)).toEqual(enter);
+    expect(d.keys.at(-1)).toEqual(ctrlC);
+    expect(d.keys.filter((k) => k.kind === "text").map((k) => (k as { text: string }).text).join("").replace(/^\]/, "")).toBe("hi");
+  });
+
+  test("an OSC 11 reply prefix followed by a byte that cannot continue it releases the held bytes and the key", async () => {
+    const { steps, rest } = await feed(["\x1b]11;rgb:00", "\r", "\x03"]);
+    expect(steps[1]!.kinds.includes("enter")).toBe(true);
+    expect(steps[2]!.kinds.at(-1)).toBe("ctrl-c");
+    expect(rest).toBe("");
+  });
+});

@@ -24,7 +24,7 @@ const go = async (steps: Spec[], env: string[] = []) => {
   const h = await createHarness([reply]);
   hs.push(h);
   const r = await drive(h, { bin: "env", args: [...env, "TERM=xterm-256color", process.env.MIZERO_BIN!], cols: 100, rows: 46, timeoutMs: 20000, steps });
-  return { h, r };
+  return { h, r, steps: steps.length };
 };
 type Run = Awaited<ReturnType<typeof go>>;
 
@@ -35,13 +35,15 @@ let none: Run;
 let noColor: Run;
 let split: Run;
 let mixed: Run;
+let altBracket: Run;
+let openOsc: Run;
 let piped: { stdout: string; status: number | null };
 
 const typed = (text: string): Spec[] => [{ send: text }];
 const strip: Spec = { until: "❯ ", after: 200 };
 
 beforeAll(async () => {
-  [darkBel, darkSt, lightRun, none, noColor, split, mixed] = await Promise.all([
+  [darkBel, darkSt, lightRun, none, noColor, split, mixed, altBracket, openOsc] = await Promise.all([
     go([strip, send(dark), ...typed("go"), ...turn, ...finish]),
     go([strip, send(darkST), ...typed("go"), ...turn, ...finish]),
     go([strip, send(light), ...typed("go"), ...turn, ...finish]),
@@ -49,6 +51,8 @@ beforeAll(async () => {
     go([strip, ...typed("go"), ...turn, ...finish], ["NO_COLOR=1"]),
     go([strip, send("g"), send("\x1b]11;rgb:00"), send("00/0000/"), send("0000\x07"), send("o"), { after: 300 }, ...turn, ...finish]),
     go([strip, send(`g${dark}o`), { after: 300 }, ...turn, ...finish]),
+    go([strip, send("\x1b]"), send("hi"), ...turn, ...finish]),
+    go([strip, send("\x1b]11;rgb:00"), { after: 400 }, send("hi"), ...turn, ...finish]),
   ]);
   const h = await createHarness([reply]);
   hs.push(h);
@@ -85,7 +89,7 @@ const userMessage = (c: Run) => {
 };
 
 test("all runs finished their steps and exited 0", () => {
-  for (const c of [darkBel, darkSt, lightRun, none, noColor, split, mixed]) expect([c.r.marks.length, c.r.exit]).toEqual([c.r.marks.length, 0]);
+  for (const c of [darkBel, darkSt, lightRun, none, noColor, split, mixed, altBracket, openOsc]) expect([c.r.marks.length, c.r.exit]).toEqual([c.steps, 0]);
   expect(piped.status).toBe(0);
 });
 
@@ -139,4 +143,14 @@ test("the reply bytes never reach the strip or the sent message: whole, ended by
     expect(userMessage(c), name).toBe("go");
   }
   for (const c of [darkBel, darkSt, split, mixed]) expect(c.r.stdout.includes("rgb:")).toBe(false);
+});
+
+test("Alt+] then 'hi' and Enter sends hi and does not freeze the input", () => {
+  expect(String(userMessage(altBracket)).replace(/^\]/, "")).toBe("hi");
+  expect(altBracket.r.exit).toBe(0);
+});
+
+test("a never-terminated OSC 11 prefix does not hold later keys: 'hi' and Enter still send hi", () => {
+  expect(String(userMessage(openOsc)).endsWith("hi")).toBe(true);
+  expect(openOsc.r.exit).toBe(0);
 });
