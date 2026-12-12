@@ -33,7 +33,7 @@ const openers = (tokens: Token[]) =>
     [...text.matchAll(/\*+|`+/g)].flatMap(({ 0: run, index }) => {
       const next = text.slice(index + run.length) + after;
       const before = text[index - 1] ?? "";
-      if (run[0] === "`" || (!before && /^[*⸺]/.test(next))) return [run];
+      if (run[0] === "`" || (!before && /^[*`⸺]/.test(next))) return [run];
       if (run === "*" && /^[A-Za-z0-9]{2}$/.test(before + next.slice(0, 1))) return [];
       if (/^[\p{Ps}\p{Pi}"'`]*[\p{L}\p{N}]/u.test(next)) return [run];
       return run.length > 1 && /^[^\s\p{Pe}\p{Pf}"'`/*]/u.test(next) && /^[\s\p{Ps}\p{Pi}"']?$/u.test(before) ? [run] : [];
@@ -42,7 +42,17 @@ const openers = (tokens: Token[]) =>
 
 const markers = (shown: string) => shown.split(/[*`]/).length;
 
+const kept = (shown: string, line: string) => {
+  let at = 0;
+  return [...shown.replace(/\x1b\[[\d;]*m|\s/g, "")].every((character) => (at = line.indexOf(character, at) + 1) > 0);
+};
+
 const styled = (text: string, orphans: string[]) => {
+  const out = attempt(text, orphans);
+  return orphans.length && !kept(out.text, text.replace(/\s/g, "")) ? attempt(text, []) : out;
+};
+
+const attempt = (text: string, orphans: string[]) => {
   let joins = orphans.length ? 1 : 0;
   let source = [orphans.join(""), text.trim()].filter(Boolean).join("⸺");
   const tokens = Lexer.lexInline(source);

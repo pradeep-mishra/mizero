@@ -924,3 +924,47 @@ test("a marker left open at a line end is never shown at the start of the next l
     expect(plains((await run(src, 40)).rows), src).toEqual(rows);
   }
 });
+
+test("a carried marker next to a code span or before the user's own lone '*' leaves row 2 as the user wrote it, markers removed only", async () => {
+  for (const [src, row] of [
+    ["**Run `npm\ninstall` now\n", "  install now"],
+    ["Call *f with `x\ny` now\n", "  y now"],
+    ["Use **bold and `code\nmore text\n", "  more text"],
+    ["a ***b `c\nd` e\n", "  d e"],
+    ["**Note\nmatch *.ts files\n", "  match *.ts files"],
+    ["*Tip\nglob *.md here\n", "  glob *.md here"],
+    ["Bold *start\nglob **/*.ts\n", "  glob **/*.ts"],
+    ["Use *args\nx = a *.5\n", "  x = a *.5"],
+    ["**Note\nrun a *\n", "  run a *"],
+    ["a `b\n*c*\n", "  c"],
+  ] as const) {
+    expect(plains((await run(src, 60)).rows)[1], src).toBe(row);
+  }
+});
+
+const inOrder = (shown: string, source: string) => {
+  let at = 0;
+  for (const ch of shown) {
+    at = source.indexOf(ch, at) + 1;
+    if (!at) return false;
+  }
+  return true;
+};
+
+test("gen-order: 300 seeded paragraphs with a marker carried over a line break show each row as its source line with characters only removed, in order", async () => {
+  const lone = [" * ", " *.ts ", " **/*.ts ", " `x` ", " ` ", " *a* ", " **b** ", " a *b ", " *", " `c "];
+  for (let i = 0; i < 300; i++) {
+    const r = rng(50000 + i);
+    const open = ["*", "**", "***", "`", "*`", "**`"][Math.floor(r() * 6)]!;
+    const piece = () => lone[Math.floor(r() * lone.length)]!;
+    const lines = [
+      `${pick(r)} ${open}${pick(r)}${piece()}${pick(r)}`,
+      ...Array.from({ length: 1 + Math.floor(r() * 2) }, () => `${pick(r)}${piece()}${pick(r)}${piece()}${pick(r)}`),
+    ];
+    const src = `${lines.join("\n")}\n`;
+    const { rows } = await run(src, 300, cutsFor(r, src.length));
+    const shown = plains(rows).map((row) => row.slice(2));
+    expect(shown.length, JSON.stringify(src)).toBe(lines.length);
+    shown.forEach((row, n) => expect(inOrder(row, lines[n]!), `case ${i} row ${n}: ${JSON.stringify(src)} -> ${JSON.stringify(row)}`).toBe(true));
+  }
+}, 60000);
