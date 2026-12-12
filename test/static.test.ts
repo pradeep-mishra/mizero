@@ -89,3 +89,18 @@ test("deps: marked is installed with no dependencies of its own", () => {
   expect(pkg.name).toBe("marked");
   expect(pkg.dependencies).toBeUndefined();
 });
+
+const glyphs = ["●", "❯", "◦", "─", "│", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘"];
+
+test("V1: each assistant, prompt, bullet and box-drawing glyph occurs as a literal in exactly one file in src/, renderer.ts", () => {
+  const files = sources("src").map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  for (const g of glyphs) expect(files.filter((f) => f.text.includes(g)).map((f) => f.path), g).toEqual([join("src", "tui", "renderer.ts")]);
+});
+
+test("V1: no '● ' or '│ ' string literal in app.ts or markdown.ts", () => {
+  for (const f of ["app.ts", "markdown.ts"]) {
+    const text = readFileSync(join("src", "tui", f), "utf8");
+    expect(/["'`]● /.test(text), `${f} holds "● "`).toBe(false);
+    expect(/["'`]│ /.test(text), `${f} holds "│ "`).toBe(false);
+  }
+});
