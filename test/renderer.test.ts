@@ -1,10 +1,15 @@
 import stringWidth from "string-width";
-import { expect, test } from "vitest";
-import { createRenderer } from "../src/tui/renderer";
-import { screen } from "./pty";
+import { expect, test, vi } from "vitest";
+import { createRenderer, look } from "../src/tui/renderer";
+import { frames, screen } from "./pty";
+
+vi.hoisted(() => {
+  delete process.env.NO_COLOR;
+  process.env.FORCE_COLOR = "1";
+});
 
 const fake = (columns: number, rows: number) => {
-  const out = { bytes: "", columns, rows, write: (s: string) => void (out.bytes += s) };
+  const out = { bytes: "", writes: [] as string[], columns, rows, write: (s: string) => void ((out.bytes += s), out.writes.push(s)) };
   return out;
 };
 
@@ -110,3 +115,227 @@ test("clear leaves only the committed lines with the cursor visible", () => {
   expect(s.lines).toEqual(["one", "two"]);
   expect(s.cursorVisible).toBe(true);
 });
+
+const SYNC_BEGIN = "\x1b[?2026h";
+const SYNC_END = "\x1b[?2026l";
+const bare = (frame: string) => frame.replace(/\x1b\[\?2026[hl]|\x1b\[\?25[hl]|\x1b\[\d*[ABCDG]/g, "");
+const lastFrame = (out: ReturnType<typeof fake>) => out.writes[out.writes.length - 1]!;
+const freshView = (columns: number, rows: number, lines: string[]) => {
+  const out = fake(columns, rows);
+  createRenderer(out).setLive(lines);
+  return view(out);
+};
+
+const flatten = (value: unknown, found: string[] = []): string[] => {
+  if (typeof value === "string") found.push(value);
+  else if (typeof value === "function") found.push(String((value as (t: string) => unknown)("t")));
+  else if (Array.isArray(value)) value.forEach((v) => flatten(v, found));
+  else if (value && typeof value === "object") Object.values(value).forEach((v) => flatten(v, found));
+  return found;
+};
+
+test("look exports every glyph and style of the design language values", () => {
+  expect(look).toBeDefined();
+  const all = flatten(look).join("");
+  for (const glyph of ["●", "❯", "◦", "─", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘", "│", "…", "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"]) expect(all).toContain(glyph);
+  for (const code of [1, 2, 3, 4, 31, 33, 34, 97, 100]) expect(all).toContain(`\x1b[${code}m`);
+  for (const code of [22, 23, 24, 39, 49]) expect(all).toContain(`\x1b[${code}m`);
+});
+
+test("commit writes its rows once and never again", () => {
+  const out = fake(40, 12);
+  const r = createRenderer(out);
+  r.setLive(["status"]);
+  r.commit(["unique-committed-row"]);
+  for (let i = 0; i < 5; i++) r.setLive(["status " + i]);
+  r.commit(["second-committed-row"]);
+  for (let i = 0; i < 5; i++) r.setLive(["status again " + i]);
+  expect(out.bytes.split("unique-committed-row")).toHaveLength(2);
+  expect(out.bytes.split("second-committed-row")).toHaveLength(2);
+  expect(view(out).lines).toEqual(["unique-committed-row", "second-committed-row", "status again 4"]);
+});
+
+test("setLive with one row changed writes only that row", () => {
+  const out = fake(40, 12);
+  const r = createRenderer(out);
+  r.setLive(["top", "middle", "bottom"]);
+  r.setLive(["top", "MIDDLE", "bottom"]);
+  expect(bare(lastFrame(out))).toBe("\r\x1b[2KMIDDLE");
+  expect(view(out).lines).toEqual(["top", "MIDDLE", "bottom"]);
+});
+
+test("growing the row list with the rows below unchanged inserts a line instead of rewriting them", () => {
+  const out = fake(40, 12);
+  const r = createRenderer(out);
+  r.setLive(["top", "rule", "input", "status"]);
+  r.setLive(["top", "new", "rule", "input", "status"]);
+  const frame = lastFrame(out);
+  expect(frame).toMatch(/\r\n/);
+  expect(frame).toMatch(/\x1b\[1?L/);
+  for (const below of ["rule", "input", "status"]) expect(frame).not.toContain(below);
+  expect(view(out).lines).toEqual(freshView(40, 12, ["top", "new", "rule", "input", "status"]).lines);
+});
+
+test("growing at the bottom of a full screen scrolls and still equals a full redraw", () => {
+  const out = fake(40, 6);
+  const r = createRenderer(out);
+  r.commit(["c1", "c2", "c3", "c4"]);
+  r.setLive(["top", "rule", "input", "status"]);
+  r.setLive(["top", "new", "rule", "input", "status"]);
+  const s = view(out);
+  expect(s.lines).toEqual(["c1", "c2", "c3", "c4", "top", "new", "rule", "input", "status"]);
+  expect(s.scrollback).toBe(3);
+  expect(lastFrame(out)).not.toContain("status");
+});
+
+test("shrinking the row list deletes a line instead of rewriting the rows below", () => {
+  const out = fake(40, 12);
+  const r = createRenderer(out);
+  r.setLive(["top", "gone", "rule", "input", "status"]);
+  r.setLive(["top", "rule", "input", "status"]);
+  const frame = lastFrame(out);
+  expect(frame).toMatch(/\x1b\[1?M/);
+  for (const below of ["rule", "input", "status"]) expect(frame).not.toContain(below);
+  expect(view(out).lines).toEqual(freshView(40, 12, ["top", "rule", "input", "status"]).lines);
+});
+
+test("a row list that does not fit the window is rewritten from the first changed row", () => {
+  const out = fake(20, 5);
+  const r = createRenderer(out);
+  r.setLive(["r0", "r1", "r2", "r3"]);
+  r.setLive(["r0", "r1", "new", "r2", "r3", "r4"]);
+  expect(lastFrame(out)).not.toMatch(/\x1b\[\d*L/);
+  expect(lastFrame(out)).not.toContain("r0");
+  expect(view(out).lines.slice(-5)).toEqual(["r1", "new", "r2", "r3", "r4"]);
+});
+
+test("the cursor lands on the given row and column of the live rows", () => {
+  const out = fake(40, 12);
+  const r = createRenderer(out);
+  r.setLive(["rule", "❯ ab", "rule", "status"], { row: 1, col: 4 });
+  expect(view(out).cursor).toEqual({ row: 1, col: 4 });
+  r.setLive(["rule", "❯ abc", "rule", "status"], { row: 1, col: 5 });
+  expect(view(out).cursor).toEqual({ row: 1, col: 5 });
+  r.setLive(["rule", "❯ abc", "rule", "status"], { row: 0, col: 2 });
+  expect(view(out).cursor).toEqual({ row: 0, col: 2 });
+});
+
+test("every write is exactly one frame inside the synchronized output markers", () => {
+  const out = fake(30, 8);
+  const r = createRenderer(out);
+  r.setLive(["a", "b"], { row: 1, col: 1 });
+  r.setLive(["a", "bb", "c"]);
+  r.commit(["x", "y"]);
+  out.columns = 20;
+  r.resize();
+  r.setLive(["z"]);
+  r.setLive([]);
+  expect(out.writes.length).toBeGreaterThan(0);
+  for (const w of out.writes) {
+    expect(w.startsWith(SYNC_BEGIN)).toBe(true);
+    expect(w.endsWith(SYNC_END)).toBe(true);
+    expect(w.split(SYNC_BEGIN)).toHaveLength(2);
+    expect(w.split(SYNC_END)).toHaveLength(2);
+  }
+  expect(frames(out.bytes)).toHaveLength(out.writes.length);
+});
+
+test("no write clears the whole screen or resets all styles", () => {
+  const out = fake(30, 8);
+  const r = createRenderer(out);
+  const styled = (t: string) => "\x1b[100m\x1b[97m" + t + "\x1b[49m\x1b[39m";
+  r.setLive([styled("bar"), "rule", "input"]);
+  r.commit([styled("bar two"), "plain"]);
+  r.setLive(["rule", "input x"]);
+  out.columns = 12;
+  r.resize();
+  r.setLive(["rule"]);
+  r.clear();
+  for (const w of out.writes) {
+    expect(w).not.toContain("\x1b[2J");
+    expect(w).not.toMatch(/\x1b\[0?m/);
+  }
+});
+
+test("on a width change the old live rows are rewrapped, erased and redrawn with no duplicate or leftover row", () => {
+  const out = fake(20, 12);
+  const r = createRenderer(out);
+  r.commit(["committed"]);
+  r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
+  out.columns = 10;
+  r.resize();
+  expect(view(out).lines).toEqual(["committed", "aaaaaaaaaa", "aaaaaaaaaa", "bbbbbbbbbb", "bbbbbbbbbb", "status"]);
+});
+
+test("a paragraph token frame stays under 1 KB at 100 and 300 columns", () => {
+  for (const columns of [100, 300]) {
+    const out = fake(columns, 46);
+    const r = createRenderer(out);
+    const strip = ["─".repeat(columns), "❯ ", "─".repeat(columns), "status"];
+    const words = Array.from({ length: 250 }, (_, i) => "word" + i);
+    let largest = 0;
+    let text = "";
+    r.setLive(strip);
+    for (const word of words) {
+      text += (text ? " " : "") + word;
+      const before = out.bytes.length;
+      r.setLive(["● " + text, "", ...strip]);
+      largest = Math.max(largest, out.bytes.length - before);
+    }
+    expect(largest).toBeLessThan(1024);
+  }
+});
+
+const generator = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+test("scrollback at every frame boundary is a prefix of the final scrollback (200 generated cases)", () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const random = generator(seed);
+    const pick = (n: number) => Math.floor(random() * n);
+    const widths = [20 + pick(281), 20 + pick(281), 20 + pick(281)];
+    const narrowest = Math.min(...widths);
+    const rows = 8 + pick(13);
+    const out = fake(widths[0]!, rows);
+    const r = createRenderer(out);
+    const row = (tag: string) => tag + "x".repeat(pick(narrowest - tag.length - 1) + 1);
+    const strip = ["─".repeat(narrowest), "❯ " + "i".repeat(1 + pick(narrowest - 4)), "─".repeat(narrowest), "status"];
+    const committed: string[] = [];
+    let current = strip;
+    r.setLive(current);
+    for (let step = 0; step < 16; step++) {
+      const op = pick(4);
+      if (op === 0) {
+        const added = Array.from({ length: 1 + pick(4) }, () => row("c" + committed.length + "-"));
+        committed.push(...added);
+        r.commit(added);
+      } else if (op === 1) {
+        current = [...Array.from({ length: pick(4) }, () => row("l")), ...strip];
+        r.setLive(current);
+      } else if (op === 2) {
+        out.columns = widths[pick(3)]!;
+        r.resize();
+      } else {
+        current = [...current.slice(0, -4), ...strip];
+        r.setLive(current);
+      }
+    }
+    let cumulative = "";
+    const boundaries: number[] = [];
+    for (const w of out.writes) boundaries.push((cumulative += w).length);
+    const final = screen(out.bytes, narrowest, rows);
+    const finalScrollback = final.lines.slice(0, final.scrollback);
+    for (const end of boundaries) {
+      const early = screen(out.bytes.slice(0, end), narrowest, rows);
+      expect(early.lines.slice(0, early.scrollback)).toEqual(finalScrollback.slice(0, early.scrollback));
+      expect(early.scrollback).toBeLessThanOrEqual(final.scrollback);
+    }
+    const shown = final.lines.slice();
+    while (shown.length && shown[shown.length - 1] === "") shown.pop();
+    expect(shown).toEqual([...committed, ...current]);
+  }
+}, 120000);
