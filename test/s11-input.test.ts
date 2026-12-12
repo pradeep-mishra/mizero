@@ -68,7 +68,7 @@ const view = (r: D, mark: number, cols: number, rows: number) => {
 const final = (r: D, cols: number, rows: number) => view(r, r.marks.length - 1, cols, rows);
 
 test("Alt+Enter and Ctrl+J each add an input row that starts at column 2", () => {
-  const v = view(lines, 5, 100, 30);
+  const v = view(lines, 6, 100, 30);
   const n = v.lines.length;
   expect(v.lines.slice(n - 6, n - 1)).toEqual(["─".repeat(100), "❯ a", "  b", "  c", "─".repeat(100)]);
   expect(v.cursor).toEqual({ row: v.cursor.row, col: 3 });
