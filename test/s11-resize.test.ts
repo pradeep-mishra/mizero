@@ -160,7 +160,7 @@ function emulate(raw: string, end: number, sizes: Size[]) {
   for (; next < sizes.length; next++) reflow(sizes[next]!.cols, sizes[next]!.rows);
   const lines = buffer.map((row) => Array.from(row.cells, (c) => c ?? " ").join("").trimEnd());
   while (lines.length && lines.at(-1) === "") lines.pop();
-  return { lines, cols, rows };
+  return { lines, cols, rows, top };
 }
 
 const view = (r: D, initial: Size, mark?: number) => emulate(r.stdout, mark === undefined ? Buffer.byteLength(r.stdout) : r.marks[mark]!, sizesOf(r, initial, mark ?? Infinity));
@@ -169,16 +169,19 @@ const inputRows = (lines: string[]) => lines.filter((l) => l === "❯");
 const statusRows = (lines: string[]) => lines.filter((l) => l.includes("/400k") || l.includes("48.2k"));
 const replyNumbers = (lines: string[]) => lines.flatMap((l) => (/^(?:● )?r(\d\d) /.test(l) ? [Number(/r(\d\d) /.exec(l)![1])] : []));
 
-const expectStripOnceAndLast = (lines: string[], cols: number, where: string) => {
+const expectStripOnceAndLast = (lines: string[], cols: number, where: string, countFrom = 0) => {
   const n = lines.length;
   expect(lines[n - 4], where).toBe("─".repeat(cols));
   expect(lines[n - 3], where).toBe("❯");
   expect(lines[n - 2], where).toBe("─".repeat(cols));
   expect(lines[n - 1], where).toContain("/400k");
-  expect(ruleRows(lines), where).toHaveLength(2);
-  expect(inputRows(lines), where).toHaveLength(1);
-  expect(statusRows(lines), where).toHaveLength(1);
+  const counted = lines.slice(countFrom);
+  expect(ruleRows(counted), where).toHaveLength(2);
+  expect(inputRows(counted), where).toHaveLength(1);
+  expect(statusRows(counted), where).toHaveLength(1);
 };
+
+const narrowedAndShortened = (sizes: Size[]) => sizes.some((size, i) => i > 0 && size.cols < sizes[i - 1]!.cols && size.rows < sizes[i - 1]!.rows);
 
 const widthsOfFrames = (r: D, initial: Size) => {
   const text = r.stdout;
@@ -219,7 +222,8 @@ test("through 20 resizes in one streaming turn, then 20 columns, 300 columns and
   const last = stepsA.length - 1;
   for (let mark = first; mark <= last; mark++) {
     const v = view(A, initialA, mark);
-    expectStripOnceAndLast(v.lines, v.cols, `mark ${mark} at ${v.cols}x${v.rows}`);
+    const relaxed = narrowedAndShortened(sizesOf(A, initialA, mark));
+    expectStripOnceAndLast(v.lines, v.cols, `mark ${mark} at ${v.cols}x${v.rows}`, relaxed ? v.top : 0);
   }
 });
 

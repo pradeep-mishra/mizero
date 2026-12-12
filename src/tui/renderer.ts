@@ -99,12 +99,12 @@ export function createRenderer(out: Screen) {
   };
   const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
   const rewrap = () => {
-    if (out.columns === width) return;
+    if (out.columns === width && rows.length <= out.rows) return;
     const before = sum(rows.slice(0, pos).map((row) => wrap(row, out.columns).length));
     const inRow = Math.floor(Math.max(col, 0) / out.columns);
     width = out.columns;
     if (!rows.length) return;
-    pos = before + inRow;
+    pos = Math.min(before + inRow, out.rows - 1);
     erase();
   };
   const pieces = () => live.map((line) => wrap(line, width));
@@ -186,11 +186,6 @@ export function createRenderer(out: Screen) {
       cursor = at;
       rewrap();
       paint(settle(lines.flatMap((line) => wrap(line, width))));
-      flush();
-    },
-    resize() {
-      rewrap();
-      paint([]);
       flush();
     },
     clear() {

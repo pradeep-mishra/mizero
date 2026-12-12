@@ -69,7 +69,13 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const strip = () => {
     const width = terminal.columns;
     const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3)));
-    const above = [...(partial ? [...(gap ? [""] : []), (opening ? look.assistant : "") + escapeControls(partial)] : []), ...prompt(), ...(busy ? ["", activity(width)] : [])];
+    let room = terminal.rows - rows.length - 3;
+    const confirm = prompt().flatMap((row) => wrap(row, width));
+    room -= confirm.length;
+    const activityRows = busy && room >= 2 ? ["", activity(width)] : [];
+    room -= activityRows.length;
+    const content = partial ? [...(gap ? [""] : []), ...wrap((opening ? look.assistant : "") + escapeControls(partial), width)] : [];
+    const above = [...(room > 0 ? content.slice(-room) : []), ...confirm, ...activityRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
@@ -217,6 +223,6 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     journal(session.dir, "error", { kind: "fatal", message: error.message });
     exit(1, "error", `error: ${errorMessage(error)}\n`);
   });
-  if (options.resume !== undefined) commit([pc.dim(`resumed session ${basename(session!.dir)} · ${session!.meta.turns} turns · ${escapeControls(tilde(session!.cwd))}`)]);
+  if (options.resume !== undefined) commit([pc.dim(cut(`resumed session ${basename(session!.dir)} · ${session!.meta.turns} turns · ${escapeControls(tilde(session!.cwd))}`, terminal.columns))]);
   draw();
 }
