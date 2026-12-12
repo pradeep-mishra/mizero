@@ -21,7 +21,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let used = 0;
   const openSession = async (resume?: string, model = options.model) => {
     session = await setup({ model, resume, keyLater: true });
-    used = 0;
+    used = resume !== undefined ? Math.round(estimate(session.system, session.messages)) : 0;
     if (options.confirm) session.approve = (command) => (abortController.signal.aborted ? Promise.resolve(true) : new Promise((resolve) => ((asking = { command, resolve }), draw())));
   };
   try {

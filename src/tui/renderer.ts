@@ -234,7 +234,7 @@ export function createRenderer(out: Screen) {
       paint([]);
       flush();
     },
-    shown: () => Math.min(high(above), Math.max(0, out.rows - high(rows))),
+    shown: () => Math.min(high(above.slice(-out.rows)), Math.max(0, out.rows - high(rows))),
     commit(lines: string[], next = live, at = cursor) {
       live = next;
       cursor = at;
