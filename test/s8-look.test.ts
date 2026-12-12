@@ -30,7 +30,7 @@ const script = (): Step[] => [
   { status: 401, body: '{"error":{"message":"bad key"}}' },
 ];
 const steps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { after: 400 },
   { until: "run this command?" },
@@ -47,7 +47,7 @@ const steps = [
 ];
 const [typedM, thinkM, confirmM, streamM, ctrlO, afterO, endM] = [1, 2, 4, 6, 8, 9, 12];
 const probes = Array.from({ length: 30 }, () => ({ after: 50 }));
-const exitKeys = [{ until: "> ", after: 300, send: "/exit" }, { after: 300, send: "\r" }];
+const exitKeys = [{ until: "❯ ", after: 300, send: "/exit" }, { after: 300, send: "\r" }];
 const term = (env: string[], extra: string[] = []) => ({ bin: "env", args: ["TERM=xterm-256color", ...env, bin, ...extra], cols, rows });
 
 let hC: H;
@@ -86,7 +86,7 @@ afterAll(async () => {
   if (hN) keep(sessions(hN)[0], join(base, "look-nocolor"));
   mkdirSync(join(base, "look"), { recursive: true });
   if (S && C) {
-    const first = probes.findIndex((_, i) => S.marks[i] !== undefined && Buffer.from(S.stdout).subarray(0, S.marks[i]).toString().includes("> "));
+    const first = probes.findIndex((_, i) => S.marks[i] !== undefined && Buffer.from(S.stdout).subarray(0, S.marks[i]).toString().includes("❯ "));
     writeFileSync(
       join(base, "look", "timing.json"),
       JSON.stringify({ startupToPromptMsUpperBound: first < 0 ? null : (first + 1) * 50, probeStepMs: 50, bytesWithin400msOfEnter: (C.marks[thinkM] ?? 0) - (C.marks[typedM] ?? 0) }, null, 2),
@@ -98,24 +98,33 @@ afterAll(async () => {
 }, 60000);
 
 const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
-const view = (r: D, i?: number) => screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows);
-const isStatus = (l: string) => /^[⠀-⣿] (esc to stop|thinking…)/u.test(l) || l.startsWith(`${model} ·`);
+const view = (r: D, i?: number) => {
+  const v = screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows);
+  while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
+  return v;
+};
+const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k · /.test(l);
+const isRule = (l: string) => /^─+$/.test(l);
+const isActivity = (l: string) => /^[⠀-⣿] /u.test(l);
+const stripTop = (lines: string[]) => lines.length - 4;
 const liveTop = (lines: string[]) => {
-  let t = lines.findIndex(isStatus);
-  if (t > 0 && lines[t - 1].startsWith("run this command?")) t--;
+  let t = stripTop(lines);
+  if (t < 0) return -1;
+  if (lines[t - 1]?.startsWith("run this command?")) t--;
+  else if (isActivity(lines[t - 1] ?? "")) t -= lines[t - 2] === "" ? 2 : 1;
   return t;
 };
-const statusRows = (ctx: string, inn: string, out: string) => {
-  const cs = Array.from(`${model} · ${ctx}/400k · in ${inn} out ${out} · ${work}`);
-  const out_: string[] = [];
-  for (let i = 0; i < cs.length; i += cols) out_.push(cs.slice(i, i + cols).join("").trimEnd());
-  return out_;
+const fit = (width: number, ctx: string, inn: string, out: string, busy: boolean) => {
+  const lead = busy ? "esc to stop · " : "";
+  const fields = [`${ctx}/400k`, model, `in ${inn} out ${out}`, work];
+  while (fields.length > 1 && (lead + fields.join(" · ")).length > width) fields.pop();
+  return lead + fields.join(" · ");
 };
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m[1] === "" ? ["0"] : m[1].split(";")));
 const plain = (s: string) => s.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "");
 const restored = (r: D) => {
   const v = view(r);
-  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.some((l) => l === ">"), status: v.lines.some(isStatus) };
+  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.some((l) => l === "❯"), status: v.lines.some(isStatus) };
 };
 const marked = [typedM, thinkM, confirmM, streamM, ctrlO, afterO, endM];
 const src = (dir: string): string[] =>
@@ -130,7 +139,7 @@ test("every step fired in the colour, NO_COLOR, resume and startup runs", () => 
   expect([C.marks.length, N.marks.length, Rs.marks.length, S.marks.length]).toEqual([steps.length, steps.length, exitKeys.length, probes.length + 2]);
 });
 
-test("rule 1: committed lines never change after commit", () => {
+test("DL 1: committed lines never change after commit", () => {
   marked.forEach((a, k) => {
     const va = view(C, a).lines;
     const n = Math.max(0, liveTop(va) - 1);
@@ -138,24 +147,28 @@ test("rule 1: committed lines never change after commit", () => {
   });
 });
 
-test("rule 2: live region order is partial line, status, input; the confirm prompt sits above the status", () => {
+test("DL 5: live region order is partial line, blank row, activity row, rule, ❯ row, rule, status; the confirm prompt sits directly above the top rule", () => {
   const s = view(C, streamM).lines;
-  const st = s.findIndex(isStatus);
-  expect(s[st - 1]).toBe("do");
-  expect(s.at(-1)).toBe(">");
-  expect(s.slice(st + 1, -1).some((l) => l.startsWith(">") || isStatus(l))).toBe(false);
+  const n = s.length;
+  expect(isStatus(s[n - 1]!)).toBe(true);
+  expect(isRule(s[n - 2]!) && isRule(s[n - 4]!)).toBe(true);
+  expect(s[n - 3]).toBe("❯");
+  expect(isActivity(s[n - 5]!)).toBe(true);
+  expect(s[n - 6]).toBe("");
+  expect(s[n - 7]).toBe("do");
+  expect(s.slice(0, n - 4).some((l) => isRule(l) || isStatus(l))).toBe(false);
   const c = view(C, confirmM).lines;
-  const ct = c.findIndex(isStatus);
-  expect(c[ct - 1]).toBe(prompt);
-  expect(c[ct - 2]).toBe("  $ seq 1 8");
-  expect(c.at(-1)).toBe(">");
+  const m = c.length;
+  expect(c[m - 5]).toBe(prompt);
+  expect(c[m - 6]).toBe("  $ seq 1 8");
+  expect(c[m - 3]).toBe("❯");
 });
 
-test("rule 3: no box-drawing character except '│'", () => {
-  for (const r of [C, N, Rs, S]) expect(plain(r.stdout).replace(/│/g, "").match(/[─-╿]/g)).toBe(null);
+test("values: no box-drawing character except the rule '─' and the table and gutter set", () => {
+  for (const r of [C, N, Rs, S]) expect(plain(r.stdout).replace(/[─│┌┬┐├┼┤└┴┘]/g, "").match(/[─-╿]/g)).toBe(null);
 });
 
-test("rule 4: no screen line wider than 100 and the live region never taller than 30 rows", () => {
+test("DL 4: no screen line wider than 100 and the live region never taller than 30 rows", () => {
   for (const r of [C, N])
     for (let i = 0; i < r.marks.length; i++) {
       const v = view(r, i).lines;
@@ -173,26 +186,27 @@ test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in term
   expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("rule 6: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 36, 39, never 7", () => {
+test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 36, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
   const codes = new Set(sgr(C.stdout));
   expect(codes.size > 0).toBe(true);
-  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "36", "39"].includes(c))).toEqual([]);
+  expect(codes.has("0") || codes.has("7")).toBe(false);
+  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "36", "39", "49", "97", "100"].includes(c))).toEqual([]);
 });
 
-test("rule 7: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
+test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
   const re = /\b(NO_COLOR|FORCE_COLOR|TERM)\b/;
   expect(files.filter((x) => ![join("src", "tools", "bash.ts"), join("src", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
   expect(files.filter((x) => /createColors/.test(x.t)).map((x) => x.f)).toEqual([]);
   expect(sgr(N.stdout)).toEqual([]);
 });
 
-test("rule 8: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '> ' sit on the same rows as in the colour run", () => {
+test("DL 25: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '❯ ' sit on the same rows as in the colour run", () => {
   const at = (r: D, m: number, f: (l: string) => boolean) => view(r, m).lines.flatMap((l, i) => (f(l) ? [i] : []));
   const checks: [number, (l: string) => boolean][] = [
     [confirmM, (l) => l.startsWith("run this command?")],
     [endM, (l) => l.startsWith("error:")],
     [endM, (l) => l.startsWith("  [exit ")],
-    [endM, (l) => l.startsWith("> ")],
+    [endM, (l) => l.startsWith("❯ ")],
   ];
   for (const [m, f] of checks) {
     const c = at(C, m, f);
@@ -201,9 +215,9 @@ test("rule 8: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '> ' si
   }
 });
 
-test("rule 9: the user message is bold with '> '", () => {
-  expect(C.stdout.includes("\x1b[1m> go")).toBe(true);
-  expect(view(C, endM).lines.includes("> go")).toBe(true);
+test("DL 18: the user message is a bar, SGR 100 and 97 with '❯ go'", () => {
+  expect(/(\x1b\[100m\x1b\[97m|\x1b\[97m\x1b\[100m)❯ go/.test(C.stdout)).toBe(true);
+  expect(view(C, endM).lines.includes("❯ go")).toBe(true);
 });
 
 test("rule 10: heading bold, `code` cyan, fence lines dim with '│ ', bullet '- item' plain", () => {
@@ -211,8 +225,8 @@ test("rule 10: heading bold, `code` cyan, fence lines dim with '│ ', bullet '-
   expect(/\x1b\[36m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
   expect((C.stdout.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(3);
   expect(/\x1b\[2m│ [^\n]*let a = 1/.test(C.stdout)).toBe(true);
-  const row = C.stdout.split("\n").find((l) => l.includes("- item")) ?? "";
-  expect(row.length > 0 && sgr(row).length === 0).toBe(true);
+  expect(C.stdout.includes("- item")).toBe(true);
+  expect(/\x1b\[[\d;]*m- item|- item\x1b\[[\d;]*m/.test(C.stdout)).toBe(false);
 });
 
 test("rule 11: tool block '● ' bold description, dim '  $ seq 1 8', last 6 output lines dim, dim '  [exit 0, Xs]'", () => {
@@ -228,7 +242,7 @@ test("rule 11: tool block '● ' bold description, dim '  $ seq 1 8', last 6 out
 });
 
 test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens (ctrl+o to expand)', Ctrl+O commits the text dim and indented 2", () => {
-  expect(view(C, thinkM).lines.some((l) => /^[⠀-⣿] thinking… 1\.2k tokens · esc to stop · /u.test(l))).toBe(true);
+  expect(view(C, thinkM).lines.some((l) => /^[⠀-⣿] thinking… 1\.2k tokens$/u.test(l))).toBe(true);
   const v = view(C, afterO).lines;
   const t = v.indexOf("thought for 1.2k tokens (ctrl+o to expand)");
   expect(t).toBeGreaterThanOrEqual(0);
@@ -238,17 +252,21 @@ test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens
   expect(C.stdout.includes("\x1b[2m  R1:")).toBe(true);
 });
 
-test("rule 13: status line dim 'model · ctx/window · in X out Y · cwd', with '<frame> esc to stop · ' while a turn runs", () => {
+test("DL 20, 21: the strip is rule, ❯, rule, status; the status is dim 'ctx/window · model · in X out Y · cwd' with 'esc to stop · ' only while a turn runs and never a spinner", () => {
   const v = view(C, 0);
-  expect(v.lines).toEqual([...statusRows("0", "0", "0"), ">"]);
-  expect(C.stdout.includes(`\x1b[2m${model} ·`)).toBe(true);
-  expect(view(C, streamM).lines.some((l) => /^[⠀-⣿] esc to stop · anthropic\/claude-opus-5\.5 · /u.test(l))).toBe(true);
+  expect(v.lines).toEqual(["─".repeat(cols), "❯", "─".repeat(cols), fit(cols, "0", "0", "0", false)]);
+  expect(C.stdout.includes(`\x1b[2m${fit(cols, "0", "0", "0", false)}`)).toBe(true);
+  const s = view(C, streamM).lines;
+  expect(s.at(-1)).toBe(fit(cols, "0", "0", "0", true));
+  expect(s.at(-1)).not.toMatch(/[⠀-⣿]/u);
+  const done = view(C, ctrlO).lines;
+  expect(done.at(-1)).toBe(fit(cols, "2.1k", "2.1k", "42", false));
 });
 
-test("rule 14: input line '> go' with the cursor after the last typed character, no SGR 7", () => {
+test("DL 20: input row '❯ go' with the cursor after the last typed character, no SGR 7", () => {
   const v = view(C, typedM);
-  expect(v.lines.at(-1)).toBe("> go");
-  expect(v.lines[v.cursor.row]).toBe("> go");
+  expect(v.lines.at(-3)).toBe("❯ go");
+  expect(v.lines[v.scrollback + v.cursor.row]).toBe("❯ go");
   expect(v.cursor.col).toBe(4);
   expect(sgr(C.stdout).includes("7")).toBe(false);
 });
@@ -280,16 +298,18 @@ test("rule 17: confirm prompt yellow 'run this command?', bold '[y/N]', dim hint
   expect(view(C, endM).lines.includes("  8")).toBe(true);
 });
 
-test("rule 18: resume prints one dim 'resumed session <id> · N turns · <cwd>' line before the live region", () => {
+test("DL 31: resume prints one dim 'resumed session <id> · N turns · <cwd>' line directly above the strip", () => {
   const v = view(Rs, 0).lines;
-  const st = v.findIndex(isStatus);
-  const m = /^resumed session (\S+) · (\d+) turns? · (.+)$/.exec(v.slice(0, st).join(""));
+  const row = v[stripTop(v) - 1] ?? "";
+  const m = /^resumed session (\S+) · (\d+) turns? · /.exec(row);
   expect(m?.[1]).toBe(colorId);
-  expect([work, hC.work]).toContain(m?.[3]);
+  const full = `${m?.[0]}${work}`;
+  expect(row === full || (row.endsWith("…") && full.startsWith(row.slice(0, -1)))).toBe(true);
+  expect(stringWidth(row)).toBeLessThanOrEqual(cols);
   expect(Rs.stdout.includes("\x1b[2mresumed session ")).toBe(true);
 });
 
-test("rule 19: terminal restored after /exit in every run", () => {
+test("DL 30: terminal restored after /exit in every run", () => {
   for (const r of [C, N, Rs, S]) expect(restored(r)).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true, input: false, status: false });
 });
 
@@ -301,6 +321,6 @@ test("rule 20: no internal jargon, log level or emoji in any run", () => {
   }
 });
 
-test("rule 21: non-ASCII limited to '●' '│' '·' '…' and braille spinner frames", () => {
-  for (const r of [C, N, Rs, S]) expect([...new Set(plain(r.stdout).match(/[^\x00-\x7f]/gu) ?? [])].filter((c) => !"●│·…".includes(c) && !/[⠀-⣿]/u.test(c))).toEqual([]);
+test("DL 33: non-ASCII limited to the Values glyphs, '·', '…' and braille spinner frames", () => {
+  for (const r of [C, N, Rs, S]) expect([...new Set(plain(r.stdout).match(/[^\x00-\x7f]/gu) ?? [])].filter((c) => !"●❯◦─┌┬┐├┼┤└┴┘│·…".includes(c) && !/[⠀-⣿]/u.test(c))).toEqual([]);
 });

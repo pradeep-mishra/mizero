@@ -14,7 +14,7 @@ const rows = 30;
 const paste = (s: string) => `\x1b[200~${s}\x1b[201~`;
 const wide = "字é";
 const steps = [
-  { until: "> ", send: "ab" },
+  { until: "❯ ", send: "ab" },
   { after: 200, send: "\x1b\r" },
   { after: 200, send: "cd" },
   { after: 300, send: "\r" },
@@ -57,7 +57,18 @@ afterAll(async () => {
 }, 30000);
 
 const bytes = (from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
-const view = (i?: number) => screen(bytes(0, i === undefined ? undefined : r.marks[i]), cols, rows);
+const view = (i?: number) => {
+  const v = screen(bytes(0, i === undefined ? undefined : r.marks[i]), cols, rows);
+  while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
+  return v;
+};
+const bottomRule = (lines: string[]) => lines.length - 2;
+const topRule = (lines: string[]) => lines.findLastIndex((l, i) => i < bottomRule(lines) && /^─+$/.test(l));
+const inputRows = (i?: number) => {
+  const v = view(i);
+  expect(/^─+$/.test(v.lines[bottomRule(v.lines)]!)).toBe(true);
+  return v.lines.slice(topRule(v.lines) + 1, bottomRule(v.lines));
+};
 const sent = (i: number) => {
   const m = JSON.parse(h.server.requests[i].body).messages.at(-1);
   return { role: m.role, content: typeof m.content === "string" ? m.content : m.content.map((p: { text: string }) => p.text).join("") };
@@ -67,10 +78,11 @@ test("every step fired", () => {
   expect(r.marks.length).toBe(steps.length);
 });
 
-test("path 5: Alt+Enter adds a line: input shows '> ab' then '  cd', cursor after 'cd'", () => {
+test("path 5: Alt+Enter adds a line: input shows '❯ ab' then '  cd', cursor after 'cd'", () => {
   const v = view(3);
-  expect(v.lines.slice(-2)).toEqual(["> ab", "  cd"]);
-  expect(v.cursor).toEqual({ row: v.lines.length - 1, col: 4 });
+  expect(inputRows(3)).toEqual(["❯ ab", "  cd"]);
+  expect(v.scrollback + v.cursor.row).toBe(v.lines.length - 3);
+  expect(v.cursor.col).toBe(4);
 });
 
 test("path 5: Enter sends 'ab\\ncd' as one message", () => {
@@ -84,14 +96,14 @@ test("path 5: input typed during a turn is queued and sent only after the reply"
 });
 
 test("path 5: Up walks history newest first, Down walks back to empty", () => {
-  expect(view(8).lines.at(-1)).toBe("> queued");
-  expect(view(9).lines.slice(-2)).toEqual(["> ab", "  cd"]);
-  expect(view(10).lines.at(-1)).toBe("> queued");
-  expect(view(11).lines.at(-1)).toBe(">");
+  expect(inputRows(8)).toEqual(["❯ queued"]);
+  expect(inputRows(9)).toEqual(["❯ ab", "  cd"]);
+  expect(inputRows(10)).toEqual(["❯ queued"]);
+  expect(inputRows(11)).toEqual(["❯"]);
 });
 
 test("break-it: Enter on empty input sends nothing and a 3-line paste is one input sent as one message", () => {
-  expect(view(13).lines.slice(-3)).toEqual(["> l1", "  l2", "  l3"]);
+  expect(inputRows(13)).toEqual(["❯ l1", "  l2", "  l3"]);
   expect(sent(2)).toEqual({ role: "user", content: "l1\nl2\nl3" });
   expect(h.server.requests.length).toBe(4);
 });
@@ -101,14 +113,15 @@ test("break-it: a 5,000-character paste is sent as one message and no screen lin
   for (let i = 0; i < r.marks.length; i++) for (const l of view(i).lines) expect(stringWidth(l), `mark ${i}`).toBeLessThanOrEqual(cols);
 });
 
-test("break-it: a paste holding ESC and a lone '[' shows '> a^[[b' and sends nothing", () => {
-  expect(view(19).lines.at(-1)).toBe("> a^[[b");
+test("break-it: a paste holding ESC and a lone '[' shows '❯ a^[[b' and sends nothing", () => {
+  expect(inputRows(19)).toEqual(["❯ a^[[b"]);
   expect(h.server.requests.length).toBe(4);
 });
 
 test("break-it: wide and combining characters put the cursor at column 2 + string-width", () => {
   const v = view(21);
-  expect(v.lines.at(-1)).toBe("> 字e");
+  expect(inputRows(21)).toEqual(["❯ 字e"]);
+  expect(v.scrollback + v.cursor.row).toBe(v.lines.length - 3);
   expect(v.cursor.col).toBe(2 + stringWidth(wide));
 });
 

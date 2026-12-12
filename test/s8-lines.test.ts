@@ -35,7 +35,11 @@ const upto = (r: D, m?: number) => {
   const b = Buffer.from(r.stdout);
   return b.subarray(0, m ?? b.length).toString();
 };
-const view = (r: D, i?: number) => screen(upto(r, i === undefined ? undefined : r.marks[i]), cols, rowsN);
+const view = (r: D, i?: number) => {
+  const v = screen(upto(r, i === undefined ? undefined : r.marks[i]), cols, rowsN);
+  while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
+  return v;
+};
 const rows = (s: string) => {
   const cs = Array.from(s);
   const out: string[] = [];
@@ -54,7 +58,7 @@ const endsWithOneEnd = (js: any[]) => {
 };
 const restored = (r: D) => {
   const v = view(r);
-  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">") };
+  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯") };
 };
 const ok = { exit: 0, icanon: true, echo: true, cursorVisible: true, input: false };
 
@@ -69,7 +73,7 @@ async function resumeRun() {
   const [id] = folders(h);
   writeFileSync(join(sessionsRoot(h), "zzzz-notes.txt"), "notes");
   writeFileSync(join(sessionsRoot(h), "99999999-999999-ffff"), "");
-  const run = await tui(h, [], ["--resume", "--model", "test/resumed"], [{ until: "> " }, { after: 300 }, ...exitKeys]);
+  const run = await tui(h, [], ["--resume", "--model", "test/resumed"], [{ until: "❯ " }, { after: 300 }, ...exitKeys]);
   return { ...run, id: id ?? "none", pStatus: p.status };
 }
 
@@ -78,7 +82,7 @@ async function authRun() {
   const headless = await hh.run(["-p", "hi"], { timeoutMs: 15000 });
   const h = await createHarness([auth401, { text: "fine" }]);
   const run = await tui(h, [], [], [
-    { until: "> ", send: "hi" },
+    { until: "❯ ", send: "hi" },
     { after: 300, send: "\r" },
     { until: "error:" },
     { after: 300, send: "again" },
@@ -95,7 +99,7 @@ async function noKeyRun() {
   const headless = await hh.run(["-u", "MIZERO_API_KEY", bin, "-p", "hi"], { bin: "/usr/bin/env", timeoutMs: 15000 });
   const h = await createHarness([]);
   writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url }));
-  const run = await tui(h, ["-u", "MIZERO_API_KEY"], [], [{ until: "> ", send: "hi" }, { after: 300, send: "\r" }, { until: "MIZERO_API_KEY" }, ...exitKeys]);
+  const run = await tui(h, ["-u", "MIZERO_API_KEY"], [], [{ until: "❯ ", send: "hi" }, { after: 300, send: "\r" }, { until: "MIZERO_API_KEY" }, ...exitKeys]);
   return { ...run, hh, line: lastLine(headless.stderr) };
 }
 
@@ -105,7 +109,7 @@ async function diesRun() {
     h,
     [],
     [],
-    [{ until: "> ", send: "hi" }, { after: 300, send: "\r" }, { until: "error:" }, { after: 300, send: "again" }, { after: 300, send: "\r" }, { until: "back" }, ...exitKeys],
+    [{ until: "❯ ", send: "hi" }, { after: 300, send: "\r" }, { until: "error:" }, { after: 300, send: "again" }, { after: 300, send: "\r" }, { until: "back" }, ...exitKeys],
     40000,
   );
 }
@@ -141,12 +145,17 @@ test("every step fired in each run", () => {
   expect([RS, AU, NK, DI].map((x) => x.r.marks.length)).toEqual([RS, AU, NK, DI].map((x) => x.steps.length));
 });
 
-test("path 8 / rule 18: the first committed line is dim 'resumed session <id> · 2 turns · <cwd>' with the -p run's id, before the status line", () => {
-  const line = `resumed session ${RS.id} · 2 turns · ${realpathSync(RS.h.work)}`;
+test("path 8 / DL 31: the first committed line is the dim 'resumed session <id> · 2 turns · <cwd>' row with the -p run's id, cut to one row, directly above the strip", () => {
+  const prefix = `resumed session ${RS.id} · 2 turns · `;
+  const full = prefix + realpathSync(RS.h.work);
   const v = view(RS.r, 1).lines;
   expect(RS.pStatus).toBe(0);
-  expect(shownAt(v, line)).toBe(0);
-  expect(v[rows(line).length]?.startsWith("test/resumed ·")).toBe(true);
+  expect(v[0] === full || (v[0]!.startsWith(prefix) && v[0]!.endsWith("…") && full.startsWith(v[0]!.slice(0, -1)))).toBe(true);
+  expect(v).toHaveLength(5);
+  expect(/^─+$/.test(v[1]!)).toBe(true);
+  expect(v[2]).toBe("❯");
+  expect(/^─+$/.test(v[3]!)).toBe(true);
+  expect(v[4]!.includes("test/resumed ·")).toBe(true);
   expect(upto(RS.r).includes(`\x1b[2mresumed session ${RS.id}`)).toBe(true);
 });
 
@@ -180,14 +189,14 @@ test("401: journal holds error {kind: auth, status: 401}, then 'again' gets 'fin
   expect(js.some((x) => x?.type === "error" && x.kind === "auth" && x.status === 401)).toBe(true);
   const v = view(AU.r).lines;
   expect(AU.h.server.requests.length).toBe(2);
-  expect(v.lastIndexOf("fine")).toBeGreaterThan(shownAt(v, AU.line));
+  expect(v.lastIndexOf("● fine")).toBeGreaterThan(shownAt(v, AU.line));
   expect(endsWithOneEnd(js)).toBe(true);
   expect(AU.r.exit).toBe(0);
 });
 
 test("missing key: the TUI opens, 'hi' commits one error line equal to headless's naming the config file and MIZERO_API_KEY, no request, /exit exits 0", () => {
   const first = view(NK.r, 0).lines;
-  expect([first.some((l) => l.includes("/400k")), first.includes(">")]).toEqual([true, true]);
+  expect([first.some((l) => l.includes("/400k")), first.includes("❯")]).toEqual([true, true]);
   expect([NK.line.includes("~/.mizero/config.json"), NK.line.includes("MIZERO_API_KEY")]).toEqual([true, true]);
   const v = view(NK.r).lines;
   expect(errorLines(v).length).toBe(1);
@@ -204,7 +213,7 @@ test("break-it server dies: after the retries one 'error: stream interrupted aft
   expect(errs[0]?.startsWith("error: stream interrupted after 5 tries; ")).toBe(true);
   expect(view(DI.r, 3).lines.some((l) => l.includes("partial"))).toBe(false);
   expect(v.some((l) => l.includes("partial"))).toBe(false);
-  expect(v.lastIndexOf("back")).toBeGreaterThan(v.indexOf(errs[0] ?? ""));
+  expect(v.lastIndexOf("● back")).toBeGreaterThan(v.indexOf(errs[0] ?? ""));
   expect(DI.h.server.requests.length).toBe(6);
   expect(DI.r.exit).toBe(0);
 });

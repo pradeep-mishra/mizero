@@ -21,7 +21,7 @@ const split = frames.slice(0, -1).map((_, i) => frames.slice(0, i + 1).reduce((a
 const reply = { text: parts, split, gapMs: 300, usage: { prompt_tokens: 3000, completion_tokens: 77 } };
 const flips = Array.from({ length: 20 }, (_, i) => ({ after: 100, cols: i % 2 ? 140 : 60 }));
 const stepsA = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { after: 100, send: "a1" },
   { after: 50, send: "\x1b\r" },
@@ -119,6 +119,7 @@ function emulate(raw: string, end: number, sz: Size[]) {
     if (off >= end) break;
     off += Buffer.byteLength(t);
     const n = Number(params) || 1;
+    if (cmd && !["m", "h", "l"].includes(cmd)) x = Math.min(x, cols - 1);
     if (cmd === "A") y = Math.max(top, y - n);
     else if (cmd === "B") for (let i = 0; i < n && y < top + rows - 1; i++) down(false);
     else if (cmd === "C") x = Math.min(cols - 1, x + n);
@@ -128,6 +129,12 @@ function emulate(raw: string, end: number, sz: Size[]) {
     else if (cmd === "J") {
       buf[y].c.length = Math.min(x, buf[y].c.length);
       buf.length = y + 1;
+    } else if (cmd === "L") {
+      for (let i = 0; i < n; i++) buf.splice(y, 0, { c: [], soft: false });
+      if (buf.length > top + rows) buf.length = top + rows;
+    } else if (cmd === "M") {
+      buf.splice(y, n);
+      buf[y] ??= { c: [], soft: false };
     } else if (cmd) continue;
     else if (t === "\r") x = 0;
     else if (t === "\n") down(false);
@@ -145,25 +152,37 @@ function emulate(raw: string, end: number, sz: Size[]) {
     }
   }
   for (; next < sz.length; next++) reflow(sz[next].cols, sz[next].rows);
-  return { lines: buf.map((r) => Array.from(r.c, (c) => c ?? " ").join("").trimEnd()), cols, rows };
+  return { lines: buf.map((r) => Array.from(r.c, (c) => c ?? " ").join("").trimEnd()), cols, rows, top };
 }
 
 const view = (i?: number) => {
   const end = i === undefined ? Buffer.byteLength(A.stdout) : A.marks[i];
-  return emulate(A.stdout, end, sizes(A, i ?? stepsA.length));
+  const v = emulate(A.stdout, end, sizes(A, i ?? stepsA.length));
+  while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+  return v;
 };
-const isStatus = (l: string) => /[⠀-⣿] esc to stop/u.test(l) || l.startsWith(model.slice(0, 16));
-const replyNums = (lines: string[]) => lines.flatMap((l) => (/^r(\d\d)\b/.exec(l) ? [Number(l.slice(1, 3))] : []));
+const narrowedAndShortened = (i?: number) => sizes(A, i ?? stepsA.length).some((size, k, all) => k > 0 && size.cols < all[k - 1].cols && size.rows < all[k - 1].rows);
+const counted = (i?: number) => {
+  const v = view(i);
+  return narrowedAndShortened(i) ? v.lines.slice(v.top) : v.lines;
+};
+const isRule = (l: string) => /^─+$/.test(l);
+const inputRows = (lines: string[]) => {
+  const bottom = lines.length - 2;
+  return lines.slice(lines.findLastIndex((l, k) => k < bottom && isRule(l)) + 1, bottom);
+};
+const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k(?: · |$)/.test(l);
+const replyNums = (lines: string[]) => lines.flatMap((l) => (/^(?:● )?r(\d\d)\b/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
 const checked = () => Array.from({ length: endMark - typed + 1 }, (_, k) => typed + k);
 
 beforeAll(async () => {
   hA = await createHarness([reply]);
   A = await drive(hA, { bin: "env", args: ["TERM=xterm-256color", bin], cols: 100, rows: 30, steps: stepsA, timeoutMs: 20000 });
   const runs: [string, string[], { until?: string; send?: string; after?: number }[]][] = [
-    ["ctrl-c", ["TERM=xterm-256color", bin], [{ until: "> ", after: 300, send: "\x03" }]],
-    ["exit", ["TERM=xterm-256color", bin], [{ until: "> ", after: 300, send: "/exit" }, { after: 300, send: "\r" }]],
-    ["ctrl-c-stty", ["TERM=xterm-256color", `MIZERO_BIN=${bin}`, "bash", "--norc", "--noprofile", "-c", '"$MIZERO_BIN"; stty -a'], [{ until: "> ", after: 300, send: "\x03" }]],
-    ["exit-stty", ["TERM=xterm-256color", `MIZERO_BIN=${bin}`, "bash", "--norc", "--noprofile", "-c", '"$MIZERO_BIN"; stty -a'], [{ until: "> ", after: 300, send: "/exit" }, { after: 300, send: "\r" }]],
+    ["ctrl-c", ["TERM=xterm-256color", bin], [{ until: "❯ ", after: 300, send: "\x03" }]],
+    ["exit", ["TERM=xterm-256color", bin], [{ until: "❯ ", after: 300, send: "/exit" }, { after: 300, send: "\r" }]],
+    ["ctrl-c-stty", ["TERM=xterm-256color", `MIZERO_BIN=${bin}`, "bash", "--norc", "--noprofile", "-c", '"$MIZERO_BIN"; stty -a'], [{ until: "❯ ", after: 300, send: "\x03" }]],
+    ["exit-stty", ["TERM=xterm-256color", `MIZERO_BIN=${bin}`, "bash", "--norc", "--noprofile", "-c", '"$MIZERO_BIN"; stty -a'], [{ until: "❯ ", after: 300, send: "/exit" }, { after: 300, send: "\r" }]],
   ];
   for (const [name, args, steps] of runs) {
     const h = await createHarness([]);
@@ -185,9 +204,14 @@ test("run A: every step fired", () => {
 });
 
 test("kit: with no resize the reflowing screen equals screen() on the same recording", () => {
-  for (const { r } of Object.values(B)) expect(emulate(r.stdout, Buffer.byteLength(r.stdout), [{ at: 0, cols: 100, rows: 30 }]).lines).toEqual(screen(r.stdout, 100, 30).lines);
+  const trim = (lines: string[]) => {
+    const out = [...lines];
+    while (out.length && out.at(-1) === "") out.pop();
+    return out;
+  };
+  for (const { r } of Object.values(B)) expect(trim(emulate(r.stdout, Buffer.byteLength(r.stdout), [{ at: 0, cols: 100, rows: 30 }]).lines)).toEqual(trim(screen(r.stdout, 100, 30).lines));
   const pre = A.marks[typed];
-  expect(emulate(A.stdout, pre, [{ at: 0, cols: 100, rows: 30 }]).lines).toEqual(screen(Buffer.from(A.stdout).subarray(0, pre).toString(), 100, 30).lines);
+  expect(trim(emulate(A.stdout, pre, [{ at: 0, cols: 100, rows: 30 }]).lines)).toEqual(trim(screen(Buffer.from(A.stdout).subarray(0, pre).toString(), 100, 30).lines));
 });
 
 test("path 11: at every mark the rebuilt screen has no line wider than the window", () => {
@@ -197,19 +221,22 @@ test("path 11: at every mark the rebuilt screen has no line wider than the windo
   }
 });
 
-test("path 11: at every mark after typing the status line appears exactly once", () => {
+test("path 11 / DL 20, 21: at every mark after typing the status line appears exactly once and last, with a rule above it", () => {
   for (const i of checked()) {
     const v = view(i);
-    expect(v.lines.filter(isStatus).length, `mark ${i} cols ${v.cols}: ${JSON.stringify(v.lines)}`).toBe(1);
+    expect(counted(i).filter(isStatus).length, `mark ${i} cols ${v.cols}: ${JSON.stringify(v.lines)}`).toBe(1);
+    expect(isStatus(v.lines.at(-1)!), `mark ${i}`).toBe(true);
+    expect(isRule(v.lines.at(-2)!), `mark ${i}`).toBe(true);
   }
 });
 
-test("path 11: at every mark after typing the input '> a1', '  a2', '  a3' appears exactly once and last", () => {
+test("path 11 / DL 20: at every mark after typing the input '❯ a1', '  a2', '  a3' appears exactly once between the rules, scrolling inside the strip at 5 rows", () => {
   for (const i of checked()) {
     const v = view(i);
-    expect(v.lines.filter((l) => l.startsWith("> a1")).length, `mark ${i} cols ${v.cols}: ${JSON.stringify(v.lines)}`).toBe(1);
-    expect(v.lines.slice(-3), `mark ${i} cols ${v.cols}`).toEqual(["> a1", "  a2", "  a3"]);
-    expect(v.lines.filter((l) => l === "> go").length, `mark ${i}`).toBe(1);
+    const rowsNow = v.rows >= 6 ? ["❯ a1", "  a2", "  a3"] : ["  a2", "  a3"];
+    expect(inputRows(v.lines), `mark ${i} cols ${v.cols} rows ${v.rows}: ${JSON.stringify(v.lines.slice(-6))}`).toEqual(rowsNow);
+    expect(counted(i).filter((l) => l.startsWith("❯ a1")).length, `mark ${i} cols ${v.cols}`).toBe(v.rows >= 6 ? 1 : 0);
+    expect(v.lines.filter((l) => l === "❯ go").length, `mark ${i}`).toBe(1);
   }
 });
 
@@ -225,22 +252,23 @@ test("path 11: at the end every reply line r01..r30 is on screen once in order, 
   const v = view(endMark);
   expect(replyNums(v.lines)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
   const last = v.lines.findLastIndex((l) => l.startsWith("r30"));
-  expect(v.lines.findIndex(isStatus)).toBeGreaterThan(last);
+  expect(v.lines.findLastIndex(isStatus)).toBeGreaterThan(last);
 });
 
-test("break-it 5 rows: at 100x5 the live region from the status line down is at most 5 rows", () => {
+test("break-it 5 rows: at 100x5 the strip is rule, 2 input rows, rule, status, the last 5 rows, once in the window", () => {
   for (const i of [endMark, endMark + 1]) {
     const v = view(i);
     expect(v.rows).toBe(5);
-    const st = v.lines.findLastIndex(isStatus);
-    expect(st, `mark ${i}: ${JSON.stringify(v.lines)}`).toBeGreaterThanOrEqual(0);
-    expect(v.lines.length - st, `mark ${i}: ${JSON.stringify(v.lines.slice(st))}`).toBeLessThanOrEqual(5);
+    const strip = v.lines.slice(-5);
+    expect(strip.map((l, k) => (k === 0 || k === 3 ? isRule(l) : k === 4 ? isStatus(l) : l)), `mark ${i}: ${JSON.stringify(strip)}`).toEqual([true, "  a2", "  a3", true, true]);
+    expect(v.lines.slice(v.top).filter(isStatus).length).toBe(1);
   }
 });
 
 test("run A: after resizing, Ctrl+C clears and Ctrl+C exits 0 restored with no live region left", () => {
   const v = view();
-  expect({ exit: A.exit, icanon: A.icanon, echo: A.echo, status: v.lines.some(isStatus), input: v.lines.some((l) => l === ">" || l.startsWith("> a1")) }).toEqual({
+  const visible = v.lines.slice(v.top);
+  expect({ exit: A.exit, icanon: A.icanon, echo: A.echo, status: visible.some(isStatus), input: visible.some((l) => l === "❯" || l.startsWith("❯ a1")) }).toEqual({
     exit: 0,
     icanon: true,
     echo: true,

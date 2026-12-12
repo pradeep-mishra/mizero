@@ -13,7 +13,7 @@ const rows = 30;
 const other = "test/other-model";
 const need = "error: /model needs a model name, for example: /model anthropic/claude-opus-5.5";
 const steps = [
-  { until: "> ", send: "hi" },
+  { until: "❯ ", send: "hi" },
   { after: 300, send: "\r" },
   { until: "one" },
   { after: 300, send: `/model ${other}` },
@@ -61,7 +61,12 @@ const upto = (m?: number) => {
   const b = Buffer.from(r.stdout);
   return b.subarray(0, m ?? b.length).toString();
 };
-const view = (i?: number) => screen(upto(i === undefined ? undefined : r.marks[i]), cols, rows);
+const view = (i?: number) => {
+  const v = screen(upto(i === undefined ? undefined : r.marks[i]), cols, rows);
+  while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
+  return v;
+};
+const statusModel = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k · /.exec(l) !== null;
 
 beforeAll(async () => {
   h = await createHarness([{ text: "one" }, { text: "two" }, { text: "three" }]);
@@ -86,10 +91,10 @@ test("path 6: exactly 3 requests, none carrying a slash command", () => {
   expect(h.server.requests.some((q) => /"\/(model|clear|exit)/.test(q.body))).toBe(false);
 });
 
-test("path 6: after '/model test/other-model' the status line starts 'test/other-model ·'", () => {
+test("path 6 / DL 21: after '/model test/other-model' the status line shows 'test/other-model' as its model field", () => {
   const ls = view(afterModel).lines;
-  expect(ls.some((l) => l.startsWith(`${other} · `))).toBe(true);
-  expect(ls.some((l) => l.startsWith("anthropic/claude-opus-5.5 · "))).toBe(false);
+  expect(ls.some((l) => statusModel(l) && l.includes(` · ${other} · `))).toBe(true);
+  expect(ls.some((l) => statusModel(l) && l.includes("anthropic/claude-opus-5.5"))).toBe(false);
 });
 
 test("path 6: request 2's model is test/other-model and the old meta.json model is test/other-model", () => {
@@ -99,9 +104,10 @@ test("path 6: request 2's model is test/other-model and the old meta.json model 
 
 test("path 6: /clear keeps scrollback above unchanged and clears no screen", () => {
   const before = view(beforeClear).lines;
-  const st = before.findIndex((l) => l.startsWith(`${other} · `));
+  const st = before.length - 4;
   expect(st).toBeGreaterThan(0);
-  expect(before.slice(0, st).includes("two")).toBe(true);
+  expect(statusModel(before.at(-1)!)).toBe(true);
+  expect(before.slice(0, st).includes("● two")).toBe(true);
   for (const m of [afterClear, afterError]) expect(view(m).lines.slice(0, st)).toEqual(before.slice(0, st));
   expect(/\x1b\[[23]J/.test(Buffer.from(r.stdout).subarray(r.marks[beforeClear], r.marks[afterClear + 1]).toString())).toBe(false);
 });
@@ -130,7 +136,7 @@ test("rule 19: '/model' alone commits one error line naming an example and sends
 
 test("path 10: /exit exits 0 restored, no status or input line left, new journal ends end done", () => {
   const v = view();
-  expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k")) }).toEqual({
+  expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯"), status: v.lines.some((l) => l.includes("/400k")) }).toEqual({
     exit: 0,
     icanon: true,
     echo: true,
