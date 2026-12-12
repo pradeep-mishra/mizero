@@ -17,7 +17,7 @@ const parts = ["first line\n", "second line\n", "third line"];
 const frames = parts.map((t) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: t } }] })}\n\n`));
 const split = [frames[0], frames[0] + frames[1]];
 const stepsA = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "first line" },
   { after: 200, send: "next" },
@@ -29,7 +29,7 @@ const stepsA = [
   { after: 300, send: "\r" },
 ];
 const stepsB = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "$ sleep" },
   { after: 500, send: "\x1b" },
@@ -40,7 +40,7 @@ const stepsB = [
   { after: 300, send: "\r" },
 ];
 const stepsC = [
-  { until: "> ", send: "abc" },
+  { until: "❯ ", send: "abc" },
   { after: 300, send: "\x1b" },
   { after: 300, send: "\x1b[A" },
   { after: 300, send: "\x1b" },
@@ -49,7 +49,7 @@ const stepsC = [
   { after: 300, send: "\x03\x03" },
 ];
 const stepsD = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { after: 500, send: "\x03" },
 ];
@@ -101,12 +101,16 @@ afterAll(async () => {
 }, 30000);
 
 const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
-const view = (r: D, i?: number) => screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows);
+const view = (r: D, i?: number) => {
+  const v = screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows);
+  while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+  return v;
+};
 const msgs = (h: H, i: number) => JSON.parse(h.server.requests[i].body).messages as { role: string; content: unknown; tool_call_id?: string; tool_calls?: { id: string }[] }[];
 const text = (c: unknown) => (typeof c === "string" ? c : (c as { text: string }[]).map((p) => p.text).join(""));
 const restored = (r: D) => {
   const v = view(r);
-  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes(">"), status: v.lines.some((l) => l.includes("/400k")) };
+  return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.includes("❯"), status: v.lines.some((l) => l.includes("/400k")) };
 };
 const clean = { exit: 0, icanon: true, echo: true, cursorVisible: true, input: false, status: false };
 
@@ -125,7 +129,7 @@ test("run A: a lone Esc mid-stream stops the stream with no error line and the q
   expect(b.status).toBe(200);
   expect(text(msgs(hA, 1).at(-1)!.content)).toBe("next");
   const ls = view(A, 8).lines;
-  expect(ls.includes("first line") && ls.includes("after reply")).toBe(true);
+  expect(ls.includes("● first line") && ls.includes("● after reply")).toBe(true);
   expect(ls.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
 });
 
@@ -150,24 +154,24 @@ test("run B: the next request pairs the aborted call with a tool message ending 
   expect(m[call + 1].tool_call_id).toBe("call_1");
   expect(text(m[call + 1].content).trimEnd().endsWith("[killed: aborted]")).toBe(true);
   expect(text(m.at(-1)!.content)).toBe("again");
-  expect(view(B).lines.includes("ok reply")).toBe(true);
+  expect(view(B).lines.includes("● ok reply")).toBe(true);
 });
 
 test("run C: Esc with no turn sends nothing and leaves 'abc'", () => {
-  expect(view(C, 2).lines.at(-1)).toBe("> abc");
+  expect(view(C, 2).lines.at(-3)).toBe("❯ abc");
   expect(hC.server.requests.length).toBe(0);
 });
 
 test("run C: an arrow in one write does not abort, clear or insert", () => {
-  expect(view(C, 3).lines.at(-1)).toBe("> abc");
+  expect(view(C, 3).lines.at(-3)).toBe("❯ abc");
 });
 
 test("run C: ESC then '[A' 10 ms apart is still an arrow, not inserted", () => {
-  expect(view(C, 5).lines.at(-1)).toBe("> abc");
+  expect(view(C, 5).lines.at(-3)).toBe("❯ abc");
 });
 
-test("run C: Ctrl+C on 'abc' clears to '> '", () => {
-  expect(view(C, 6).lines.at(-1)).toBe(">");
+test("run C: Ctrl+C on 'abc' clears to '❯ '", () => {
+  expect(view(C, 6).lines.at(-3)).toBe("❯");
 });
 
 test("run C: Ctrl+C twice quickly on empty input exits 0 restored with no live region left", () => {

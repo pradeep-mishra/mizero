@@ -20,7 +20,7 @@ const no1 = `NO1-${tag}`;
 const no2 = `NO2-${tag}`;
 const prompt = "run this command? [y/N] enter or n refuses, esc aborts the turn";
 const steps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "run this command?" },
   { after: 500 },
@@ -28,12 +28,15 @@ const steps = [
   { after: 200, send: "q" },
   { after: 500 },
   { send: "y" },
+  { after: 400 },
   { until: "Echo second" },
   { after: 500 },
   { send: "\r" },
+  { after: 400 },
   { until: "Echo third" },
   { after: 500 },
   { send: "n" },
+  { after: 400 },
   { until: "Wait a minute" },
   { after: 500 },
   { send: "\x1b" },
@@ -59,13 +62,13 @@ beforeAll(async () => {
   const slow: Step = {};
   h = await createHarness([
     call("call_1", `echo ${ran}`, "Echo first"),
-    call("call_2", `echo ${no1}`, "Echo second"),
-    call("call_3", `echo ${no2}`, "Echo third"),
+    { ...call("call_2", `echo ${no1}`, "Echo second"), delayMs: 1500 },
+    { ...call("call_3", `echo ${no2}`, "Echo third"), delayMs: 1500 },
     slow,
     { text: "end" },
     { text: "after" },
   ]);
-  Object.assign(slow, call("call_4", h.marker, "Wait a minute"));
+  Object.assign(slow, call("call_4", h.marker, "Wait a minute"), { delayMs: 1500 });
   const poll = setInterval(() => {
     if (spawnSync("pgrep", ["-f", h.marker]).status === 0) started = true;
   }, 10);
@@ -107,11 +110,13 @@ const styled = (bytes: string) => {
   };
   for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
+    if (cmd && !["m", "h", "l"].includes(cmd)) x = Math.min(x, cols - 1);
     if (cmd === "m") {
       for (const c of params === "" ? ["0"] : params.split(";")) {
         if (c === "0") on = new Set();
         else if (c === "22") (on.delete("1"), on.delete("2"));
-        else if (c === "39") on = new Set([...on].filter((k) => !/^3\d$/.test(k)));
+        else if (c === "39") on = new Set([...on].filter((k) => !/^(3\d|9[0-7])$/.test(k)));
+        else if (c === "49") on = new Set([...on].filter((k) => !/^(4\d|10[0-7])$/.test(k)));
         else on.add(c);
       }
     } else if (cmd === "A") y = Math.max(top, y - n);
@@ -123,6 +128,12 @@ const styled = (bytes: string) => {
     else if (cmd === "J") {
       buf[y].length = Math.min(x, buf[y].length);
       buf.length = y + 1;
+    } else if (cmd === "L") {
+      for (let i = 0; i < n; i++) buf.splice(y, 0, []);
+      if (buf.length > top + rows) buf.length = top + rows;
+    } else if (cmd === "M") {
+      buf.splice(y, n);
+      buf[y] ??= [];
     } else if (cmd) continue;
     else if (t === "\r") x = 0;
     else if (t === "\n") down();
@@ -160,21 +171,28 @@ const after = (cmd: string) => {
 };
 const promptAt = (m: number, cmd: string) => {
   const v = live(m);
-  const i = v.lastIndexOf(`  $ ${cmd}`);
-  const s = v.findIndex((l, j) => j > i && isStatus(l));
-  return { i, s, between: v.slice(i + 1, s).join(" ").replace(/\s+/g, " ").trim(), tail: v.slice(s + 1) };
+  const n = v.length;
+  return { i: v.lastIndexOf(`  $ ${cmd}`), at: n - 5, between: v[n - 5] ?? "", above: v[n - 6], rule: v[n - 4], tail: v.slice(n - 3) };
+};
+const activityAt = (m: number) => {
+  const v = live(m);
+  const n = v.length;
+  return { activity: v[n - 5] ?? "", gap: v[n - 6], rule: v[n - 4], input: v[n - 3], status: v[n - 1] ?? "", all: v };
 };
 
 test("every step fired", () => {
   expect(r.marks.length).toBe(steps.length);
 });
 
-test("path 7: below '  $ echo RAN-' the live region shows the prompt, then the status line, then '> ' (mockup order)", () => {
+test("path 7 / DL 29: directly above the top rule the live region shows the prompt, with '  $ echo RAN-' above it, then rule, ❯, rule, status", () => {
   const q = promptAt(r.marks[3], `echo ${ran}`);
   expect(q.i).toBeGreaterThanOrEqual(0);
-  expect(q.s).toBeGreaterThan(q.i);
+  expect(q.i).toBe(q.at - 1);
   expect(q.between).toBe(prompt);
-  expect(q.tail.at(-1)).toBe(">");
+  expect(/^─+$/.test(q.rule!)).toBe(true);
+  expect(q.tail[0]).toBe("❯");
+  expect(/^─+$/.test(q.tail[1]!)).toBe(true);
+  expect(isStatus(q.tail[2]!)).toBe(true);
 });
 
 test("rule 17: 'run this command?' SGR 33, '[y/N]' SGR 1, the hint SGR 2", () => {
@@ -207,7 +225,7 @@ test("path 7: 'y' runs the command, its output and '[exit 0' follow, and the mod
 });
 
 test("path 7: Enter at the prompt commits dim '  refused' and the model gets '[refused by user]'", () => {
-  const q = promptAt(r.marks[9], `echo ${no1}`);
+  const q = promptAt(r.marks[10], `echo ${no1}`);
   expect(q.between).toBe(prompt);
   expect(after(`echo ${no1}`)[0]).toBe("  refused");
   const f = styled(upto());
@@ -218,7 +236,7 @@ test("path 7: Enter at the prompt commits dim '  refused' and the model gets '[r
 });
 
 test("path 7: 'n' at the prompt commits dim '  refused' and the model gets '[refused by user]'", () => {
-  const q = promptAt(r.marks[12], `echo ${no2}`);
+  const q = promptAt(r.marks[14], `echo ${no2}`);
   expect(q.between).toBe(prompt);
   expect(after(`echo ${no2}`)[0]).toBe("  refused");
   const f = styled(upto());
@@ -229,15 +247,16 @@ test("path 7: 'n' at the prompt commits dim '  refused' and the model gets '[ref
 });
 
 test("path 7: Esc at the sleep prompt never starts the command (pgrep empty throughout)", () => {
-  expect(promptAt(r.marks[15], h.marker).between).toBe(prompt);
+  expect(promptAt(r.marks[18], h.marker).between).toBe(prompt);
   expect(started).toBe(false);
 });
 
 test("path 7: after Esc the prompt is gone and the turn has ended", () => {
-  const v = live(r.marks[18]);
+  const v = live(r.marks[20]);
   expect(v.some((l) => l.includes("run this command?"))).toBe(false);
   expect(v.some((l) => l.includes("esc to stop"))).toBe(false);
-  expect(v.at(-1) === ">" && v.slice(-4, -1).some(isStatus)).toBe(true);
+  expect(v.at(-3) === "❯" && isStatus(v.at(-1)!)).toBe(true);
+  expect(v.some((l) => /^[⠀-⣿] /u.test(l))).toBe(false);
 });
 
 test("path 7: Esc sends no further request; 'next' pairs the sleep call and gets 'end'", () => {
@@ -247,9 +266,37 @@ test("path 7: Esc sends no further request; 'next' pairs the sleep call and gets
   expect(typeof toolMsg(4, "call_4")).toBe("string");
   expect(h.server.requests.some((q) => q.invariant)).toBe(false);
   const v = lines();
-  const i = v.lastIndexOf("> next");
+  const i = v.lastIndexOf("❯ next");
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(v.slice(i + 1).includes("end")).toBe(true);
+  expect(v.slice(i + 1).includes("● end")).toBe(true);
+});
+
+test("after y the activity row comes back: a blank row then a dim spinner row directly above the top rule, no prompt", () => {
+  const a = activityAt(r.marks[8]);
+  expect(a.activity).toMatch(/^[⠀-⣿] /u);
+  expect(a.gap).toBe("");
+  expect(/^─+$/.test(a.rule!)).toBe(true);
+  expect(a.input).toBe("❯");
+  expect(a.all.some((l) => l.includes("run this command?"))).toBe(false);
+  expect(upto(r.marks[8]).slice(upto(r.marks[7]).length)).toMatch(/\x1b\[2m[⠀-⣿] /u);
+});
+
+test("after Enter refuses a prompt the activity row comes back: a blank row then a dim spinner row directly above the top rule", () => {
+  const a = activityAt(r.marks[12]);
+  expect(a.activity).toMatch(/^[⠀-⣿] /u);
+  expect(a.gap).toBe("");
+  expect(/^─+$/.test(a.rule!)).toBe(true);
+  expect(a.all.some((l) => l.includes("run this command?"))).toBe(false);
+  expect(upto(r.marks[12]).slice(upto(r.marks[11]).length)).toMatch(/\x1b\[2m[⠀-⣿] /u);
+});
+
+test("after n refuses a prompt the activity row comes back: a blank row then a dim spinner row directly above the top rule", () => {
+  const a = activityAt(r.marks[16]);
+  expect(a.activity).toMatch(/^[⠀-⣿] /u);
+  expect(a.gap).toBe("");
+  expect(/^─+$/.test(a.rule!)).toBe(true);
+  expect(a.all.some((l) => l.includes("run this command?"))).toBe(false);
+  expect(upto(r.marks[16]).slice(upto(r.marks[15]).length)).toMatch(/\x1b\[2m[⠀-⣿] /u);
 });
 
 test("-p x --confirm prints exactly 'error: --confirm needs the interactive terminal', exit 1, no request", () => {

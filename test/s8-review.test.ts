@@ -19,7 +19,7 @@ const f2 = `ran2-${tag}`;
 const fin = `END-${tag}`;
 const call = (id: string, command: string, description: string) => ({ id, name: "bash", arguments: JSON.stringify({ command, description }) });
 const confirmSteps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "run this command?" },
   { after: 500, send: "\x1b" },
@@ -34,7 +34,7 @@ const escMark = 3;
 const parts = ["intro line\n```\ncode1\n", "code2\n```\nafter fence"];
 const first = Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: parts[0] } }] })}\n\n`);
 const retrySteps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "after fence" },
   { after: 800, send: "/exit" },
@@ -91,11 +91,13 @@ const styled = (bytes: string) => {
   };
   for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
+    if (cmd && !["m", "h", "l"].includes(cmd)) x = Math.min(x, cols - 1);
     if (cmd === "m") {
       for (const k of params === "" ? ["0"] : params.split(";")) {
         if (k === "0") on = new Set();
         else if (k === "22") (on.delete("1"), on.delete("2"));
-        else if (k === "39") on = new Set([...on].filter((q) => !/^3\d$/.test(q)));
+        else if (k === "39") on = new Set([...on].filter((q) => !/^(3\d|9[0-7])$/.test(q)));
+        else if (k === "49") on = new Set([...on].filter((q) => !/^(4\d|10[0-7])$/.test(q)));
         else on.add(k);
       }
     } else if (cmd === "A") y = Math.max(top, y - n);
@@ -107,6 +109,12 @@ const styled = (bytes: string) => {
     else if (cmd === "J") {
       buf[y].length = Math.min(x, buf[y].length);
       buf.length = y + 1;
+    } else if (cmd === "L") {
+      for (let i = 0; i < n; i++) buf.splice(y, 0, []);
+      if (buf.length > top + rows) buf.length = top + rows;
+    } else if (cmd === "M") {
+      buf.splice(y, n);
+      buf[y] ??= [];
     } else if (cmd) continue;
     else if (t === "\r") x = 0;
     else if (t === "\n") down();
@@ -137,7 +145,7 @@ test("--confirm, two calls in one reply: Esc at the first prompt ends the turn a
   const v = live(C, C.marks[escMark + 1]);
   expect(v.some((l) => l.includes("run this command?"))).toBe(false);
   expect(v.some((l) => l.includes("esc to stop"))).toBe(false);
-  expect(v.at(-1) === ">" && v.slice(-4, -1).some(isStatus)).toBe(true);
+  expect(v.at(-3) === "❯" && isStatus(v.at(-1)!)).toBe(true);
   expect(Buffer.from(C.stdout).subarray(C.marks[escMark]).toString().includes("run this command?")).toBe(false);
 });
 
@@ -151,7 +159,7 @@ test("--confirm Esc: no request until 'next', which pairs both calls and gets th
   expect(last[last.length - 1]).toMatchObject({ role: "user", content: "next" });
   for (const id of ["call_1", "call_2"]) expect(typeof last.find((m) => m.role === "tool" && m.tool_call_id === id)?.content).toBe("string");
   expect(c.server.requests.some((q) => q.invariant)).toBe(false);
-  expect(live(C).includes(fin)).toBe(true);
+  expect(live(C).includes("● " + fin)).toBe(true);
   const v = screen(upto(C), cols, rows);
   expect({ exit: C.exit, icanon: C.icanon, echo: C.echo, cursorVisible: v.cursorVisible }).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true });
 });
@@ -160,7 +168,7 @@ const retryLine = "retrying (attempt 2)";
 const end = () => {
   const f = styled(upto(S, S.marks[3]));
   const t = f.map(text);
-  const go = t.indexOf("> go");
+  const go = t.indexOf("❯ go");
   const r = t.indexOf(retryLine);
   return { f, t, go, r };
 };
@@ -168,7 +176,7 @@ const end = () => {
 test("stream retry: one dim 'retrying (attempt 2)' line committed right after the first attempt's lines", () => {
   const { f, t, go, r } = end();
   expect(t.filter((l) => l.includes("retrying")).length).toBe(1);
-  expect(t.slice(go + 1, r)).toEqual(["intro line", "│ ```", "│ code1"]);
+  expect(t.slice(go + 1, r)).toEqual(["", "● intro line", "│ ```", "│ code1"]);
   expect(style(f[r])).toEqual(["2"]);
 });
 
@@ -184,12 +192,13 @@ test("stream retry: no line above the retry line changes", () => {
 test("stream retry: after the retry line the second attempt is styled right (fence dim with gutter, 'after fence' plain) and the reply ends normally", () => {
   const { f, t, r } = end();
   const after = t.slice(r + 1);
-  const st = after.findIndex(isStatus);
-  expect(after.slice(0, st)).toEqual(["intro line", "│ ```", "│ code1", "│ code2", "│ ```", "after fence"]);
+  const st = after.findIndex((l) => /^─+$/.test(l));
+  expect(after.slice(0, st)).toEqual(["● intro line", "│ ```", "│ code1", "│ code2", "│ ```", "after fence"]);
   const row = (k: number) => style(f[r + 1 + k]);
   expect([0, 1, 2, 3, 4, 5].map(row)).toEqual([[""], ["2"], ["2"], ["2"], ["2"], [""]]);
   expect(after.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
-  expect(after.at(-1)).toBe(">");
+  expect(after.at(-3)).toBe("❯");
+  expect(isStatus(after.at(-1)!)).toBe(true);
   expect(s.server.requests).toHaveLength(2);
   expect(s.server.requests.some((q) => q.invariant)).toBe(false);
   const v = screen(upto(S), cols, rows);

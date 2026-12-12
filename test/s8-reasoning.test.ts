@@ -17,7 +17,7 @@ const reasoning = thoughts.join("\n");
 const split = [Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { reasoning } }] })}\n\n`)];
 const thought = "thought for 1.2k tokens (ctrl+o to expand)";
 const stepsA = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { after: 500 },
   { until: "answer" },
@@ -27,7 +27,7 @@ const stepsA = [
   { after: 300, send: "\r" },
 ];
 const stepsB = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "plain" },
   { after: 400, send: "\x0f" },
@@ -36,7 +36,7 @@ const stepsB = [
 ];
 const long = Array.from({ length: 36 }, (_, i) => `word${String(i).padStart(2, "0")}`).join(" ");
 const stepsC = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "answer" },
   { after: 400, send: "\x0f" },
@@ -78,26 +78,34 @@ afterAll(async () => {
 }, 30000);
 
 const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
-const view = (r: D, i?: number) => screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows).lines;
+const view = (r: D, i?: number) => {
+  const lines = screen(bytes(r, 0, i === undefined ? undefined : r.marks[i]), cols, rows).lines;
+  while (lines.length && lines.at(-1) === "") lines.pop();
+  return lines;
+};
 const starts = (ls: string[], tag: string) => ls.findIndex((l) => l.startsWith("  " + tag));
 
 test("every step fired in both runs", () => {
   expect([A.marks.length, B.marks.length]).toEqual([stepsA.length, stepsB.length]);
 });
 
-test("path 4: while reasoning streams the status reads '<frame> thinking… 1.2k tokens · esc to stop · ' then the usual status", () => {
+test("path 4 / DL 16, 21: while reasoning streams the activity row reads '<frame> thinking… 1.2k tokens' and the status starts 'esc to stop · ' with no spinner", () => {
   const work = realpathSync(hA.work);
   const ls = view(A, 2);
-  const want = new RegExp(`^[⠀-⣿] thinking… 1\\.2k tokens · esc to stop · ${model.replace(/\./g, "\\.")} · 0/400k · in 0 out 0 · `, "u");
-  expect(ls.some((l) => want.test(l)), JSON.stringify(ls)).toBe(true);
-  expect(ls.join("").includes(work.slice(0, 20))).toBe(true);
+  const n = ls.length;
+  expect(ls[n - 5], JSON.stringify(ls)).toMatch(/^[⠀-⣿] thinking… 1\.2k tokens$/u);
+  expect(ls[n - 6]).toBe("");
+  const fields = ["0/400k", model, "in 0 out 0", work];
+  while (fields.length > 1 && ("esc to stop · " + fields.join(" · ")).length > cols) fields.pop();
+  expect(ls[n - 1]).toBe("esc to stop · " + fields.join(" · "));
+  expect(ls[n - 1]).not.toMatch(/[⠀-⣿]/u);
 });
 
 test("path 4 / rule 12: after the turn one dim 'thought for 1.2k tokens (ctrl+o to expand)' sits before 'answer'", () => {
   const ls = view(A, 4);
-  const go = ls.indexOf("> go");
+  const go = ls.indexOf("❯ go");
   const t = ls.indexOf(thought);
-  const a = ls.indexOf("answer");
+  const a = ls.indexOf("● answer");
   expect([go >= 0, t > go, a > t]).toEqual([true, true, true]);
   expect(ls.filter((l) => l === thought).length).toBe(1);
   expect(bytes(A, 0, A.marks[4]).includes(`\x1b[2m${thought}`)).toBe(true);
@@ -107,7 +115,7 @@ test("path 4 / rule 12: after the turn one dim 'thought for 1.2k tokens (ctrl+o 
 test("path 4: the first Ctrl+O commits the 3 reasoning lines dim, indented 2, below 'answer', and nothing above changes", () => {
   const before = view(A, 4);
   const after = view(A, 5);
-  const a = before.indexOf("answer");
+  const a = before.indexOf("● answer");
   expect(a).toBeGreaterThanOrEqual(0);
   expect(after.slice(0, a + 1)).toEqual(before.slice(0, a + 1));
   const at = ["R1:", "R2:", "R3:"].map((tag) => starts(after, tag));
@@ -127,7 +135,7 @@ test("break-it: the second Ctrl+O commits nothing", () => {
 test("path 4: a reasoning line wider than the window expands to rows that are all dim, indented 2, at most 100 wide", () => {
   expect(C.marks.length).toBe(stepsC.length);
   const ls = view(C, 4);
-  const a = ls.indexOf("answer");
+  const a = ls.indexOf("● answer");
   expect(a).toBeGreaterThanOrEqual(0);
   const want = long.replace(/ /g, "");
   const block: string[] = [];

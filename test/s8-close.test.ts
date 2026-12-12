@@ -18,14 +18,14 @@ const needTty = 'error: mizero needs an interactive terminal; for a one-shot run
 const call = (command: string, description: string) => ({ toolCalls: [{ id: "call_1", name: "bash", arguments: JSON.stringify({ command, description }) }] });
 const pipeSteps: object[] = [];
 const cwdSteps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "okdone" },
   { after: 300, send: "/exit" },
   { after: 300, send: "\r" },
 ];
 const exitSteps = [
-  { until: "> ", send: "go" },
+  { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
   { until: "$ sleep" },
   { after: 500, send: "/exit" },
