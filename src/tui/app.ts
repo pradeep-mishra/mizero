@@ -9,12 +9,10 @@ import { ProviderError } from "../llm/types";
 import { journal } from "../session/journal";
 import { createInput } from "./input";
 import { createMarkdown, escapeControls } from "./markdown";
-import { createRenderer, wrap } from "./renderer";
+import { createRenderer, look, wrap } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
 const tilde = (path: string, home = homedir()) => (path === home || path.startsWith(home + "/") ? "~" + path.slice(home.length) : path);
-
-const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 
 export async function app(options: { confirm: boolean; model?: string; resume?: string }) {
   let session: Session;
@@ -39,14 +37,26 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let spinTick = 0;
   let renderMarkdown = createMarkdown();
   const status = () => {
-    const spinner = spinnerFrames[spinTick % spinnerFrames.length];
+    const spinner = look.spinner[spinTick % look.spinner.length];
     const lead = !busy ? "" : reasoning ? `${spinner} thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens · esc to stop · ` : `${spinner} esc to stop · `;
     return pc.dim(`${lead}${session.model} · ${formatTokens(session.usage?.input ?? 0)}/${formatTokens(session.contextWindow)} · in ${formatTokens(session.meta.inputTokens)} out ${formatTokens(session.meta.outputTokens)} · ${escapeControls(tilde(session.cwd))}`);
   };
   const prompt = () => (asking ? [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}`] : []);
-  const liveLines = () => [...(partial ? [escapeControls(partial)] : []), ...prompt(), status(), ...input.lines()];
-  const draw = () => renderer.setLive(liveLines());
-  const commit = (lines: string[]) => renderer.commit(lines, liveLines());
+  const strip = () => {
+    const width = terminal.columns;
+    const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3)));
+    const above = [...(partial ? [escapeControls(partial)] : []), ...prompt()];
+    const lines = [...above, look.rule(width), ...rows, look.rule(width), wrap(status(), width)[0]!];
+    return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
+  };
+  const draw = () => {
+    const { lines, cursor } = strip();
+    renderer.setLive(lines, cursor);
+  };
+  const commit = (lines: string[]) => {
+    const { lines: next, cursor } = strip();
+    renderer.commit(lines, next, cursor);
+  };
   const flush = () => {
     const pending = partial;
     partial = "";
@@ -152,7 +162,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     }
     draw();
   };
-  const terminal = startTerminal(onKey, () => renderer.resize());
+  const terminal = startTerminal(onKey, draw);
   const renderer = createRenderer(terminal);
   process.on("SIGTERM", () => exit(143, "aborted"));
   process.on("SIGINT", () => exit(130, "aborted"));

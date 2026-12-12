@@ -1,4 +1,6 @@
+import stringWidth from "string-width";
 import { escapeControls } from "./markdown";
+import { look, wrap } from "./renderer";
 
 export function createInput() {
   let text = "";
@@ -35,8 +37,10 @@ export function createInput() {
       if (historyIndex < 0) return;
       text = --historyIndex < 0 ? draft : history[historyIndex]!;
     },
-    lines() {
-      return text.split("\n").map((line, index) => (index ? "  " : "> ") + escapeControls(line));
+    view(width: number, max: number) {
+      const rows = text.split("\n").flatMap((line, index) => wrap(escapeControls(line), Math.max(1, width - 2)).map((row, part) => (index || part ? "  " : look.prompt) + row));
+      const shown = rows.slice(-max);
+      return { rows: shown, col: stringWidth(shown.at(-1)!) };
     },
   };
 }

@@ -6,6 +6,7 @@ const named: Record<string, Key> = {
   "\x03": { kind: "ctrl-c" },
   "\x0f": { kind: "ctrl-o" },
   "\x1b\r": { kind: "alt-enter" },
+  "\n": { kind: "alt-enter" },
   "\x1b[A": { kind: "up" },
   "\x1bOA": { kind: "up" },
   "\x1b[B": { kind: "down" },
