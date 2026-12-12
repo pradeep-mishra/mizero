@@ -557,7 +557,7 @@ test("DL 9: table lines stay live until the line after the table has begun, then
   const table = tableRows(committed.at(-1)!);
   expect(table.length).toBe(7);
   expect(committed.slice(0, -1).flat().join("\n")).not.toMatch(box);
-  expect(plains(out.live)).toEqual(["  af"]);
+  expect(plains(out.live)).toEqual(["", "  af"]);
   const end = md.end();
   expect(plains(end.commit).join("\n")).not.toMatch(box);
 });
@@ -611,6 +611,45 @@ test("the table fits the width of the push that ends it", async () => {
   expect(t.length).toBeGreaterThan(5);
   expect(Math.max(...t.map((r) => stringWidth(r)))).toBe(60);
 });
+
+const cumulative = (chunks: string[]) => chunks.slice(0, -1).reduce<number[]>((acc, c) => [...acc, (acc.at(-1) ?? 0) + c.length], []);
+
+test("an indented table split right after each indent gives the same rows as sent whole, with no '|---|'", async () => {
+  const chunks = ["  | h1 | h2 |\n", "  ", "|---|---|\n", "  ", "| a | b |\n", "\nafter\n"];
+  const src = chunks.join("");
+  const whole = await run(src, 60);
+  const split = await run(src, 60, cumulative(chunks));
+  expect(plains(whole.rows).some((r) => /┌/.test(r))).toBe(true);
+  expect(plains(split.rows).join("\n")).not.toContain("|---");
+  expect(split.rows).toEqual(whole.rows);
+  expect(split.live).toEqual([]);
+});
+
+test("gen-split-indent: 200 seeded indented tables cut right after their indents give the rows of the whole reply", async () => {
+  for (let i = 0; i < 200; i++) {
+    const r = rng(12000 + i);
+    const width = 20 + Math.floor(r() * 281);
+    const indent = " ".repeat(1 + Math.floor(r() * 3));
+    const ncols = 1 + Math.floor(r() * 3);
+    const rowOf = () => `${indent}| ${Array.from({ length: ncols }, () => `${pick(r)}${r() < 0.3 ? ` ${pick(r)}` : ""}`).join(" | ")} |\n`;
+    const lines = [rowOf(), `${indent}|${Array(ncols).fill("---").join("|")}|\n`, ...Array.from({ length: 1 + Math.floor(r() * 3) }, rowOf)];
+    const head = r() < 0.5 ? `${pick(r)} ${pick(r)}\n\n` : "";
+    const src = `${head}${lines.join("")}\nafter\n`;
+    const cuts: number[] = [];
+    let at = head.length;
+    for (const l of lines) {
+      if (r() < 0.8) cuts.push(at + indent.length);
+      if (r() < 0.3) cuts.push(at + Math.floor(r() * l.length));
+      at += l.length;
+    }
+    cuts.sort((a, b) => a - b);
+    const whole = await run(src, width);
+    const split = await run(src, width, cuts);
+    expect(split.live, `case ${i}`).toEqual([]);
+    expect(split.rows, `case ${i} width ${width} indent ${indent.length} cuts ${cuts}`).toEqual(whole.rows);
+    expect(plains(split.rows).filter((row) => !gutterRow.test(row)).join("\n"), `case ${i}`).not.toContain("|---");
+  }
+}, 60000);
 
 test("escapeControls keeps its job: tab to two spaces, control bytes as carets", async () => {
   const { escapeControls } = await import("../src/tui/markdown");

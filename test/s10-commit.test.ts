@@ -34,21 +34,24 @@ const start: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 3
 const finish: Spec[] = [{ after: 300, send: "/exit" }, { after: 300, send: "\r" }];
 
 const hs: H[] = [];
-const run = async (parts: string[], gapMs: number, steps: Spec[]) => {
+const run = async (parts: string[], gapMs: number, steps: Spec[], width = cols, height = rows) => {
   const h = await createHarness([reply(parts, gapMs)]);
   hs.push(h);
-  const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols, rows, timeoutMs: 40000, steps });
+  const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols: width, rows: height, timeoutMs: 40000, steps });
   return r;
 };
 const upto = (r: D, m?: number) => Buffer.from(r.stdout).subarray(0, m ?? Buffer.byteLength(r.stdout)).toString();
-const view = (r: D, m?: number) => screen(upto(r, m), cols, rows);
+const view = (r: D, m?: number, width = cols, height = rows) => screen(upto(r, m), width, height);
 const plain = (s: string) => s.replace(/\x1b\[[\d;]*m/g, "");
 
 let P: D;
 let T: D;
+let G: D;
+const heading = ["## What changed\n\n", "| # | T |\n|---|---|\n", "| 1 | one |\n", "| 2 | two |\n| 3 | thr", "ee |\n", "| 4 | four |\n", "\nafter ZZEND\n"];
 
 beforeAll(async () => {
   P = await run(paragraph, 700, [...start, { until: word(24) }, { after: 250 }, { until: "bbb" }, { after: 300 }, { until: "tail words", after: 300 }, ...finish]);
+  G = await run(heading, 400, [...start, { until: "ZZEND", after: 600 }, ...finish], 100, 46);
   T = await run(table, 250, [...start, { until: label(16) }, { after: 100 }, { until: "after", after: 800 }, ...finish]);
 }, 120000);
 
@@ -64,8 +67,21 @@ afterAll(async () => {
   }
 }, 60000);
 
-test("both runs finished all their steps and exited 0", () => {
-  expect([P.marks.length, P.exit, T.marks.length, T.exit]).toEqual([3 + 5 + 2, 0, 3 + 3 + 2, 0]);
+test("all runs finished all their steps and exited 0", () => {
+  expect([P.marks.length, P.exit, T.marks.length, T.exit, G.marks.length, G.exit]).toEqual([3 + 5 + 2, 0, 3 + 3 + 2, 0, 3 + 1 + 2, 0]);
+});
+
+test("DL 8: while a table streams under a committed heading, exactly one blank row separates them in every live frame", () => {
+  const bounds = [...G.stdout.matchAll(/\x1b\[\?2026l/g)].map((m) => Buffer.byteLength(G.stdout.slice(0, m.index! + m[0].length)));
+  let seen = 0;
+  for (const b of bounds) {
+    const lines = view(G, b, 100, 46).lines;
+    const h = lines.indexOf("● What changed");
+    if (h < 0 || !/^ {2}(┌|\|)/.test(lines[h + 1] ?? "") && !/^ {2}(┌|\|)/.test(lines[h + 2] ?? "")) continue;
+    seen++;
+    expect([lines[h + 1], /^ {2}(┌|\|)/.test(lines[h + 2] ?? "")], `at byte ${b}: ${JSON.stringify(lines.slice(h, h + 4))}`).toEqual(["", true]);
+  }
+  expect(seen).toBeGreaterThan(5);
 });
 
 test("path 4: a source line taller than the window is live until the next line has begun, its head rows not yet in scrollback", () => {
