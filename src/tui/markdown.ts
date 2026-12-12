@@ -33,32 +33,35 @@ const openers = (tokens: Token[]) =>
     [...text.matchAll(/\*+|`+/g)].flatMap(({ 0: run, index }) => {
       const next = text.slice(index + run.length) + after;
       const before = text[index - 1] ?? "";
-      if (run[0] === "`") return [run];
+      if (run[0] === "`" || (!before && /^[*⸺]/.test(next))) return [run];
       if (run === "*" && /^[A-Za-z0-9]{2}$/.test(before + next.slice(0, 1))) return [];
       if (/^[\p{Ps}\p{Pi}"'`]*[\p{L}\p{N}]/u.test(next)) return [run];
-      return (run.length > 1 || next[0] === "⸺") && /^[^\s\p{Pe}\p{Pf}"'`/*]/u.test(next) && /^[\s\p{Ps}\p{Pi}"'⸺]?$/u.test(before) ? [run] : [];
+      return run.length > 1 && /^[^\s\p{Pe}\p{Pf}"'`/*]/u.test(next) && /^[\s\p{Ps}\p{Pi}"']?$/u.test(before) ? [run] : [];
     }),
   );
 
 const markers = (shown: string) => shown.split(/[*`]/).length;
 
 const styled = (text: string, orphans: string[]) => {
-  let joins = orphans.length;
-  let source = [...orphans, text.trim()].join("⸺");
+  let joins = orphans.length ? 1 : 0;
+  let source = [orphans.join(""), text.trim()].filter(Boolean).join("⸺");
   const tokens = Lexer.lexInline(source);
   let shown = inline(tokens);
   const found = openers(tokens);
   const code = found.findIndex((run) => run[0] === "`") + 1 || found.length;
-  const closed = found
-    .slice(Math.max(0, code - 3), code)
-    .reverse()
-    .filter((run) => {
-      const tried = source + (run[0] === "`" ? "\x01" : "") + run;
-      const result = inline(Lexer.lexInline(tried));
-      if (markers(result) >= markers(shown)) return false;
-      [source, shown] = [tried, result];
-      return true;
-    });
+  const tries = found.slice(Math.max(0, code - 3), code).reverse();
+  const close = (run: string) => (run[0] === "`" ? "\x01" : "") + run;
+  const whole = inline(Lexer.lexInline(source + tries.map(close).join("")));
+  const closed =
+    markers(whole) === markers(shown) - tries.join("").length
+      ? ((shown = whole), tries)
+      : tries.filter((run) => {
+          const tried = source + close(run);
+          const result = inline(Lexer.lexInline(tried));
+          if (markers(result) >= markers(shown)) return false;
+          [source, shown] = [tried, result];
+          return true;
+        });
   return { text: shown.replace(/\x01|⸺/g, (mark) => (mark === "\x01" || joins-- > 0 ? "" : mark)), closed: closed.reverse() };
 };
 

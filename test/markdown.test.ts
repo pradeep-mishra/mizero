@@ -789,7 +789,8 @@ test("gen-cross: 300 seeded markers across one or two line breaks, or left open 
     if (shape === 2) {
       used++;
       const { rows } = await run(src, width, cutsFor(r, src.length));
-      expect(flat(rows).endsWith(last.replace(/\s/g, "")), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(true);
+      const alone = flat((await run(`${first}\n`, width)).rows);
+      expect(flat(rows), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(alone + last.replace(/\s/g, ""));
       continue;
     }
     if (want.includes("*") || (stars === "*" && ".-$#@".includes(open)) || /[A-Za-z0-9]\*[A-Za-z0-9]/.test(first.replace(/\*\*+/g, ""))) continue;
@@ -901,7 +902,25 @@ test("a lone '*' before punctuation in globs, operators and comments stays as wr
 test("a marker left open at a line end is never shown at the start of the next line, and a 3-line span matches marked", async () => {
   expect(plains((await run("Use *args here\nand more text\n", 40)).rows)[1]).toBe("  and more text");
   expect(flat((await run("*open\nmid\nclose* end\n", 40)).rows)).toBe(oracle("*open\nmid\nclose* end\n"));
-  for (const src of ["int *p = &x;\nint *q;\n", "def f(*args,\n**kwargs):\n", "This *is\nan *em* here\n", "a *b\n.c\n", "a *b\n123\n"]) {
-    expect(plains((await run(src, 40)).rows)[1], src).not.toMatch(/^ {2}(\*(?!\*)|\*{3})/);
+  for (const [src, row] of [
+    ["int *p = &x;\nint *q;\n", "  int q;"],
+    ["def f(*args,\n**kwargs):\n", "  kwargs):"],
+    ["This *is\nan *em* here\n", "  an em here"],
+    ["a *b\n.c\n", "  .c"],
+    ["a *b\n123\n", "  123"],
+    ["f(*a, **b)\nnext line\n", "  next line"],
+    ["Use *args and **kwargs\nin your call\n", "  in your call"],
+    ["def f(*args, **kw):\n    pass\n", "  pass"],
+    ["a *b **c\nd* e\n", "  d e"],
+  ] as const) {
+    expect(plains((await run(src, 40)).rows)[1], src).toBe(row);
+  }
+  expect(flat((await run("a *b\nc **d\ne** f* g\n", 40)).rows)).toBe(oracle("a *b\nc **d\ne** f* g\n"));
+  for (const [src, rows] of [
+    ["a *b\nc *d\ne* f\n", ["● a b", "  c d", "  e f"]],
+    ["*open\n*mid\nclose* end\n", ["● open", "  mid", "  close end"]],
+    ["a **b\n*c\nd** e\n", ["● a b", "  c", "  d e"]],
+  ] as const) {
+    expect(plains((await run(src, 40)).rows), src).toEqual(rows);
   }
 });
