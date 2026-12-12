@@ -1,0 +1,74 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import stringWidth from "string-width";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createHarness } from "./harness";
+import { drive, screen } from "./pty";
+
+type H = Awaited<ReturnType<typeof createHarness>>;
+type D = Awaited<ReturnType<typeof drive>>;
+
+const base = join(".ril", "evidence", "S11", process.env.EVIDENCE_VERSION ?? "local", "t6-resume");
+const term = ["TERM=xterm-256color", process.env.MIZERO_BIN!, "--resume"];
+
+let h: H;
+let wide: D;
+let narrow: D;
+let id = "";
+let work = "";
+
+beforeAll(async () => {
+  h = await createHarness([{ text: "first answer" }]);
+  await h.run(["-p", "first"], { timeoutMs: 15000 });
+  id = readdirSync(join(h.home, ".mizero", "sessions"))[0]!;
+  work = realpathSync(h.work);
+  wide = await drive(h, { bin: "env", args: term, cols: 100, rows: 46, timeoutMs: 12000, steps: [{ until: "❯ ", after: 500 }] });
+  narrow = await drive(h, { bin: "env", args: term, cols: 40, rows: 12, timeoutMs: 12000, steps: [{ until: "❯ ", after: 500 }] });
+}, 60000);
+
+afterAll(async () => {
+  const dir = join(h.home, ".mizero", "sessions", id);
+  if (existsSync(dir)) {
+    mkdirSync(base, { recursive: true });
+    for (const f of ["transcript.json", "journal.jsonl", "meta.json"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(base, f));
+  }
+  await h?.cleanup(base);
+}, 30000);
+
+const view = (r: D, cols: number, rows: number) => {
+  const v = screen(Buffer.from(r.stdout).subarray(0, r.marks[0]).toString(), cols, rows);
+  while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+  return v;
+};
+
+test("the session id is a timestamped folder name", () => {
+  expect(id).toMatch(/^\d{8}-\d{6}-[0-9a-f]{4}$/);
+});
+
+test("--resume prints one dim resumed row above the strip", () => {
+  const v = view(wide, 100, 46);
+  const n = v.lines.length;
+  expect(v.lines).toHaveLength(5);
+  const row = v.lines[n - 5]!;
+  const full = `resumed session ${id} · ${/ · (\d+) turns/.exec(row)?.[1]} turns · ${work}`;
+  expect(row.startsWith(`resumed session ${id} · `)).toBe(true);
+  expect(row).toMatch(/ · \d+ turns · /);
+  expect(row).toBe(stringWidth(full) <= 100 ? full : row);
+  if (stringWidth(full) > 100) {
+    expect(row.endsWith("…")).toBe(true);
+    expect(stringWidth(row)).toBeLessThanOrEqual(100);
+  }
+  expect(v.lines[n - 4]).toBe("─".repeat(100));
+  expect(v.lines.filter((l) => l.startsWith("resumed session"))).toHaveLength(1);
+  expect(Buffer.from(wide.stdout).toString()).toContain(`\x1b[2mresumed session ${id} · `);
+});
+
+test("at 40 columns the resumed row is cut to one row with an ellipsis", () => {
+  const v = view(narrow, 40, 12);
+  const n = v.lines.length;
+  expect(v.lines).toHaveLength(5);
+  expect(v.lines[n - 5]!.startsWith(`resumed session ${id}`)).toBe(true);
+  expect(v.lines[n - 5]!.endsWith("…")).toBe(true);
+  expect(stringWidth(v.lines[n - 5]!)).toBeLessThanOrEqual(40);
+  expect(v.lines[n - 4]).toBe("─".repeat(40));
+});

@@ -1,0 +1,291 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import stringWidth from "string-width";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { Step } from "./fake-server";
+import { createHarness } from "./harness";
+import { drive, screen } from "./pty";
+
+type H = Awaited<ReturnType<typeof createHarness>>;
+type D = Awaited<ReturnType<typeof drive>>;
+type Size = { at: number; cols: number; rows: number };
+type Row = { cells: string[]; soft: boolean };
+type Spec = { until?: string; after?: number; send?: string; cols?: number; rows?: number };
+
+const base = join(".ril", "evidence", "S11", process.env.EVIDENCE_VERSION ?? "local", "t6-resize");
+const term = ["TERM=xterm-256color", process.env.MIZERO_BIN!];
+const message = "fix the failing parse test";
+const replyLines = Array.from({ length: 30 }, (_, i) => `r${String(i + 1).padStart(2, "0")} ${"x".repeat(14)}\n`);
+const frameBytes = (text: string) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] })}\n\n`);
+const chunks = Array.from({ length: 15 }, (_, i) => replyLines.slice(i * 2, i * 2 + 2).join(""));
+const split = chunks.slice(0, -1).map((_, i) => chunks.slice(0, i + 1).reduce((sum, c) => sum + frameBytes(c), 0));
+const streaming: Step = { text: chunks, split, gapMs: 300, usage: { prompt_tokens: 100, completion_tokens: 5 } };
+const call = (id: string, args: object): Step => ({ toolCalls: [{ id, name: "bash", arguments: JSON.stringify(args) }] });
+
+const hs: H[] = [];
+const specs = new Map<D, Spec[]>();
+const start = [{ until: "❯ ", after: 400 }, { send: message }, { after: 300, send: "\r" }];
+const flips = Array.from({ length: 20 }, (_, i) => ({ after: 100, cols: i % 2 ? 140 : 60 }));
+const stepsA: Spec[] = [...start, { until: "r03", after: 100 }, { after: 100, cols: 60 }, { after: 400 }, ...flips, { after: 150, cols: 20 }, { after: 150, cols: 300 }, { after: 150, cols: 100, rows: 5 }, { until: "r30", after: 600 }, { after: 300 }];
+const stepsB: Spec[] = [...start, { until: "r03", after: 100 }, { after: 100, cols: 40, rows: 12 }, { until: "r30", after: 600 }, { after: 300 }];
+const stepsC: Spec[] = [...start, { until: "r30", after: 600 }, { after: 300 }, { after: 100, rows: 12 }, { after: 600 }];
+
+let A: D;
+let B: D;
+let C: D;
+
+const run = async (script: Step[], cols: number, rows: number, steps: Spec[], args: string[] = []) => {
+  const h = await createHarness(script);
+  hs.push(h);
+  const r = await drive(h, { bin: "env", args: [...term, ...args], cols, rows, timeoutMs: 40000, steps });
+  specs.set(r, steps);
+  return { r, h };
+};
+
+beforeAll(async () => {
+  A = (await run([streaming], 100, 30, stepsA)).r;
+  B = (await run([streaming], 100, 30, stepsB)).r;
+  C = (await run([streaming], 100, 46, stepsC)).r;
+}, 240000);
+
+afterAll(async () => {
+  for (const [i, h] of hs.entries()) {
+    const root = join(h.home, ".mizero", "sessions");
+    const dir = existsSync(root) ? readdirSync(root).map((id) => join(root, id))[0] : undefined;
+    if (dir) {
+      mkdirSync(join(base, String(i)), { recursive: true });
+      for (const f of ["transcript.json", "journal.jsonl", "meta.json"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(base, String(i), f));
+    }
+    await h.cleanup(join(base, String(i)));
+  }
+}, 60000);
+
+const sizesOf = (r: D, initial: Size, upto = Infinity): Size[] => {
+  const out = [initial];
+  specs.get(r)!.forEach((spec, i) => {
+    if (i < upto && (spec.cols || spec.rows)) out.push({ at: r.marks[i]!, cols: spec.cols ?? out.at(-1)!.cols, rows: spec.rows ?? out.at(-1)!.rows });
+  });
+  return out;
+};
+
+function emulate(raw: string, end: number, sizes: Size[]) {
+  let cols = sizes[0]!.cols;
+  let rows = sizes[0]!.rows;
+  let buffer: Row[] = [{ cells: [], soft: false }];
+  let top = 0;
+  let y = 0;
+  let x = 0;
+  let next = 1;
+  let offset = 0;
+  const lineDown = (soft: boolean) => {
+    y++;
+    buffer[y] ??= { cells: [], soft: false };
+    if (soft) buffer[y]!.soft = true;
+    if (y - top >= rows) top++;
+  };
+  const reflow = (newCols: number, newRows: number) => {
+    const logical: { cells: (string | undefined)[]; parts: number; cursor?: number }[] = [];
+    buffer.forEach((row, i) => {
+      if (!row.soft || !logical.length) logical.push({ cells: [], parts: 0 });
+      const line = logical.at(-1)!;
+      line.cells.length = line.parts * cols;
+      if (i === y) line.cursor = line.parts * cols + x;
+      line.cells.push(...Array.from({ length: row.cells.length }, (_, j) => row.cells[j]));
+      line.parts++;
+    });
+    const rebuilt: Row[] = [];
+    let newY = 0;
+    let newX = 0;
+    for (const line of logical) {
+      while (line.cells.length > (line.cursor ?? 0) && [undefined, " "].includes(line.cells.at(-1))) line.cells.pop();
+      while (line.cursor !== undefined && line.cells.length < line.cursor) line.cells.push(" ");
+      rebuilt.push({ cells: [], soft: false });
+      line.cells.forEach((cell, j) => {
+        if (cell === "") return;
+        const width = stringWidth(cell ?? " ") || 1;
+        if (rebuilt.at(-1)!.cells.length + width > newCols) rebuilt.push({ cells: [], soft: true });
+        if (j === line.cursor) [newY, newX] = [rebuilt.length - 1, rebuilt.at(-1)!.cells.length];
+        rebuilt.at(-1)!.cells.push(cell ?? " ");
+        if (width === 2) rebuilt.at(-1)!.cells.push("");
+      });
+      if (line.cursor !== undefined && line.cursor >= line.cells.length) [newY, newX] = [rebuilt.length - 1, rebuilt.at(-1)!.cells.length];
+    }
+    buffer = rebuilt;
+    y = newY;
+    x = Math.min(newX, newCols);
+    cols = newCols;
+    rows = newRows;
+    top = Math.max(0, Math.min(y, buffer.length - rows));
+  };
+  for (const [piece, params = "", command] of raw.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+    while (next < sizes.length && sizes[next]!.at <= offset) {
+      reflow(sizes[next]!.cols, sizes[next]!.rows);
+      next++;
+    }
+    if (offset >= end) break;
+    offset += Buffer.byteLength(piece);
+    const count = Number(params) || 1;
+    if (command && !["m", "h", "l"].includes(command)) x = Math.min(x, cols - 1);
+    if (command === "A") y = Math.max(top, y - count);
+    else if (command === "B") for (let i = 0; i < count && y < top + rows - 1; i++) lineDown(false);
+    else if (command === "C") x = Math.min(cols - 1, x + count);
+    else if (command === "D") x = Math.max(0, x - count);
+    else if (command === "G") x = Math.min(cols - 1, count - 1);
+    else if (command === "K") buffer[y]!.cells.length = params === "2" ? 0 : Math.min(x, buffer[y]!.cells.length);
+    else if (command === "J") {
+      buffer[y]!.cells.length = Math.min(x, buffer[y]!.cells.length);
+      buffer.length = y + 1;
+    } else if (command === "L") {
+      for (let i = 0; i < count; i++) buffer.splice(y, 0, { cells: [], soft: false });
+      if (buffer.length > top + rows) buffer.length = top + rows;
+    } else if (command === "M") {
+      buffer.splice(y, count);
+      buffer[y] ??= { cells: [], soft: false };
+    } else if (command) continue;
+    else if (piece === "\r") x = 0;
+    else if (piece === "\n") lineDown(false);
+    else if (piece === "\b") x = Math.max(0, x - 1);
+    else {
+      const width = stringWidth(piece);
+      if (!width) continue;
+      if (x + width > cols) {
+        x = 0;
+        lineDown(true);
+      }
+      buffer[y]!.cells[x] = piece;
+      if (width === 2) buffer[y]!.cells[x + 1] = "";
+      x += width;
+    }
+  }
+  for (; next < sizes.length; next++) reflow(sizes[next]!.cols, sizes[next]!.rows);
+  const lines = buffer.map((row) => Array.from(row.cells, (c) => c ?? " ").join("").trimEnd());
+  while (lines.length && lines.at(-1) === "") lines.pop();
+  return { lines, cols, rows };
+}
+
+const view = (r: D, initial: Size, mark?: number) => emulate(r.stdout, mark === undefined ? Buffer.byteLength(r.stdout) : r.marks[mark]!, sizesOf(r, initial, mark ?? Infinity));
+const ruleRows = (lines: string[]) => lines.filter((l) => /^─+$/.test(l));
+const inputRows = (lines: string[]) => lines.filter((l) => l === "❯");
+const statusRows = (lines: string[]) => lines.filter((l) => l.includes("/400k") || l.includes("48.2k"));
+const replyNumbers = (lines: string[]) => lines.flatMap((l) => (/^(?:● )?r(\d\d) /.test(l) ? [Number(/r(\d\d) /.exec(l)![1])] : []));
+
+const expectStripOnceAndLast = (lines: string[], cols: number, where: string) => {
+  const n = lines.length;
+  expect(lines[n - 4], where).toBe("─".repeat(cols));
+  expect(lines[n - 3], where).toBe("❯");
+  expect(lines[n - 2], where).toBe("─".repeat(cols));
+  expect(lines[n - 1], where).toContain("/400k");
+  expect(ruleRows(lines), where).toHaveLength(2);
+  expect(inputRows(lines), where).toHaveLength(1);
+  expect(statusRows(lines), where).toHaveLength(1);
+};
+
+const widthsOfFrames = (r: D, initial: Size) => {
+  const text = r.stdout;
+  const sizes = sizesOf(r, initial).map((s) => ({ ...s, at: Buffer.from(text).subarray(0, s.at).toString().length }));
+  const seen = new Map<number, number>();
+  const wide: string[] = [];
+  for (const m of text.matchAll(/\x1b\[\?2026h([^]*?)\x1b\[\?2026l/g)) {
+    const index = sizes.findLastIndex((s) => s.at <= m.index!);
+    const ordinal = seen.get(index) ?? 0;
+    seen.set(index, ordinal + 1);
+    if (index === 0 || ordinal === 0) continue;
+    for (const piece of m[1]!.replace(/\x1b\[[\d;?]*[A-Za-z]/g, "").split(/\r\n|\r|\n/)) if (stringWidth(piece) > sizes[index]!.cols) wide.push(`${sizes[index]!.cols}: ${piece}`);
+  }
+  return wide;
+};
+
+const initialA = { at: 0, cols: 100, rows: 30 };
+
+test("a bar committed at 100 columns is not rewritten after a resize to 60", () => {
+  const resizeMark = A.marks[stepsA.findIndex((s) => s.cols === 60)]!;
+  const before = Buffer.from(A.stdout).subarray(0, resizeMark).toString();
+  const after = Buffer.from(A.stdout).subarray(resizeMark).toString();
+  expect(before.split("\x1b[100m").length - 1).toBe(1);
+  expect(after).not.toContain("\x1b[100m");
+  expect(after).not.toContain(message);
+});
+
+test("after the resize to 60 the strip redraws once and last at 60 with no leftover or duplicated rows", () => {
+  const settled = stepsA.findIndex((s) => s.cols === 60) + 1;
+  const v = view(A, initialA, settled);
+  expect(v.cols).toBe(60);
+  expectStripOnceAndLast(v.lines, 60, "60 columns");
+  expect(v.lines.filter((l) => l === "❯ " + message)).toHaveLength(1);
+});
+
+test("through 20 resizes in one streaming turn, then 20 columns, 300 columns and 100x5, the strip is once and last at every mark", () => {
+  const first = stepsA.findIndex((s) => s.cols === 60) + 1;
+  const last = stepsA.length - 1;
+  for (let mark = first; mark <= last; mark++) {
+    const v = view(A, initialA, mark);
+    expectStripOnceAndLast(v.lines, v.cols, `mark ${mark} at ${v.cols}x${v.rows}`);
+  }
+});
+
+test("reply lines are written once and in order at every mark, so earlier scrollback never changes", () => {
+  const first = stepsA.findIndex((s) => s.cols === 60) + 1;
+  for (let mark = first; mark < stepsA.length; mark++) {
+    const numbers = replyNumbers(view(A, initialA, mark).lines);
+    expect(numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1), `mark ${mark}: ${numbers}`).toBe(true);
+  }
+  expect(replyNumbers(view(A, initialA).lines)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+});
+
+test("no live row written after a resize is wider than the window, through 20 resizes", () => {
+  expect(widthsOfFrames(A, initialA)).toEqual([]);
+});
+
+test("resize to 40x12 mid-stream: every row written is at most 40 wide and the strip is once and last", () => {
+  const initial = { at: 0, cols: 100, rows: 30 };
+  expect(widthsOfFrames(B, initial)).toEqual([]);
+  const v = view(B, initial);
+  expect(v.cols).toBe(40);
+  expectStripOnceAndLast(v.lines, 40, "40x12");
+  expect(replyNumbers(v.lines)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+});
+
+test("a height-only shrink from 100x46 to 100x12 keeps the strip once and last with no duplicated rows", () => {
+  const initial = { at: 0, cols: 100, rows: 46 };
+  const v = view(C, initial);
+  expect(v.rows).toBe(12);
+  expectStripOnceAndLast(v.lines, 100, "100x12");
+  expect(v.lines.filter((l) => l === "❯ " + message)).toHaveLength(1);
+  expect(replyNumbers(v.lines)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+});
+
+test("an input row exactly as wide as the window moves the cursor to the next row, not past the edge", { timeout: 40000 }, async () => {
+  const h = await createHarness([]);
+  hs.push(h);
+  const r = await drive(h, { bin: "env", args: term, cols: 100, rows: 30, timeoutMs: 15000, steps: [{ until: "❯ ", after: 400 }, { send: "x".repeat(98) }, { after: 600 }] });
+  const v = screen(Buffer.from(r.stdout).toString(), 100, 30);
+  while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+  const n = v.lines.length;
+  expect(v.lines[n - 4]).toBe("❯ " + "x".repeat(98));
+  expect(v.lines[n - 3]).toBe("");
+  expect(v.lines[n - 2]).toBe("─".repeat(100));
+  expect(v.scrollback + v.cursor.row).toBe(n - 3);
+  expect(v.cursor.col).toBe(2);
+});
+
+test("in a window of 5 rows the confirm prompt is never dropped while a command waits", { timeout: 40000 }, async () => {
+  const slow: Step = {};
+  const h = await createHarness([slow, { text: "end" }]);
+  hs.push(h);
+  Object.assign(slow, call("call_1", { command: "echo hi", description: "Say hi" }));
+  const r = await drive(h, {
+    bin: "env",
+    args: [...term, "--confirm"],
+    cols: 100,
+    rows: 5,
+    timeoutMs: 20000,
+    steps: [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }, { until: "run this command?", after: 800 }, { send: "n" }, { until: "end", after: 300 }],
+  });
+  const bytes = Buffer.from(r.stdout).subarray(0, r.marks[4]).toString();
+  const v = screen(bytes, 100, 5);
+  while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
+  const visible = v.lines.slice(-5);
+  expect(visible.some((l) => l.startsWith("run this command? [y/N]"))).toBe(true);
+  expect(visible.at(-1)).toContain("/400k");
+  expect(visible.at(-2)).toBe("─".repeat(100));
+});

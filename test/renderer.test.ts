@@ -227,7 +227,7 @@ test("every write is exactly one frame inside the synchronized output markers", 
   r.setLive(["a", "bb", "c"]);
   r.commit(["x", "y"]);
   out.columns = 20;
-  r.resize();
+  r.setLive(["a", "bb", "c"]);
   r.setLive(["z"]);
   r.setLive([]);
   expect(out.writes.length).toBeGreaterThan(0);
@@ -248,23 +248,13 @@ test("no write clears the whole screen or resets all styles", () => {
   r.commit([styled("bar two"), "plain"]);
   r.setLive(["rule", "input x"]);
   out.columns = 12;
-  r.resize();
+  r.setLive(["rule", "input x"]);
   r.setLive(["rule"]);
   r.clear();
   for (const w of out.writes) {
     expect(w).not.toContain("\x1b[2J");
     expect(w).not.toMatch(/\x1b\[0?m/);
   }
-});
-
-test("on a width change the old live rows are rewrapped, erased and redrawn with no duplicate or leftover row", () => {
-  const out = fake(20, 12);
-  const r = createRenderer(out);
-  r.commit(["committed"]);
-  r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
-  out.columns = 10;
-  r.resize();
-  expect(view(out).lines).toEqual(["committed", "aaaaaaaaaa", "aaaaaaaaaa", "bbbbbbbbbb", "bbbbbbbbbb", "status"]);
 });
 
 test("a paragraph token frame stays under 1 KB at 100 and 300 columns", () => {
@@ -318,7 +308,7 @@ test("scrollback at every frame boundary is a prefix of the final scrollback (20
         r.setLive(current);
       } else if (op === 2) {
         out.columns = widths[pick(3)]!;
-        r.resize();
+        r.setLive(current);
       } else {
         current = [...current.slice(0, -4), ...strip];
         r.setLive(current);
