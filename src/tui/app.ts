@@ -80,7 +80,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const confirm = prompt(width);
     const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.lead.length)));
     const room = terminal.rows - rows.length - 3 - confirm.lead.length;
-    const activityRows = busy && room >= 2 ? ["", activity(width)] : [];
+    const activityRows = busy && !asking && room >= 2 ? ["", activity(width)] : [];
     const hintRows = room - activityRows.length >= 1 ? confirm.hint : [];
     const left = room - activityRows.length - hintRows.length;
     const content = partial ? [...(gap ? [""] : []), ...wrap((opening ? look.assistant : "") + escapeControls(partial), width)] : [];
