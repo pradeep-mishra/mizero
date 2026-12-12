@@ -768,9 +768,9 @@ test("a marker that spans two lines resolves with no raw marker, whatever sits n
   }
 });
 
-test("gen-cross: 200 seeded markers across a line break with CJK, punctuation and 3-star neighbours show the text marked itself renders", async () => {
+test("gen-cross: 300 seeded markers across one or two line breaks, or left open with a line after, with CJK, punctuation and 3-star neighbours show the text marked itself renders and move no marker", async () => {
   let used = 0;
-  for (let i = 0; i < 3000 && used < 200; i++) {
+  for (let i = 0; i < 5000 && used < 300; i++) {
     const r = rng(30000 + i);
     const stars = "*".repeat(1 + Math.floor(r() * 3));
     const before = ["", " ", "字", "(", '"'][Math.floor(r() * 5)]!;
@@ -778,16 +778,26 @@ test("gen-cross: 200 seeded markers across a line break with CJK, punctuation an
     const close = ["y", "字", '"', ")"][Math.floor(r() * 4)]!;
     const after = ["", " ", "字", ".", ")"][Math.floor(r() * 5)]!;
     const cjk = r() < 0.4;
+    const shape = Math.floor(r() * 3);
     const w = () => (cjk ? "文本" : pick(r));
-    const src = `${w()}${before}${stars}${open}${w()}\n${w()}${close}${stars}${after}${w()}\n`;
+    const first = `${w()}${before}${stars}${open}${w()}`;
+    const middle = shape === 1 ? `${w()} ${w()}\n` : "";
+    const last = shape === 2 ? `${w()} ${w()}` : `${w()}${close}${stars}${after}${w()}`;
+    const src = `${first}\n${middle}${last}\n`;
     const want = oracle(src);
-    if (want.includes("*") || (stars === "*" && ".-$#@".includes(open)) || /[A-Za-z0-9]\*[A-Za-z0-9]/.test(src.split("\n")[0]!.replace(/\*\*+/g, ""))) continue;
-    used++;
     const width = 20 + Math.floor(r() * 281);
+    if (shape === 2) {
+      used++;
+      const { rows } = await run(src, width, cutsFor(r, src.length));
+      expect(flat(rows).endsWith(last.replace(/\s/g, "")), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(true);
+      continue;
+    }
+    if (want.includes("*") || (stars === "*" && ".-$#@".includes(open)) || /[A-Za-z0-9]\*[A-Za-z0-9]/.test(first.replace(/\*\*+/g, ""))) continue;
+    used++;
     const { rows } = await run(src, width, cutsFor(r, src.length));
     expect(flat(rows), `case ${i} width ${width}: ${JSON.stringify(src)}`).toBe(want);
   }
-  expect(used).toBe(200);
+  expect(used).toBe(300);
 }, 60000);
 
 test("a carried marker never crosses a block boundary: the user's '*' survives in the next block", async () => {
@@ -886,4 +896,12 @@ test("a lone '*' before punctuation in globs, operators and comments stays as wr
     expect(flat(rows), src).toBe(src.replace(/\s+/g, ""));
   }
   expect(flat((await run("Price *$5\nonly* ok\n", 40)).rows)).toBe("Price*$5only*ok");
+});
+
+test("a marker left open at a line end is never shown at the start of the next line, and a 3-line span matches marked", async () => {
+  expect(plains((await run("Use *args here\nand more text\n", 40)).rows)[1]).toBe("  and more text");
+  expect(flat((await run("*open\nmid\nclose* end\n", 40)).rows)).toBe(oracle("*open\nmid\nclose* end\n"));
+  for (const src of ["int *p = &x;\nint *q;\n", "def f(*args,\n**kwargs):\n", "This *is\nan *em* here\n", "a *b\n.c\n", "a *b\n123\n"]) {
+    expect(plains((await run(src, 40)).rows)[1], src).not.toMatch(/^ {2}(\*(?!\*)|\*{3})/);
+  }
 });
