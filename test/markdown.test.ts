@@ -405,6 +405,212 @@ test("gen-width: 200 seeded replies with CJK and emoji keep every row, committed
   }
 }, 60000);
 
+const border = (l: string, m: string, r: string, widths: number[]) => `  ${l}${widths.map((w) => "─".repeat(w + 2)).join(m)}${r}`;
+const cell = (text: string, w: number) => ` ${text.padEnd(w)} `;
+const rowOf = (cells: string[], widths: number[]) => `  │${cells.map((c, i) => cell(c, widths[i]!)).join("│")}│`;
+const tableRows = (p: string[]) => {
+  const a = p.findIndex((r) => /^(?:● |  )┌/.test(r));
+  const b = p.findIndex((r) => /^ {2}└/.test(r));
+  return a >= 0 && b >= a ? p.slice(a, b + 1) : [];
+};
+const withMarker = (rows: string[]) => rows.map((r, i) => (i === 0 ? `● ${r.slice(2)}` : r));
+
+test("a small table has box borders, a rule between every row, a centred bold header and left-aligned body at the hang indent", async () => {
+  const src = "| Name | Qty |\n|---|---|\n| banana | 3 |\n| fig | 12 |\n";
+  const { rows } = await run(`intro\n\n${src}`, 40);
+  const w = [6, 3];
+  expect(plains(rows)).toEqual([
+    "● intro",
+    "",
+    border("┌", "┬", "┐", w),
+    rowOf([" Name ", "Qty"], w),
+    border("├", "┼", "┤", w),
+    rowOf(["banana", "3"], w),
+    border("├", "┼", "┤", w),
+    rowOf(["fig", "12"], w),
+    border("└", "┴", "┘", w),
+  ]);
+});
+
+test("table style: dim borders, bold header text, plain body text, nothing left open", async () => {
+  const { rows } = await run("intro\n\n| Name | Qty |\n|---|---|\n| banana | 3 |\n", 40);
+  const t = rows.slice(2);
+  expect(styleOf(t, "┌")).toEqual(["2"]);
+  expect(styleOf(t, "─")).toEqual(["2"]);
+  expect(styleOf([t[1]!], "│")).toEqual(["2"]);
+  expect(styleOf(t, "Name")).toEqual(["1"]);
+  expect(styleOf(t, "Qty")).toEqual(["1"]);
+  expect(styleOf(t, "banana")).toEqual([""]);
+  for (const row of t) expect(cellsOf(row).end).toBe("");
+  expect(codes(rows).filter((c) => !allowed.has(c))).toEqual([]);
+});
+
+test("inline styles work inside table cells", async () => {
+  const { rows } = await run("| h |\n|---|\n| **b** |\n| `c` |\n", 40);
+  expect(plains(rows).some((r) => /^(● |  )┌/.test(r))).toBe(true);
+  expect(styleOf(rows, "b")).toEqual(["1"]);
+  expect(styleOf(rows, "c")).toEqual(["34"]);
+  expect(plains(rows).join("")).not.toMatch(/\*\*|`/);
+});
+
+test("a one-column table", async () => {
+  const { rows } = await run("intro\n\n| h |\n|---|\n| v |\n", 40);
+  expect(plains(rows)).toEqual(["● intro", "", border("┌", "┬", "┐", [1]).replace("┬", ""), rowOf(["h"], [1]), border("├", "┼", "┤", [1]).replace("┼", ""), rowOf(["v"], [1]), border("└", "┴", "┘", [1]).replace("┴", "")]);
+});
+
+test("a table that is the whole reply commits only the table rows, at the hang indent", async () => {
+  const { rows, live } = await run("| a | b |\n|---|---|\n| 1 | 2 |\n", 40);
+  const w = [1, 1];
+  expect(withMarker(plains(rows).map((r) => `  ${r.slice(2)}`))).toEqual(withMarker([border("┌", "┬", "┐", w), rowOf(["a", "b"], w), border("├", "┼", "┤", w), rowOf(["1", "2"], w), border("└", "┴", "┘", w)]));
+  expect(plains(rows)[0]!.startsWith("● ") || plains(rows)[0]!.startsWith("  ")).toBe(true);
+  expect(live).toEqual([]);
+});
+
+test("columns shrink widest-first, the body wraps in its cell, and the table fills the window exactly", async () => {
+  const long = Array(10).fill("aaa").join(" ");
+  const { rows } = await run(`intro\n\n| Alpha | Beta | Cee |\n|---|---|---|\n| ${long} | bbbbbbbb | ccccc |\n`, 40);
+  const w = [15, 8, 5];
+  expect(plains(rows).slice(2)).toEqual([
+    border("┌", "┬", "┐", w),
+    rowOf([cell("Alpha", 5).slice(1, -1).padStart(10).padEnd(15), "  Beta  ", " Cee "], w),
+    border("├", "┼", "┤", w),
+    rowOf(["aaa aaa aaa aaa", "bbbbbbbb", "ccccc"], w),
+    rowOf(["aaa aaa aaa aaa", "", ""], w),
+    rowOf(["aaa aaa", "", ""], w),
+    border("└", "┴", "┘", w),
+  ]);
+  expect(Math.max(...plains(rows).slice(2).map((r) => stringWidth(r)))).toBe(40);
+});
+
+test("a wrapped cell keeps its row together between two rules and pads the other cells", async () => {
+  const { rows } = await run("| Item | Memo |\n|---|---|\n| x | aaa bbb ccc ddd |\n", 21);
+  const w = [4, 8];
+  expect(withMarker(plains(rows).map((r) => `  ${r.slice(2)}`))).toEqual(withMarker([border("┌", "┬", "┐", w), rowOf(["Item", "  Memo  "], w), border("├", "┼", "┤", w), rowOf(["x", "aaa bbb"], w), rowOf(["", "ccc ddd"], w), border("└", "┴", "┘", w)]));
+});
+
+test("a 3-column table with a 200-character cell fits 100 and 40 columns, filling the window", async () => {
+  const cellText = Array.from({ length: 40 }, (_, i) => `w${i}xyz`).join(" ").slice(0, 200);
+  const src = `| One | Two | Three |\n|---|---|---|\n| a | ${cellText} | c |\n| d | e | f |\n`;
+  for (const width of [100, 40]) {
+    const { rows } = await run(`intro\n\n${src}`, width);
+    const t = tableRows(plains(rows));
+    expect(t.length, `width ${width}`).toBeGreaterThan(6);
+    expect(Math.max(...t.map((r) => stringWidth(r))), `width ${width}`).toBe(width);
+    expect(new Set(t.map((r) => stringWidth(r))).size, `width ${width}`).toBe(1);
+    expect(t.slice(1, -1).every((r) => /^ {2}[│├]/.test(r) && /[│┤]$/.test(r))).toBe(true);
+    const body = t.filter((r) => r.startsWith("  │")).join(" ").replace(/[│\s]+/g, " ");
+    for (let i = 0; i < 40 && i * 6 < 190; i++) expect(body, `width ${width} word ${i}`).toContain(`w${i}xyz`);
+  }
+});
+
+test("a column never shrinks below its longest word while the window allows it", async () => {
+  const word = "supercalifragilistic";
+  const a = `${word} and some more words in this cell`;
+  const b = `other words here ${word.toUpperCase()} then more`;
+  const { rows } = await run(`| A | B |\n|---|---|\n| ${a} | ${b} |\n`, 60);
+  const t = tableRows(plains(rows));
+  expect(t.length).toBeGreaterThan(5);
+  const text = t.join("\n");
+  expect(text).toContain(word);
+  expect(text).toContain(word.toUpperCase());
+  expect(new Set(t.map((r) => stringWidth(r))).size).toBe(1);
+  expect(Math.max(...t.map((r) => stringWidth(r)))).toBeLessThanOrEqual(60);
+});
+
+test("when the window forces it a table still fits, with no crash and no row wider than the window", async () => {
+  const { rows } = await run("| aaaaaaaaaa | bbbbbbbbbb | cccccccccc |\n|---|---|---|\n| dddddddddd | eeeeeeeeee | ffffffffff |\n", 20);
+  const t = tableRows(plains(rows));
+  expect(t.length).toBeGreaterThan(4);
+  for (const r of rows) expect(stringWidth(r)).toBeLessThanOrEqual(20);
+});
+
+test("a table is separated from the blocks around it by exactly one blank row", async () => {
+  const { rows } = await run("intro\n\n| a |\n|---|\n| 1 |\n\nafter\n", 40);
+  const p = plains(rows);
+  const w = [1];
+  expect(p).toEqual(["● intro", "", border("┌", "", "┐", w), rowOf(["a"], w), border("├", "", "┤", w), rowOf(["1"], w), border("└", "", "┘", w), "", "  after"]);
+});
+
+test("DL 9: table lines stay live until the line after the table has begun, then the whole table commits once", async () => {
+  const { createMarkdown } = await import("../src/tui/markdown");
+  const md = createMarkdown();
+  const box = /[┌┬┐├┼┤└┴┘]/;
+  const committed: string[][] = [];
+  const feed = (d: string) => {
+    const out = md.push(d, 40);
+    committed.push(plains(out.commit));
+    return out;
+  };
+  feed("intro\n\n");
+  let out = feed("| a | b |\n");
+  expect(plains(out.live).join("\n")).toContain("| a | b |");
+  expect(plains(out.live).join("\n")).not.toMatch(box);
+  out = feed("|---|---|\n");
+  out = feed("| 1 | 2 |\n| 3 | ");
+  expect(plains(out.live).join("\n")).toMatch(/┌/);
+  expect(plains(out.live).join("\n")).toContain("1");
+  expect(committed.flat().join("\n")).not.toMatch(box);
+  out = feed("4 |\n");
+  expect(committed.flat().join("\n")).not.toMatch(box);
+  out = feed("af");
+  const table = tableRows(committed.at(-1)!);
+  expect(table.length).toBe(7);
+  expect(committed.slice(0, -1).flat().join("\n")).not.toMatch(box);
+  expect(plains(out.live)).toEqual(["  af"]);
+  const end = md.end();
+  expect(plains(end.commit).join("\n")).not.toMatch(box);
+});
+
+test("header lines before a delimiter row stay raw while live and commit as paragraph text when the table ends", async () => {
+  const { createMarkdown } = await import("../src/tui/markdown");
+  const md = createMarkdown();
+  const first = md.push("| a | b |\n| c | d |\n", 40);
+  expect(first.commit).toEqual([]);
+  expect(plains(first.live).join("\n")).toContain("| a | b |");
+  const next = md.push("next", 40);
+  expect(plains(next.commit)).toEqual(["● | a | b |", "  | c | d |"]);
+  expect(plains(next.commit).join("")).not.toContain("|---");
+  expect(plains(next.commit).join("")).not.toMatch(/[┌┬┐├┼┤└┴┘]/);
+});
+
+test("header lines before a delimiter row commit as paragraph text when end() is called first", async () => {
+  const { rows, live } = await run("| a | b |\n", 40);
+  expect(plains(rows)).toEqual(["● | a | b |"]);
+  expect(live).toEqual([]);
+});
+
+test("inline markers in header-only lines are styled as paragraph text and leave no raw marker", async () => {
+  const { rows } = await run("| **a** | `b` |\nnext\n", 40);
+  expect(plains(rows)).toEqual(["● | a | b |", "  next"]);
+  expect(styleOf(rows, "a")).toEqual(["1"]);
+});
+
+test("only lines starting with '|' are table lines: a table without leading pipes stays paragraphs", async () => {
+  const { rows } = await run("a | b\n--|--\n1 | 2\n", 40);
+  expect(plains(rows)).toEqual(["● a | b", "  --|--", "  1 | 2"]);
+});
+
+test("a table after a table is laid out on its own widths", async () => {
+  const { rows } = await run("| a |\n|---|\n| 1 |\n\n| bbbb |\n|---|\n| 2 |\n", 40);
+  const p = plains(rows);
+  const tops = p.filter((r) => /┌/.test(r));
+  expect(tops.length).toBe(2);
+  expect(stringWidth(tops[0]!)).toBeLessThan(stringWidth(tops[1]!));
+  expect(p.filter((r) => r === "").length).toBe(1);
+});
+
+test("the table fits the width of the push that ends it", async () => {
+  const { createMarkdown } = await import("../src/tui/markdown");
+  const md = createMarkdown();
+  const long = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
+  const first = md.push(`| A | B |\n|---|---|\n| ${long} | ${long} |\n`, 100);
+  expect(first.commit).toEqual([]);
+  const next = md.push("after\n", 60);
+  const t = tableRows(plains(next.commit));
+  expect(t.length).toBeGreaterThan(5);
+  expect(Math.max(...t.map((r) => stringWidth(r)))).toBe(60);
+});
+
 test("escapeControls keeps its job: tab to two spaces, control bytes as carets", async () => {
   const { escapeControls } = await import("../src/tui/markdown");
   expect(escapeControls("a\tb")).toBe("a  b");
