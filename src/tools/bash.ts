@@ -54,9 +54,9 @@ export async function runBash(args: string, ctx: BashCtx, parsed = parseBashArgs
     }
     const kill = () => {
       killed = true;
-      for (const target of [child.pid!, -child.pid!])
+      for (const signal of ["SIGSTOP", "SIGKILL"] as const)
         try {
-          process.kill(target, "SIGKILL");
+          process.kill(-child.pid!, signal);
         } catch {}
     };
     const timer = setTimeout(kill, Math.min(timeoutS, 2147483) * 1000);
