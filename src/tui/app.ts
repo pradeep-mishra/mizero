@@ -69,19 +69,22 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     return pc.dim(cut(`${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
   };
   const prompt = (width: number) => {
-    if (!asking) return [];
-    const plain = "run this command? [y/N] enter or n refuses, esc aborts the turn";
-    return [stringWidth(plain) <= width ? `${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim("enter or n refuses, esc aborts the turn")}` : pc.yellow(cut(plain, width))];
+    if (!asking) return { lead: [] as string[], hint: [] as string[] };
+    const question = "run this command? [y/N]";
+    const hint = "enter or n refuses, esc aborts the turn";
+    if (stringWidth(`${question} ${hint}`) <= width) return { lead: [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim(hint)}`], hint: [] };
+    return { lead: [stringWidth(question) <= width ? `${pc.yellow("run this command?")} ${pc.bold("[y/N]")}` : pc.yellow(cut(question, width))], hint: [pc.dim(cut(hint, width))] };
   };
   const strip = () => {
     const width = terminal.columns;
     const confirm = prompt(width);
-    const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.length)));
-    const room = terminal.rows - rows.length - 3 - confirm.length;
+    const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.lead.length)));
+    const room = terminal.rows - rows.length - 3 - confirm.lead.length;
     const activityRows = busy && room >= 2 ? ["", activity(width)] : [];
-    const left = room - activityRows.length;
+    const hintRows = room - activityRows.length >= 1 ? confirm.hint : [];
+    const left = room - activityRows.length - hintRows.length;
     const content = partial ? [...(gap ? [""] : []), ...wrap((opening ? look.assistant : "") + escapeControls(partial), width)] : [];
-    const above = [...(left > 0 ? content.slice(-left) : []), ...confirm, ...activityRows];
+    const above = [...(left > 0 ? content.slice(-left) : []), ...confirm.lead, ...hintRows, ...activityRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
