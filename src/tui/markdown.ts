@@ -177,8 +177,7 @@ export function createMarkdown() {
   const live = (width: number) => {
     const piece = pending ?? (rest !== "" ? rest : undefined);
     const sources = [...table, ...(piece !== undefined && isPipe(piece) && !state.fence ? [piece] : [])];
-    const rows = sources.length ? tableOut(sources, state, width).rows : piece === undefined ? [] : render(piece, state, width).rows;
-    return rows[0] === "" ? rows.slice(1) : rows;
+    return sources.length ? tableOut(sources, state, width).rows : piece === undefined ? [] : render(piece, state, width).rows;
   };
   return {
     push(delta: string, width: number) {
@@ -189,7 +188,7 @@ export function createMarkdown() {
       pending = rest === "" && lines.length ? lines.pop() : undefined;
       const commit = take(lines, width);
       const piece = pending ?? (rest !== "" ? rest : undefined);
-      if (table.length && piece !== undefined && !isPipe(piece)) commit.push(...flush(width));
+      if (table.length && piece?.trim() && !isPipe(piece)) commit.push(...flush(width));
       return { commit, live: live(width) };
     },
     end() {
