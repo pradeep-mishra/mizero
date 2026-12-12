@@ -530,8 +530,7 @@ test("pinning: a committed row takes a reserved blank row, so the committed rows
   const out = fake(20, rows);
   const r = createRenderer(out);
   r.setLive(pinnedLive(rows, 0, ["live"]));
-  r.commit(["c1"]);
-  r.setLive(pinnedLive(rows, 1, ["live"]));
+  r.commit(["c1"], pinnedLive(rows, 1, ["live"]));
   const s = view(out);
   expect(s.scrollback).toBe(0);
   expect(s.lines).toHaveLength(rows);
@@ -549,8 +548,7 @@ test("pinning: committing past the reserved rows scrolls only committed rows int
   for (const size of [1, 2, 3, 1, 3, 2, 1, 3, 3, 2]) {
     const added = Array.from({ length: size }, () => "c" + String(all.length + 1).padStart(2, "0"));
     all.push(...added);
-    r.commit(added);
-    r.setLive(pinnedLive(rows, all.length, []));
+    r.commit(added, pinnedLive(rows, all.length, []));
     const s = view(out);
     expect(s.lines.slice(0, s.scrollback).every((l) => l !== "")).toBe(true);
     expect(s.lines).toHaveLength(s.scrollback + rows);

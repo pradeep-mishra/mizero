@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { createRenderer } from "../src/tui/renderer";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
@@ -322,4 +323,43 @@ test("after a resize shorter (46 to 14 rows) the strip is the last 4 rows and th
   expect(e.lines.filter((l) => l.startsWith("❯ go"))).toHaveLength(1);
   expect(e.lines.filter((l) => l === "─".repeat(100))).toHaveLength(2);
   expectPinned(e);
+});
+
+const norm = (t: string) => t.replace(/\r?\n/g, "\r\n");
+const stripAt = (cols: number) => ["─".repeat(cols), "❯ ", "─".repeat(cols), "0/400k · model · in 0 out 0 · cwd"];
+const pinned = (rows: number, onScreen: number, cols: number) => [...Array.from({ length: Math.max(0, rows - onScreen - 4) }, () => ""), ...stripAt(cols)];
+const fakeOut = (columns: number, rows: number) => {
+  const out = { bytes: "", columns, rows, write: (t: string) => void (out.bytes += t) };
+  return out;
+};
+
+test("renderer repro A: 40x46, 10 committed lines, resize to 40 rows: the strip is the last 4 rows with nothing below, and all 10 lines appear once in order", () => {
+  const out = fakeOut(40, 46);
+  const r = createRenderer(out);
+  r.setLive(pinned(46, 0, 40));
+  const committed = Array.from({ length: 10 }, (_, i) => `c${i}`);
+  r.commit(committed, pinned(46, 10, 40));
+  const at = Buffer.byteLength(norm(out.bytes));
+  out.rows = 40;
+  r.setLive(pinned(40, r.shown(), 40));
+  const e = emulate(norm(out.bytes), Infinity, [{ at: 0, cols: 40, rows: 46 }, { at, cols: 40, rows: 40 }]);
+  const n = e.lines.length;
+  expect(n - e.top).toBe(40);
+  expect(e.lines.slice(n - 4)).toEqual(stripAt(40).map((l) => l.trimEnd()));
+  expect(e.lines.filter((l) => /^c\d$/.test(l))).toEqual(committed);
+});
+
+test("renderer repro B: 100x12, two committed 100-column lines, narrow to 50: the strip is the last rows of the window", () => {
+  const out = fakeOut(100, 12);
+  const r = createRenderer(out);
+  r.setLive(pinned(12, 0, 100));
+  r.commit(["a".repeat(100), "b".repeat(100)], pinned(12, 2, 100));
+  const at = Buffer.byteLength(norm(out.bytes));
+  out.columns = 50;
+  r.setLive(pinned(12, r.shown(), 50));
+  const e = emulate(norm(out.bytes), Infinity, [{ at: 0, cols: 100, rows: 12 }, { at, cols: 50, rows: 12 }]);
+  const n = e.lines.length;
+  expect(n - e.top).toBe(12);
+  expect(e.lines.slice(n - 4)).toEqual(stripAt(50).map((l) => l.trimEnd()));
+  expect(e.lines.join("").replace(/[^ab]/g, "")).toBe("a".repeat(100) + "b".repeat(100));
 });

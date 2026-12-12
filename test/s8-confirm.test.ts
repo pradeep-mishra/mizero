@@ -174,7 +174,7 @@ const promptAt = (m: number, cmd: string) => {
   const v = live(m);
   const n = v.length;
   const p = parts(v);
-  return { i: p.content.length - 1 - [...p.content].reverse().indexOf(`  $ ${cmd}`), last: p.content.at(-1), gapBlank: p.gap.every((l) => l === ""), at: n - 5, between: v[n - 5] ?? "", above: v[n - 6], rule: v[n - 4], tail: v.slice(n - 3) };
+  return { i: p.content.lastIndexOf(`  $ ${cmd}`), len: p.content.length, last: p.content.at(-1), gapBlank: p.gap.every((l) => l === ""), at: n - 5, between: v[n - 5] ?? "", above: v[n - 6], rule: v[n - 4], tail: v.slice(n - 3) };
 };
 const activityAt = (m: number) => {
   const v = live(m);
@@ -189,6 +189,7 @@ test("every step fired", () => {
 test("path 7 / DL 29: directly above the top rule the live region shows the prompt; '  $ echo RAN-' is the last content row with only blank rows between, then rule, ❯, rule, status", () => {
   const q = promptAt(r.marks[3], `echo ${ran}`);
   expect(q.i).toBeGreaterThanOrEqual(0);
+  expect(q.i).toBe(q.len - 1);
   expect(q.last).toBe(`  $ echo ${ran}`);
   expect(q.gapBlank).toBe(true);
   expect(q.between).toBe(prompt);

@@ -165,14 +165,12 @@ test("values: no box-drawing character except the rule '─' and the table and g
   for (const r of [C, N, Rs, S]) expect(plain(r.stdout).replace(/[─│┌┬┐├┼┤└┴┘]/g, "").match(/[─-╿]/g)).toBe(null);
 });
 
-test("DL 4: no screen line wider than 100 and the live region never taller than 30 rows", () => {
-  for (const r of [C, N])
-    for (let i = 0; i < r.marks.length; i++) {
-      const w = view(r, i);
-      const v = w.lines;
-      for (const l of v) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
-      expect(v.length - w.scrollback, `mark ${i}`).toBeLessThanOrEqual(rows);
-    }
+test("DL 4: no screen line wider than 100 and no frame moves up or inserts more rows than the window has", () => {
+  for (const r of [C, N]) {
+    for (let i = 0; i < r.marks.length; i++) for (const l of view(r, i).lines) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
+    const moves = [...r.stdout.matchAll(/\x1b\[(\d+)[AL]/g)].map((m) => Number(m[1]));
+    expect(Math.max(0, ...moves)).toBeLessThan(rows);
+  }
 });
 
 test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in terminal.ts and renderer.ts", () => {

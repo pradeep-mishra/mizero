@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -238,7 +238,6 @@ test("through 20 resizes in one streaming turn, then 20 columns, 300 columns and
 });
 
 test("reply lines are written once and in order at every mark, so earlier scrollback never changes", () => {
-  try {
   const first = stepsA.findIndex((s) => s.cols === 60) + 1;
   for (let mark = first; mark < stepsA.length; mark++) {
     const numbers = replyNumbers(view(A, initialA, mark).lines);
@@ -247,12 +246,6 @@ test("reply lines are written once and in order at every mark, so earlier scroll
   const final = replyNumbers(view(A, initialA).lines);
   expect(replyInOrder(final, narrowedAndShortened(sizesOf(A, initialA)))).toBe(true);
   expect(distinct(final)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
-  } catch (e) {
-    const dir = process.env.MIZERO_DUMP_DIR ?? "/private/tmp/claude-502/-Users-pradeep-mishra-Documents-github-personal-mizero/ef0a294b-e7a3-4eb5-a296-ccbe25a46f28/scratchpad";
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `s11-resize-reply-order-${Date.now()}.json`), JSON.stringify({ stdout: A.stdout, marks: A.marks, steps: stepsA, initial: initialA, message: String(e) }));
-    throw e;
-  }
 });
 
 test("no live row written after a resize is wider than the window, through 20 resizes", () => {
