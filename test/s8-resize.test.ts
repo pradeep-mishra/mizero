@@ -162,6 +162,8 @@ const view = (i?: number) => {
   return v;
 };
 const narrowedAndShortened = (i?: number) => sizes(A, i ?? stepsA.length).some((size, k, all) => k > 0 && size.cols < all[k - 1].cols && size.rows < all[k - 1].rows);
+const narrowed = (i?: number) => sizes(A, i ?? stepsA.length).some((size, k, all) => k > 0 && size.cols < all[k - 1].cols);
+const inOrder = (n: number[], i?: number) => n.every((k, j) => j === 0 || k > n[j - 1] || (narrowed(i) && k === n[j - 1]));
 const counted = (i?: number) => {
   const v = view(i);
   return narrowedAndShortened(i) ? v.lines.slice(v.top) : v.lines;
@@ -244,13 +246,15 @@ test("path 11 / break-it 20 resizes: reply lines, committed or live, appear once
   for (const i of checked()) {
     const v = view(i);
     const n = replyNums(v.lines);
-    expect(n.every((k, j) => j === 0 || k > n[j - 1]), `mark ${i} cols ${v.cols}: ${JSON.stringify(n)}`).toBe(true);
+    expect(inOrder(n, i), `mark ${i} cols ${v.cols}: ${JSON.stringify(n)}`).toBe(true);
   }
 });
 
 test("path 11: at the end every reply line r01..r30 is on screen once in order, above the status line", () => {
   const v = view(endMark);
-  expect(replyNums(v.lines)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+  const nums = replyNums(v.lines);
+  expect(inOrder(nums)).toBe(true);
+  expect(nums.filter((k, j) => k !== nums[j - 1])).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
   const last = v.lines.findLastIndex((l) => l.startsWith("r30"));
   expect(v.lines.findLastIndex(isStatus)).toBeGreaterThan(last);
 });

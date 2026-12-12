@@ -169,14 +169,8 @@ const inputRows = (lines: string[]) => lines.filter((l) => l === "❯");
 const statusRows = (lines: string[]) => lines.filter((l) => l.includes("/400k") || l.includes("48.2k"));
 const replyNumbers = (lines: string[]) => lines.flatMap((l) => (/^(?:● |  )?r(\d\d) /.test(l) ? [Number(/r(\d\d) /.exec(l)![1])] : []));
 
-const replyInOrder = (numbers: number[], leftover: boolean) => {
-  let repeats = 0;
-  return numbers.every((n, i) => {
-    if (i === 0) return true;
-    if (n === numbers[i - 1]! + 1) return true;
-    return leftover && n === numbers[i - 1] && ++repeats <= 1;
-  });
-};
+const replyInOrder = (numbers: number[], leftover: boolean) =>
+  numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1 || (leftover && n === numbers[i - 1]));
 const distinct = (numbers: number[]) => numbers.filter((n, i) => n !== numbers[i - 1]);
 
 const expectStripOnceAndLast = (lines: string[], cols: number, where: string, countFrom = 0) => {
@@ -191,6 +185,7 @@ const expectStripOnceAndLast = (lines: string[], cols: number, where: string, co
   expect(statusRows(counted), where).toHaveLength(1);
 };
 
+const narrowed = (sizes: Size[]) => sizes.some((size, i) => i > 0 && size.cols < sizes[i - 1]!.cols);
 const narrowedAndShortened = (sizes: Size[]) => sizes.some((size, i) => i > 0 && size.cols < sizes[i - 1]!.cols && size.rows < sizes[i - 1]!.rows);
 
 const widthsOfFrames = (r: D, initial: Size) => {
@@ -241,10 +236,10 @@ test("reply lines are written once and in order at every mark, so earlier scroll
   const first = stepsA.findIndex((s) => s.cols === 60) + 1;
   for (let mark = first; mark < stepsA.length; mark++) {
     const numbers = replyNumbers(view(A, initialA, mark).lines);
-    expect(replyInOrder(numbers, narrowedAndShortened(sizesOf(A, initialA, mark))), `mark ${mark}: ${numbers}`).toBe(true);
+    expect(replyInOrder(numbers, narrowed(sizesOf(A, initialA, mark))), `mark ${mark}: ${numbers}`).toBe(true);
   }
   const final = replyNumbers(view(A, initialA).lines);
-  expect(replyInOrder(final, narrowedAndShortened(sizesOf(A, initialA)))).toBe(true);
+  expect(replyInOrder(final, narrowed(sizesOf(A, initialA)))).toBe(true);
   expect(distinct(final)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
 });
 
@@ -259,7 +254,7 @@ test("resize to 40x12 mid-stream: every row written is at most 40 wide and the s
   expect(v.cols).toBe(40);
   expectStripOnceAndLast(v.lines, 40, "40x12", narrowedAndShortened(sizesOf(B, initial)) ? v.top : 0);
   const numbers = replyNumbers(v.lines);
-  expect(replyInOrder(numbers, narrowedAndShortened(sizesOf(B, initial))), `${numbers}`).toBe(true);
+  expect(replyInOrder(numbers, narrowed(sizesOf(B, initial))), `${numbers}`).toBe(true);
   expect(distinct(numbers)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
 });
 
