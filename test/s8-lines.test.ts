@@ -40,17 +40,15 @@ const view = (r: D, i?: number) => {
   while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
   return v;
 };
-const rows = (s: string) => {
-  const cs = Array.from(s);
-  const out: string[] = [];
-  for (let i = 0; i < cs.length; i += cols) out.push(cs.slice(i, i + cols).join("").trimEnd());
-  return out;
-};
-const shownAt = (lines: string[], text: string) => {
-  const want = rows(text);
-  return lines.findIndex((_, i) => want.every((w, j) => lines[i + j] === w));
-};
-const errorLines = (lines: string[]) => lines.filter((l) => l.startsWith("error:"));
+const errorLines = (lines: string[]) => lines.filter((l) => l.startsWith("● error:"));
+const errorBlocks = (lines: string[]) =>
+  lines.flatMap((l, i) => {
+    if (!l.startsWith("● error:")) return [];
+    const rest: string[] = [];
+    for (let j = i + 1; j < lines.length && /^ {2}\S/.test(lines[j]!); j++) rest.push(lines[j]!.trim());
+    return [{ at: i, rows: [l, ...lines.slice(i + 1, i + 1 + rest.length)], text: [l.slice(2), ...rest].join(" ").replace(/\s+/g, " "), above: lines[i - 1], below: lines[i + 1 + rest.length] }];
+  });
+const said = (s: string) => s.replace(/\s+/g, " ").trim();
 const lastLine = (s: string) => s.split("\n").filter((l) => l.trim() !== "").at(-1) ?? "";
 const endsWithOneEnd = (js: any[]) => {
   const tail = js.slice(js.map((x) => x?.type).lastIndexOf("start"));
@@ -171,11 +169,12 @@ test("resume: /exit exits 0 restored and the journal ends with one end row", () 
   expect([js.filter((x) => x?.type === "start").length, endsWithOneEnd(js)]).toEqual([2, true]);
 });
 
-test("path 9 / rule 16: a 401 gives one committed 'error:' line, bold red, equal to headless's line, no stack, no key", () => {
+test("path 9 / DL 28: a 401 gives one committed '● error: …' block with a blank row around it, bold red 'error:', the headless text, no stack, no key", () => {
   const v = view(AU.r).lines;
   expect(AU.line.startsWith("error: ")).toBe(true);
   expect(errorLines(v).length).toBe(1);
-  expect(shownAt(v, AU.line)).toBeGreaterThanOrEqual(0);
+  const [b] = errorBlocks(v);
+  expect([b?.text, b?.above, b?.below]).toEqual([said(AU.line), "", ""]);
   const sgr = /((?:\x1b\[[\d;]*m)+)error:/.exec(AU.r.stdout)?.[1] ?? "";
   const codes = [...sgr.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => m[1].split(";"));
   expect([codes.includes("1"), codes.includes("31")]).toEqual([true, true]);
@@ -189,31 +188,33 @@ test("401: journal holds error {kind: auth, status: 401}, then 'again' gets 'fin
   expect(js.some((x) => x?.type === "error" && x.kind === "auth" && x.status === 401)).toBe(true);
   const v = view(AU.r).lines;
   expect(AU.h.server.requests.length).toBe(2);
-  expect(v.lastIndexOf("● fine")).toBeGreaterThan(shownAt(v, AU.line));
+  expect(v.lastIndexOf("● fine")).toBeGreaterThan(errorBlocks(v)[0]!.at);
   expect(endsWithOneEnd(js)).toBe(true);
   expect(AU.r.exit).toBe(0);
 });
 
-test("missing key: the TUI opens, 'hi' commits one error line equal to headless's naming the config file and MIZERO_API_KEY, no request, /exit exits 0", () => {
+test("missing key: the TUI opens, 'hi' commits one '● error: …' block equal to headless's text naming the config file and MIZERO_API_KEY, no request, /exit exits 0", () => {
   const first = view(NK.r, 0).lines;
   expect([first.some((l) => l.includes("/400k")), first.includes("❯")]).toEqual([true, true]);
   expect([NK.line.includes("~/.mizero/config.json"), NK.line.includes("MIZERO_API_KEY")]).toEqual([true, true]);
   const v = view(NK.r).lines;
   expect(errorLines(v).length).toBe(1);
-  expect(shownAt(v, NK.line)).toBeGreaterThanOrEqual(0);
+  expect(errorBlocks(v)[0]?.text).toBe(said(NK.line));
   expect(NK.h.server.requests.length).toBe(0);
   expect(restored(NK.r)).toEqual(ok);
   for (const id of folders(NK.h)) expect(endsWithOneEnd(journal(NK.h, id))).toBe(true);
 });
 
-test("break-it server dies: after the retries one 'error: stream interrupted after 5 tries; ...' line, no partial text left, 'again' gets 'back'", () => {
+test("break-it server dies: the partial rows shown stay with a dim 'retrying (attempt N)' row each, then one '● error: stream interrupted after 5 tries; ...' block, 'again' gets 'back'", () => {
   const v = view(DI.r).lines;
-  const errs = errorLines(v);
+  const errs = errorBlocks(v);
   expect(errs.length).toBe(1);
-  expect(errs[0]?.startsWith("error: stream interrupted after 5 tries; ")).toBe(true);
-  expect(view(DI.r, 3).lines.some((l) => l.includes("partial"))).toBe(false);
-  expect(v.some((l) => l.includes("partial"))).toBe(false);
-  expect(v.lastIndexOf("● back")).toBeGreaterThan(v.indexOf(errs[0] ?? ""));
+  expect(errs[0]?.text.startsWith("error: stream interrupted after 5 tries; ")).toBe(true);
+  expect(errs[0]?.above).toBe("");
+  expect(v.filter((l) => l.trim().startsWith("retrying (attempt")).map((l) => l.trim())).toEqual([2, 3, 4, 5].map((n) => `retrying (attempt ${n})`));
+  expect(v.lastIndexOf("● partial reply text")).toBeLessThan(errs[0]!.at);
+  expect(v.slice(errs[0]!.at).some((l) => l.includes("partial"))).toBe(false);
+  expect(v.lastIndexOf("● back")).toBeGreaterThan(errs[0]!.at);
   expect(DI.h.server.requests.length).toBe(6);
   expect(DI.r.exit).toBe(0);
 });
