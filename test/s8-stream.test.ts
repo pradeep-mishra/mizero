@@ -3,6 +3,7 @@ import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
+import { parts as layoutParts } from "./layout";
 import { drive, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -64,11 +65,9 @@ const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => (m
 const spin = /[⠀-⣿] waiting for the model…/u;
 const region = (all: string[]) => {
   const lines = trimmed(all);
-  const go = lines.indexOf("❯ go");
-  const top = lines.length - 4;
-  const gap = /^[⠀-⣿] /u.test(lines[top - 1] ?? "") ? 2 : 0;
-  const st = top - gap;
-  return { go, st, top, body: go >= 0 && st > go + 1 ? lines.slice(go + 2, st) : [] };
+  const p = layoutParts(lines);
+  const go = p.content.indexOf("❯ go");
+  return { go, p, body: go >= 0 ? p.content.slice(go + 2) : [] };
 };
 
 beforeAll(async () => {
@@ -96,7 +95,11 @@ test("every step fired", () => {
 
 test("path 1: first draw is the rule, '❯', the rule and the dim idle status at 100 columns", () => {
   const v = view(0);
-  expect(trimmed(v.lines)).toEqual(strip(status("0", "0", "0")));
+  const p = layoutParts(trimmed(v.lines));
+  expect(p.content).toEqual([]);
+  expect(p.live).toEqual([]);
+  expect(p.strip).toEqual(strip(status("0", "0", "0")));
+  expect(v.lines.length - v.scrollback).toBe(rowsN);
   expect(upto(R.marks[0]).includes(`\x1b[2m0/400k · ${model}`)).toBe(true);
 });
 
@@ -106,14 +109,15 @@ test("rule 13/15: within 300 ms of Enter the recording holds a braille activity 
   expect(b.includes("esc to stop · ")).toBe(true);
 });
 
-test("rule 2 / DL 9: at each gap mark the rows shown are exactly the blocks received so far, the last row of the partial line live, directly above the blank row and the activity row", () => {
+test("rule 2 / DL 9: at each gap mark the rows shown are exactly the blocks received so far, the last row of the partial line live, then only blank rows, then the activity row directly above the strip", () => {
   gaps.forEach((m, k) => {
-    const { go, st, body } = region(view(m).lines);
+    const { go, p, body } = region(view(m).lines);
     const shown = expected.slice(0, shownAt[k]);
     if (k === 3) shown[shown.length - 1] = "  last";
     expect(go, `mark ${m} go`).toBeGreaterThanOrEqual(0);
     expect(body, `mark ${m} rows`).toEqual(shown);
-    expect(st, `mark ${m} strip`).toBe(go + 2 + body.length);
+    expect(p.live, `mark ${m} activity`).toHaveLength(1);
+    expect(/^[⠀-⣿] writing…/u.test(p.live[0]!), `mark ${m} activity text`).toBe(true);
   });
 });
 
@@ -160,11 +164,12 @@ test("wide and combining characters: the 字é line fits and no screen line is w
 
 test("end: scrollback holds the bar '❯ go' then each reply row once as an S10 block, status shows 2k/400k in 2k out 40 with no spinner", () => {
   const v = view(endMark);
-  const { go, body } = region(v.lines);
+  const { go, p, body } = region(v.lines);
   expect(go).toBe(0);
   expect(body.length).toBe(expected.length);
   expect(body).toEqual(expected);
-  expect(trimmed(v.lines).slice(go + 2 + body.length)).toEqual(strip(status("2k", "2k", "40")));
+  expect(p.live).toEqual([]);
+  expect(p.strip).toEqual(strip(status("2k", "2k", "40")));
   expect(v.lines.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
   expect(upto(R.marks[endMark]).includes("\x1b[100m\x1b[97m❯ go")).toBe(true);
 });

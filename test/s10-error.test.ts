@@ -113,7 +113,8 @@ const shown = (c: typeof wide) => {
   while (lines.length && lines.at(-1) === "") lines.pop();
   const n = lines.length;
   const i = lines.findIndex((l) => l.startsWith("● error:"));
-  return { cells, lines, n, i, block: i < 0 ? [] : lines.slice(i, n - 5), bytes };
+  const end = i < 0 ? -1 : lines.findIndex((l, k) => k > i && l === "");
+  return { cells, lines, n, i, end, block: i < 0 ? [] : lines.slice(i, end), gap: end < 0 ? [] : lines.slice(end, n - 4), bytes };
 };
 const sentence = (block: string[]) => block.map((l, k) => (k === 0 ? l.slice(2) : l.trim())).join(" ").replace(/\s+/g, " ");
 
@@ -121,11 +122,13 @@ test("all runs finished their steps and exited 0", () => {
   expect([wide, narrow, plain].map((c) => [c.r.marks.length, c.r.exit])).toEqual([[5, 0], [5, 0], [5, 0]]);
 });
 
-test("path 10: a 401 commits a block that starts '● error: ' at column 0, with a blank row above and below it, then the idle strip", () => {
+test("path 10: a 401 commits a block that starts '● error: ' at column 0, with a blank row above it, then only blank rows, then the idle strip", () => {
   const v = shown(wide);
   expect(v.i).toBeGreaterThan(0);
   expect(v.lines[v.i - 1]).toBe("");
-  expect(v.lines[v.n - 5]).toBe("");
+  expect(v.end).toBeGreaterThan(v.i);
+  expect(v.gap.every((l) => l === "")).toBe(true);
+  expect(v.gap.length).toBeGreaterThanOrEqual(1);
   expect(/^─+$/.test(v.lines[v.n - 4]!)).toBe(true);
   expect(v.lines[v.n - 3]).toBe("❯");
   expect(v.block.length).toBeGreaterThan(0);
@@ -159,7 +162,8 @@ test("path 10: at 40 columns the message wraps at column 2, every row within 40,
   for (const l of v.lines) expect(stringWidth(l)).toBeLessThanOrEqual(40);
   expect(sentence(v.block)).toBe(headless.replace(/\s+/g, " "));
   expect(v.lines[v.i - 1]).toBe("");
-  expect(v.lines[v.n - 5]).toBe("");
+  expect(v.gap.every((l) => l === "")).toBe(true);
+  expect(v.gap.length).toBeGreaterThanOrEqual(1);
 });
 
 test("path 10: under NO_COLOR=1 the row reads '● error: …' and the run holds no SGR code", () => {

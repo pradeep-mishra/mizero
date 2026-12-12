@@ -70,7 +70,6 @@ const stoppedAt = (lines: string[], last: number) => {
   expect(at - last).toBeLessThanOrEqual(2);
   const rest = lines.slice(at + 1, lines.length - 4);
   expect(rest.filter((l) => l !== "").length).toBe(0);
-  expect(rest.length).toBeLessThanOrEqual(1);
   return at;
 };
 

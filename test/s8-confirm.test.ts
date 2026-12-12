@@ -5,6 +5,7 @@ import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
+import { parts } from "./layout";
 import { drive, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -172,7 +173,8 @@ const after = (cmd: string) => {
 const promptAt = (m: number, cmd: string) => {
   const v = live(m);
   const n = v.length;
-  return { i: v.lastIndexOf(`  $ ${cmd}`), at: n - 5, between: v[n - 5] ?? "", above: v[n - 6], rule: v[n - 4], tail: v.slice(n - 3) };
+  const p = parts(v);
+  return { i: p.content.length - 1 - [...p.content].reverse().indexOf(`  $ ${cmd}`), last: p.content.at(-1), gapBlank: p.gap.every((l) => l === ""), at: n - 5, between: v[n - 5] ?? "", above: v[n - 6], rule: v[n - 4], tail: v.slice(n - 3) };
 };
 const activityAt = (m: number) => {
   const v = live(m);
@@ -184,10 +186,11 @@ test("every step fired", () => {
   expect(r.marks.length).toBe(steps.length);
 });
 
-test("path 7 / DL 29: directly above the top rule the live region shows the prompt, with '  $ echo RAN-' above it, then rule, ❯, rule, status", () => {
+test("path 7 / DL 29: directly above the top rule the live region shows the prompt; '  $ echo RAN-' is the last content row with only blank rows between, then rule, ❯, rule, status", () => {
   const q = promptAt(r.marks[3], `echo ${ran}`);
   expect(q.i).toBeGreaterThanOrEqual(0);
-  expect(q.i).toBe(q.at - 1);
+  expect(q.last).toBe(`  $ echo ${ran}`);
+  expect(q.gapBlank).toBe(true);
   expect(q.between).toBe(prompt);
   expect(/^─+$/.test(q.rule!)).toBe(true);
   expect(q.tail[0]).toBe("❯");

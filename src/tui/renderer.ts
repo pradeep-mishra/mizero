@@ -126,6 +126,7 @@ export function createRenderer(out: Screen) {
   let pos = 0;
   let col = 0;
   let width = out.columns;
+  let shown = 0;
   let body = "";
   const flush = () => {
     if (body) out.write("\x1b[?2026h" + body + "\x1b[?2026l");
@@ -151,6 +152,7 @@ export function createRenderer(out: Screen) {
   const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
   const rewrap = () => {
     if (out.columns === width && rows.length <= out.rows) return;
+    if (rows.length > out.rows) shown = 0;
     const before = sum(rows.slice(0, pos).map((row) => wrap(row, out.columns).length));
     const inRow = Math.floor(Math.max(col, 0) / out.columns);
     width = out.columns;
@@ -174,6 +176,7 @@ export function createRenderer(out: Screen) {
   const paint = (committed: string[]) => {
     const wrapped = pieces();
     const tail = layout(wrapped);
+    shown = Math.min(shown, Math.max(0, out.rows - tail.length));
     const next = [...committed, ...tail];
     let head = 0;
     while (head < rows.length && head < next.length && rows[head] === next[head]) head++;
@@ -232,11 +235,16 @@ export function createRenderer(out: Screen) {
       paint([]);
       flush();
     },
+    shown: () => (rows.length > out.rows ? 0 : shown),
     commit(lines: string[], next = live, at = cursor) {
-      live = next;
-      cursor = at;
       rewrap();
-      paint(settle(lines.flatMap((line) => wrap(line, width))));
+      const done = settle(lines.flatMap((line) => wrap(line, width)));
+      let blanks = 0;
+      while (next === live && blanks < done.length && next[blanks] === "") blanks++;
+      live = next.slice(blanks);
+      cursor = at && { row: Math.max(0, at.row - blanks), col: at.col };
+      shown += done.length;
+      paint(done);
       flush();
     },
     clear() {

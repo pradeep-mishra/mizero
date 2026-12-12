@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
+import { parts } from "./layout";
 import { drive, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -104,11 +105,11 @@ test("path 6: request 2's model is test/other-model and the old meta.json model 
 
 test("path 6: /clear keeps scrollback above unchanged and clears no screen", () => {
   const before = view(beforeClear).lines;
-  const st = before.length - 4;
-  expect(st).toBeGreaterThan(0);
+  const kept = parts(before).content;
+  expect(kept.length).toBeGreaterThan(0);
   expect(statusModel(before.at(-1)!)).toBe(true);
-  expect(before.slice(0, st).includes("● two")).toBe(true);
-  for (const m of [afterClear, afterError]) expect(view(m).lines.slice(0, st)).toEqual(before.slice(0, st));
+  expect(kept.includes("● two")).toBe(true);
+  for (const m of [afterClear, afterError]) expect(parts(view(m).lines).content.slice(0, kept.length)).toEqual(kept);
   expect(/\x1b\[[23]J/.test(Buffer.from(r.stdout).subarray(r.marks[beforeClear], r.marks[afterClear + 1]).toString())).toBe(false);
 });
 

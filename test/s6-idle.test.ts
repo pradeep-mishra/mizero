@@ -103,7 +103,8 @@ test("run A: every step fired", () => {
 test("run A: idle screen is the rule, '❯', the rule and the dim status line, nothing else", () => {
   const v = view(A, 0);
   const ls = trimmed(v.lines);
-  expect(ls).toEqual(strip(status("0", "0", "0")));
+  expect(ls.slice(-4)).toEqual(strip(status("0", "0", "0")));
+  expect(ls.slice(0, -4).every((l) => l === "")).toBe(true);
   expect(v.cursor.col).toBe(2);
   expect(v.lines[v.cursor.row]).toBe("❯");
   expect(v.cursor.row).toBe(ls.length - 3);

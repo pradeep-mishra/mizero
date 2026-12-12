@@ -4,6 +4,7 @@ import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
+import { parts } from "./layout";
 import { drive, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -106,14 +107,6 @@ const view = (r: D, i?: number) => {
 const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k · /.test(l);
 const isRule = (l: string) => /^─+$/.test(l);
 const isActivity = (l: string) => /^[⠀-⣿] /u.test(l);
-const stripTop = (lines: string[]) => lines.length - 4;
-const liveTop = (lines: string[]) => {
-  let t = stripTop(lines);
-  if (t < 0) return -1;
-  if (lines[t - 1]?.startsWith("run this command?")) t--;
-  else if (isActivity(lines[t - 1] ?? "")) t -= lines[t - 2] === "" ? 2 : 1;
-  return t;
-};
 const fit = (width: number, ctx: string, inn: string, out: string, busy: boolean) => {
   const lead = busy ? "esc to stop · " : "";
   const fields = [`${ctx}/400k`, model, `in ${inn} out ${out}`, work];
@@ -142,25 +135,29 @@ test("every step fired in the colour, NO_COLOR, resume and startup runs", () => 
 test("DL 1: committed lines never change after commit", () => {
   marked.forEach((a, k) => {
     const va = view(C, a).lines;
-    const n = Math.max(0, liveTop(va) - 1);
-    for (const b of marked.slice(k + 1)) expect(view(C, b).lines.slice(0, n), `mark ${a} vs ${b}`).toEqual(va.slice(0, n));
+    const ca = parts(va).content;
+    const n = Math.max(0, ca.length - 1);
+    for (const b of marked.slice(k + 1)) expect(parts(view(C, b).lines).content.slice(0, n), `mark ${a} vs ${b}`).toEqual(ca.slice(0, n));
   });
 });
 
-test("DL 5: live region order is partial line, blank row, activity row, rule, ❯ row, rule, status; the confirm prompt sits directly above the top rule", () => {
+test("DL 5: live order is partial line, then only blank rows, then the activity row directly above rule, ❯ row, rule, status; the confirm prompt sits directly above the top rule", () => {
   const s = view(C, streamM).lines;
   const n = s.length;
   expect(isStatus(s[n - 1]!)).toBe(true);
   expect(isRule(s[n - 2]!) && isRule(s[n - 4]!)).toBe(true);
   expect(s[n - 3]).toBe("❯");
   expect(isActivity(s[n - 5]!)).toBe(true);
-  expect(s[n - 6]).toBe("");
-  expect(s[n - 7]).toBe("  do");
+  const sp = parts(s);
+  expect(sp.content.at(-1)).toBe("  do");
+  expect(sp.live).toHaveLength(1);
+  expect(sp.gap.every((l) => l === "")).toBe(true);
   expect(s.slice(0, n - 4).some((l) => isRule(l) || isStatus(l))).toBe(false);
   const c = view(C, confirmM).lines;
   const m = c.length;
   expect(c[m - 5]).toBe(prompt);
-  expect(c[m - 6]).toBe("  $ seq 1 8");
+  expect(parts(c).content.at(-1)).toBe("  $ seq 1 8");
+  expect(parts(c).gap.every((l) => l === "")).toBe(true);
   expect(c[m - 3]).toBe("❯");
 });
 
@@ -171,10 +168,10 @@ test("values: no box-drawing character except the rule '─' and the table and g
 test("DL 4: no screen line wider than 100 and the live region never taller than 30 rows", () => {
   for (const r of [C, N])
     for (let i = 0; i < r.marks.length; i++) {
-      const v = view(r, i).lines;
+      const w = view(r, i);
+      const v = w.lines;
       for (const l of v) expect(stringWidth(l), `mark ${i}: ${l}`).toBeLessThanOrEqual(cols);
-      const t = liveTop(v);
-      if (t >= 0) expect(v.length - t, `mark ${i}`).toBeLessThanOrEqual(rows);
+      expect(v.length - w.scrollback, `mark ${i}`).toBeLessThanOrEqual(rows);
     }
 });
 
@@ -254,7 +251,9 @@ test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens
 
 test("DL 20, 21: the strip is rule, ❯, rule, status; the status is dim 'ctx/window · model · in X out Y · cwd' with 'esc to stop · ' only while a turn runs and never a spinner", () => {
   const v = view(C, 0);
-  expect(v.lines).toEqual(["─".repeat(cols), "❯", "─".repeat(cols), fit(cols, "0", "0", "0", false)]);
+  expect(v.lines.slice(-4)).toEqual(["─".repeat(cols), "❯", "─".repeat(cols), fit(cols, "0", "0", "0", false)]);
+  expect(v.lines.slice(0, -4).every((l) => l === "")).toBe(true);
+  expect(v.lines.length - v.scrollback).toBe(rows);
   expect(C.stdout.includes(`\x1b[2m${fit(cols, "0", "0", "0", false)}`)).toBe(true);
   const s = view(C, streamM).lines;
   expect(s.at(-1)).toBe(fit(cols, "0", "0", "0", true));
@@ -298,9 +297,12 @@ test("rule 17: confirm prompt yellow 'run this command?', bold '[y/N]', dim hint
   expect(view(C, endM).lines.includes("  8")).toBe(true);
 });
 
-test("DL 31: resume prints one dim 'resumed session <id> · N turns · <cwd>' line directly above the strip", () => {
+test("DL 31: resume prints one dim 'resumed session <id> · N turns · <cwd>' line as the first content row, then only blank rows, then the strip", () => {
   const v = view(Rs, 0).lines;
-  const row = v[stripTop(v) - 1] ?? "";
+  const rp = parts(v);
+  expect(rp.content).toHaveLength(1);
+  expect(rp.gap.every((l) => l === "")).toBe(true);
+  const row = rp.content[0] ?? "";
   const m = /^resumed session (\S+) · (\d+) turns? · /.exec(row);
   expect(m?.[1]).toBe(colorId);
   const full = `${m?.[0]}${work}`;

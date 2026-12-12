@@ -193,7 +193,10 @@ test("stream retry: after the retry line the second attempt is styled right (fen
   const { f, t, r } = end();
   const after = t.slice(r + 1);
   const st = after.findIndex((l) => /^─+$/.test(l));
-  expect(after.slice(0, st)).toEqual(["● intro line", "", "  │ code1", "  │ code2", "", "  after fence"]);
+  const body = after.slice(0, st);
+  const last = body.findLastIndex((l) => l !== "");
+  expect(body.slice(0, last + 1)).toEqual(["● intro line", "", "  │ code1", "  │ code2", "", "  after fence"]);
+  expect(body.slice(last + 1).every((l) => l === "")).toBe(true);
   const row = (k: number) => style(f[r + 1 + k]);
   expect([0, 1, 2, 3, 4, 5].map(row)).toEqual([[""], [], ["2", ""], ["2", ""], [], [""]]);
   expect(after.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);

@@ -143,17 +143,18 @@ test("every step fired in each run", () => {
   expect([RS, AU, NK, DI].map((x) => x.r.marks.length)).toEqual([RS, AU, NK, DI].map((x) => x.steps.length));
 });
 
-test("path 8 / DL 31: the first committed line is the dim 'resumed session <id> · 2 turns · <cwd>' row with the -p run's id, cut to one row, directly above the strip", () => {
+test("path 8 / DL 31: the first committed line is the dim 'resumed session <id> · 2 turns · <cwd>' row with the -p run's id, cut to one row, the first content row, then only blank rows, then the strip", () => {
   const prefix = `resumed session ${RS.id} · 2 turns · `;
   const full = prefix + realpathSync(RS.h.work);
   const v = view(RS.r, 1).lines;
   expect(RS.pStatus).toBe(0);
   expect(v[0] === full || (v[0]!.startsWith(prefix) && v[0]!.endsWith("…") && full.startsWith(v[0]!.slice(0, -1)))).toBe(true);
-  expect(v).toHaveLength(5);
-  expect(/^─+$/.test(v[1]!)).toBe(true);
-  expect(v[2]).toBe("❯");
-  expect(/^─+$/.test(v[3]!)).toBe(true);
-  expect(v[4]!.includes("test/resumed ·")).toBe(true);
+  expect(v).toHaveLength(30);
+  expect(v.slice(1, 26).every((l) => l === "")).toBe(true);
+  expect(/^─+$/.test(v[26]!)).toBe(true);
+  expect(v[27]).toBe("❯");
+  expect(/^─+$/.test(v[28]!)).toBe(true);
+  expect(v[29]!.includes("test/resumed ·")).toBe(true);
   expect(upto(RS.r).includes(`\x1b[2mresumed session ${RS.id}`)).toBe(true);
 });
 

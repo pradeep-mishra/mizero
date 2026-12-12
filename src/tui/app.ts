@@ -76,7 +76,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (stringWidth(`${question} ${hint}`) <= width) return { lead: [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim(hint)}`], hint: [] };
     return { lead: [stringWidth(question) <= width ? `${pc.yellow("run this command?")} ${pc.bold("[y/N]")}` : pc.yellow(cut(question, width))], hint: [pc.dim(cut(hint, width))] };
   };
-  const strip = () => {
+  const strip = (extra = 0) => {
     const width = terminal.columns;
     const confirm = prompt(width);
     const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.lead.length)));
@@ -86,7 +86,11 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const left = room - activityRows.length - hintRows.length;
     const live = markdown.push("", width).live;
     const content = live.length && gap ? ["", ...live] : live;
-    const above = [...(left > 0 ? content.slice(-left) : []), ...confirm.lead, ...hintRows, ...activityRows];
+    const shown = left > 0 ? content.slice(-left) : [];
+    const tailRows = [...confirm.lead, ...hintRows, ...activityRows];
+    const base = shown.length + tailRows.length + rows.length + 3;
+    const pad = Array<string>(Math.max(0, terminal.rows - renderer.shown() - extra - base)).fill("");
+    const above = [...shown, ...pad, ...tailRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     if (asking && lines.length > terminal.rows) return { lines: lines.slice(0, terminal.rows), cursor: { row: 0, col: Math.min(width - 1, stringWidth(confirm.lead[0]!)) } };
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
@@ -98,8 +102,9 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let gap = false;
   let started = false;
   const commit = (lines: string[], bar = false) => {
-    const { lines: next, cursor } = strip();
-    renderer.commit(gap || (bar && started) ? ["", ...lines] : lines, next, cursor);
+    const out = gap || (bar && started) ? ["", ...lines] : lines;
+    const { lines: next, cursor } = strip(out.flatMap((line) => wrap(line, terminal.columns)).length);
+    renderer.commit(out, next, cursor);
     gap = bar;
     started = true;
   };

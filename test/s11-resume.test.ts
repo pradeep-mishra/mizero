@@ -45,11 +45,12 @@ test("the session id is a timestamped folder name", () => {
   expect(id).toMatch(/^\d{8}-\d{6}-[0-9a-f]{4}$/);
 });
 
-test("--resume prints one dim resumed row above the strip", () => {
+test("--resume prints one dim resumed row as the first content row, then only blank rows, then the strip", () => {
   const v = view(wide, 100, 46);
   const n = v.lines.length;
-  expect(v.lines).toHaveLength(5);
-  const row = v.lines[n - 5]!;
+  expect(v.lines).toHaveLength(46);
+  const row = v.lines[0]!;
+  expect(v.lines.slice(1, n - 4).every((l) => l === "")).toBe(true);
   const full = `resumed session ${id} · ${/ · (\d+) turns/.exec(row)?.[1]} turns · ${work}`;
   expect(row.startsWith(`resumed session ${id} · `)).toBe(true);
   expect(row).toMatch(/ · \d+ turns · /);
@@ -67,10 +68,11 @@ test("--resume prints one dim resumed row above the strip", () => {
 test("at 40 columns the resumed row is cut to one row with an ellipsis", () => {
   const v = view(narrow, 40, 12);
   const n = v.lines.length;
-  expect(v.lines).toHaveLength(5);
-  expect(v.lines[n - 5]!.startsWith(`resumed session ${id}`)).toBe(true);
-  expect(v.lines[n - 5]!.endsWith("…")).toBe(true);
-  expect(stringWidth(v.lines[n - 5]!)).toBeLessThanOrEqual(40);
+  expect(v.lines).toHaveLength(12);
+  expect(v.lines.slice(1, n - 4).every((l) => l === "")).toBe(true);
+  expect(v.lines[0]!.startsWith(`resumed session ${id}`)).toBe(true);
+  expect(v.lines[0]!.endsWith("…")).toBe(true);
+  expect(stringWidth(v.lines[0]!)).toBeLessThanOrEqual(40);
   expect(v.lines[n - 4]).toBe("─".repeat(40));
 });
 
@@ -96,7 +98,8 @@ test("a wide character straddling the cut edge ends the row there and adds no la
     });
     const v = screen(Buffer.from(r.stdout).subarray(0, r.marks[0]).toString(), cols, 12);
     while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
-    expect(v.lines).toHaveLength(5);
+    expect(v.lines).toHaveLength(12);
+    expect(v.lines.slice(1, 8).every((l) => l === "")).toBe(true);
     expect(v.lines[0]).toBe(prefix + "…");
   } finally {
     await wideHarness.cleanup();
