@@ -14,8 +14,10 @@ if pid == 0:
 
 rec = b""
 marks = []
+chunks = []
 steps = spec["steps"]
 last = time.time()
+start = last
 deadline = last + spec["timeoutMs"] / 1000
 while time.time() < deadline:
     if len(marks) < len(steps):
@@ -37,6 +39,7 @@ while time.time() < deadline:
         if not data:
             break
         rec += data
+        chunks.append([len(rec), time.time() - start])
         sys.stdout.buffer.write(data)
         sys.stdout.flush()
 
@@ -46,4 +49,4 @@ except OSError:
     pass
 status = os.waitpid(pid, 0)[1]
 attr = termios.tcgetattr(fd)
-sys.stderr.write(json.dumps({"exit": os.waitstatus_to_exitcode(status), "marks": marks, "icanon": bool(attr[3] & termios.ICANON), "echo": bool(attr[3] & termios.ECHO)}) + "\n")
+sys.stderr.write(json.dumps({"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "icanon": bool(attr[3] & termios.ICANON), "echo": bool(attr[3] & termios.ECHO)}) + "\n")

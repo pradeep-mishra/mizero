@@ -4,7 +4,7 @@ import type { createHarness } from "./harness";
 
 type Step = { until?: string; after?: number; send?: string; cols?: number; rows?: number };
 type Spec = { bin: string; args: string[]; cols: number; rows: number; steps: Step[]; timeoutMs: number };
-type Result = { exit: number; marks: number[]; icanon: boolean; echo: boolean };
+type Result = { exit: number; chunks: number[][]; marks: number[]; icanon: boolean; echo: boolean };
 
 const driver = fileURLToPath(new URL("./pty_drive.py", import.meta.url));
 
@@ -26,14 +26,19 @@ export function screen(bytes: string, cols: number, rows: number) {
   };
   for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
+    const xe = Math.min(x, cols - 1);
     if (cmd === "A") y = Math.max(top, y - n);
     else if (cmd === "B") for (let i = 0; i < n && y < top + rows - 1; i++) down();
     else if (cmd === "C") x = Math.min(cols - 1, x + n);
-    else if (cmd === "D") x = Math.max(0, x - n);
+    else if (cmd === "D") x = Math.max(0, xe - n);
     else if (cmd === "G") x = Math.min(cols - 1, n - 1);
-    else if (cmd === "K") buf[y].length = params === "2" ? 0 : Math.min(x, buf[y].length);
+    else if (cmd === "K") buf[y].length = params === "2" ? 0 : Math.min(xe, buf[y].length);
+    else if (cmd === "L") {
+      buf.splice(y, 0, ...Array.from({ length: n }, () => []));
+      buf.length = Math.min(buf.length, top + rows);
+    } else if (cmd === "M") buf.splice(y, n);
     else if (cmd === "J") {
-      buf[y].length = Math.min(x, buf[y].length);
+      buf[y].length = Math.min(xe, buf[y].length);
       buf.length = y + 1;
     } else if (params === "?25") cursorVisible = cmd === "h";
     else if (cmd) continue;
@@ -53,5 +58,9 @@ export function screen(bytes: string, cols: number, rows: number) {
     }
   }
   const lines = buf.map((r) => Array.from(r, (c) => c ?? " ").join("").trimEnd());
-  return { lines, cursor: { row: y - top, col: x }, cursorVisible };
+  return { lines, cursor: { row: y - top, col: Math.min(x, cols - 1) }, cursorVisible, scrollback: top };
+}
+
+export function frames(bytes: string) {
+  return bytes.split(/\x1b\[\?2026[hl]/).filter(Boolean);
 }

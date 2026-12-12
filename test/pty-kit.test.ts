@@ -16,16 +16,16 @@ const harness = async () => {
 };
 
 test("screen wraps at the column limit", () => {
-  expect(screen("abcdefghijkl", 10, 5)).toEqual({ lines: ["abcdefghij", "kl"], cursor: { row: 1, col: 2 }, cursorVisible: true });
+  expect(screen("abcdefghijkl", 10, 5)).toEqual({ lines: ["abcdefghij", "kl"], cursor: { row: 1, col: 2 }, cursorVisible: true, scrollback: 0 });
 });
 
 test("screen gives a wide character two columns", () => {
-  expect(screen("ab中c", 10, 5)).toEqual({ lines: ["ab中c"], cursor: { row: 0, col: 5 }, cursorVisible: true });
+  expect(screen("ab中c", 10, 5)).toEqual({ lines: ["ab中c"], cursor: { row: 0, col: 5 }, cursorVisible: true, scrollback: 0 });
   expect(screen("abcdefghi中", 10, 5).lines).toEqual(["abcdefghi", "中"]);
 });
 
 test("screen erases two lines with ESC[2A ESC[J", () => {
-  expect(screen("a\r\nb\r\nc\r\n\x1b[2A\x1b[J", 10, 5)).toEqual({ lines: ["a", ""], cursor: { row: 1, col: 0 }, cursorVisible: true });
+  expect(screen("a\r\nb\r\nc\r\n\x1b[2A\x1b[J", 10, 5)).toEqual({ lines: ["a", ""], cursor: { row: 1, col: 0 }, cursorVisible: true, scrollback: 0 });
 });
 
 test("screen hides then shows the cursor", () => {
@@ -38,7 +38,7 @@ test("screen drops SGR, applies cursor moves and erases, and keeps scrolled line
   expect(screen("abcdef\x1b[3D\x1b[K", 10, 5).lines).toEqual(["abc"]);
   expect(screen("abcdef\x1b[2G\x1b[2C\x08X", 10, 5).lines).toEqual(["abXdef"]);
   expect(screen("abc\x1b[2Kd", 10, 5).lines).toEqual(["   d"]);
-  expect(screen("1\r\n2\r\n3\r\n4\x1b[9A", 10, 2)).toEqual({ lines: ["1", "2", "3", "4"], cursor: { row: 0, col: 1 }, cursorVisible: true });
+  expect(screen("1\r\n2\r\n3\r\n4\x1b[9A", 10, 2)).toEqual({ lines: ["1", "2", "3", "4"], cursor: { row: 0, col: 1 }, cursorVisible: true, scrollback: 2 });
   expect(screen("a\x1b[9Bb", 10, 3).cursor).toEqual({ row: 2, col: 2 });
 });
 
