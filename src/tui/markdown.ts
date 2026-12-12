@@ -28,25 +28,26 @@ const leaves = (tokens: Token[], after: string): { text: string; after: string }
     return "tokens" in token ? leaves(token.tokens as Token[], following) : [];
   });
 
-const openers = (tokens: Token[], more: boolean) =>
+const openers = (tokens: Token[]) =>
   leaves(tokens, "").flatMap(({ text, after }) =>
     [...text.matchAll(/\*+|`+/g)].flatMap(({ 0: run, index }) => {
       const next = text.slice(index + run.length) + after;
-      const around = (text[index - 1] ?? "") + next.slice(0, 1);
+      const before = text[index - 1] ?? "";
       if (run[0] === "`") return [run];
-      if (run === "*" && /^[A-Za-z0-9]{2}$/.test(around) && (!more || /\d/.test(around))) return [];
-      return /^(⸺|[\p{Ps}\p{Pi}"'`]*[\p{L}\p{N}])/u.test(next) ? [run] : [];
+      if (run === "*" && /^[A-Za-z0-9]{2}$/.test(before + next.slice(0, 1))) return [];
+      if (/^[\p{Ps}\p{Pi}"'`]*[\p{L}\p{N}]/u.test(next)) return [run];
+      return /^[^\s\p{Pe}\p{Pf}"'`]/u.test(next) && /^[\s\p{Ps}\p{Pi}"'⸺]?$/u.test(before) ? [run] : [];
     }),
   );
 
 const markers = (shown: string) => shown.split(/[*`]/).length;
 
-const styled = (text: string, orphans: string[], more: boolean) => {
+const styled = (text: string, orphans: string[]) => {
   let joins = orphans.length;
   let source = [...orphans, text.trim()].join("⸺");
   const tokens = Lexer.lexInline(source);
   let shown = inline(tokens);
-  const found = openers(tokens, more);
+  const found = openers(tokens);
   const code = found.findIndex((run) => run[0] === "`") + 1 || found.length;
   const closed = found
     .slice(Math.max(0, code - 3), code)
@@ -61,7 +62,7 @@ const styled = (text: string, orphans: string[], more: boolean) => {
   return { text: shown.replace(/\x01|⸺/g, (mark) => (mark === "\x01" || joins-- > 0 ? "" : mark)), closed: closed.reverse() };
 };
 
-const render = (source: string, state: State, width: number, more = false) => {
+const render = (source: string, state: State, width: number) => {
   const line = escapeControls(source.replace(/\r$/, ""));
   const next = { ...state };
   const rows: string[] = [];
@@ -80,19 +81,19 @@ const render = (source: string, state: State, width: number, more = false) => {
     next.orphans = [];
     if (heading) {
       kind = "heading";
-      const out = styled(heading[1]!, [], more);
+      const out = styled(heading[1]!, []);
       body("  ", "  ", wrapWords(look.heading(out.text), Math.max(1, width - 2)));
     } else if (item) {
       kind = "list";
       const depth = Math.floor(item[1]!.length / 2);
       const bullet = /\d/.test(item[2]!) ? item[2]!.replace(/\)$/, ".") + " " : (depth ? look.nested : look.bullet);
       const lead = "  " + "  ".repeat(depth) + bullet;
-      const out = styled(item[3]!, [], more);
+      const out = styled(item[3]!, []);
       next.orphans = out.closed;
       body(lead, " ".repeat(lead.length), wrapWords(out.text, Math.max(1, width - lead.length)));
     } else {
       kind = "paragraph";
-      const out = styled(line, state.orphans, more);
+      const out = styled(line, state.orphans);
       next.orphans = out.closed;
       body("  ", "  ", wrapWords(out.text, Math.max(1, width - 2)));
     }
@@ -162,10 +163,10 @@ export function createMarkdown() {
   let pending: string | undefined;
   let last = 80;
   let table: string[] = [];
-  const thread = (lines: string[], from: State, width: number, more = false) => {
+  const thread = (lines: string[], from: State, width: number) => {
     let at = from;
     const rows = lines.flatMap((line) => {
-      const out = render(line, at, width, more);
+      const out = render(line, at, width);
       at = out.next;
       return out.rows;
     });
@@ -184,14 +185,14 @@ export function createMarkdown() {
     table = [];
     return out.rows;
   };
-  const take = (lines: string[], width: number, after = "") =>
-    lines.flatMap((line, index) => {
+  const take = (lines: string[], width: number) =>
+    lines.flatMap((line) => {
       if (isPipe(line) && !state.fence) {
         table.push(line);
         return [];
       }
       const rows = flush(width);
-      const out = thread([line], state, width, (lines[index + 1] ?? after).trim() !== "");
+      const out = thread([line], state, width);
       state = out.at;
       return [...rows, ...out.rows];
     });
@@ -207,7 +208,7 @@ export function createMarkdown() {
       rest = parts.pop()!;
       const lines = pending === undefined ? parts : [pending, ...parts];
       pending = rest === "" && lines.length ? lines.pop() : undefined;
-      const commit = take(lines, width, pending ?? rest);
+      const commit = take(lines, width);
       const piece = pending ?? (rest !== "" ? rest : undefined);
       if (table.length && piece?.trim() && !isPipe(piece)) commit.push(...flush(width));
       return { commit, live: live(width) };
