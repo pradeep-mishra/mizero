@@ -36,6 +36,7 @@ export function screen(bytes: string, cols: number, rows: number) {
     else if (cmd === "L") {
       buf.splice(y, 0, ...Array.from({ length: n }, () => []));
       buf.length = Math.min(buf.length, top + rows);
+      while (buf.length > y + 1 && !buf[buf.length - 1]!.length) buf.pop();
     } else if (cmd === "M") buf.splice(y, n);
     else if (cmd === "J") {
       buf[y].length = Math.min(xe, buf[y].length);
