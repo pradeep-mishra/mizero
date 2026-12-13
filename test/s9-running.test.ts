@@ -33,6 +33,8 @@ const go = async (command: string, steps: Spec[], width = 100) => {
 let plainRun: Awaited<ReturnType<typeof go>>;
 let longRun: Awaited<ReturnType<typeof go>>;
 let resized: Awaited<ReturnType<typeof go>>;
+let partial: Awaited<ReturnType<typeof go>>;
+let partialLeft: number | null = null;
 let aborted: Awaited<ReturnType<typeof go>>;
 let leftover: number | null = null;
 
@@ -41,6 +43,12 @@ beforeAll(async () => {
   plainRun = await go(short, [...start, ...during, ...finish]);
   longRun = await go(long, [...start, ...during, ...finish]);
   resized = await go(long, [...start, { until: "running sleep" }, { after: 200, cols: 40 }, { after: 300 }, { until: "zzend", after: 300 }, ...finish]);
+  const h5 = await createHarness([{ toolCalls: ["sleep 5." + id, "cat a", "cat b"].map((command, i) => ({ id: `call_${i}`, name: "bash", arguments: JSON.stringify({ command, description: "Step" }) })) }]);
+  hs.push(h5);
+  const steps5 = [...start, { until: "running sleep 5" }, { after: 400, send: "\x1b" }, { after: 1200 }, ...finish];
+  const r5 = await drive(h5, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols: 100, rows: 46, timeoutMs: 30000, steps: steps5 });
+  partial = { h: h5, r: r5, steps: steps5 };
+  partialLeft = spawnSync("pgrep", ["-f", "sleep 5." + id]).status;
   const slow: Step = {};
   const h = await createHarness([slow, { text: "zzend" }]);
   hs.push(h);
@@ -194,4 +202,15 @@ test("path 8: Esc mid-run commits the summary of the calls so far, then the stop
   expect(ls.some((l) => l.includes("running"))).toBe(false);
   expect(spinners(ls)).toBe(0);
   expect(leftover).toBe(1);
+});
+
+test("path 8: Esc during the first of three calls counts only the call that started: '  Ran 1 shell command', then the stopped line", () => {
+  expect([partial.r.marks.length, partial.r.exit]).toEqual([partial.steps.length, 0]);
+  const ls = at(partial, 5).map(text);
+  const summary = ls.findIndex((l) => /^  (Read|Ran|Searched) /.test(l));
+  expect(ls.filter((l) => /^  (Read|Ran|Searched) /.test(l)), JSON.stringify(ls.slice(-12))).toEqual(["  Ran 1 shell command"]);
+  const line = ls.indexOf(stopped);
+  expect(line).toBeGreaterThan(summary);
+  expect(line - summary).toBeLessThanOrEqual(2);
+  expect(partialLeft).toBe(1);
 });

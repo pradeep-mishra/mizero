@@ -30,15 +30,17 @@ let one: Awaited<ReturnType<typeof go>>;
 let failing: Awaited<ReturnType<typeof go>>;
 let split: Awaited<ReturnType<typeof go>>;
 let many: Awaited<ReturnType<typeof go>>;
+let blank: Awaited<ReturnType<typeof go>>;
 
 const thirty = Array.from({ length: 30 }, (_, i) => ["cat f", "echo x", "grep x f"][i % 3]!);
 
 beforeAll(async () => {
   const calls = [...bash("c1", "cat a.txt")!, ...bash("c2", "node t.js")!, ...bash("c3", "grep x f")!, ...bash("c4", "grep y f")!];
-  [one, failing, split, many] = await Promise.all([
+  [one, failing, split, blank, many] = await Promise.all([
     go([{ toolCalls: calls }, { text: "zzdone" }], 100, "zzdone"),
     go([{ toolCalls: [...bash("c1", "cat missing.txt")!, ...bash("c2", "false")!] }, { text: "zzdone" }], 100, "zzdone"),
     go([{ toolCalls: bash("c1", "cat a.txt") }, { text: "between text", toolCalls: bash("c2", "echo hi") }, { text: "zzdone" }], 100, "zzdone"),
+    go([{ toolCalls: bash("c1", "cat a.txt") }, { text: "\n\n", toolCalls: bash("c2", "echo hi") }, { text: "zzdone" }], 100, "zzdone"),
     go([{ toolCalls: thirty.flatMap((command, i) => bash(`c${i}`, command)!) }, { text: "zzdone" }], 40, "zzdone"),
   ]);
 }, 120000);
@@ -140,7 +142,7 @@ const prefixHolds = (c: typeof one) => {
 };
 
 test("every run finished its steps and exited 0", () => {
-  expect([one, failing, split, many].map((c) => [c.r.marks.length, c.r.exit])).toEqual(Array(4).fill([3 + 1 + 2, 0]));
+  expect([one, failing, split, many, blank].map((c) => [c.r.marks.length, c.r.exit])).toEqual(Array(5).fill([3 + 1 + 2, 0]));
 });
 
 test("path 1: the run cat, node, grep, grep leaves one row '  Read 1 file, ran 1 shell command, searched 2 patterns' with a blank row above and below", () => {
@@ -218,4 +220,9 @@ test("every frame sits inside sync markers and the summary is written once", () 
   }
   expect(plain(split).filter((l) => l === "  Read 1 file").length).toBe(1);
   expect(plain(split).filter((l) => l === "  Ran 1 shell command").length).toBe(1);
+});
+
+test("a whitespace-only text event between calls does not split the run: exactly one summary row", () => {
+  const ls = plain(blank);
+  expect(ls.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual(["  Read 1 file, ran 1 shell command"]);
 });
