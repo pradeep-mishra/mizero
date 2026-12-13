@@ -176,7 +176,7 @@ test("break-it: a resize to 40 columns while the running line shows keeps one ro
   for (const f of withRunning) {
     const rowsFound = f.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.includes("running"));
     expect(rowsFound.length).toBe(1);
-    expect(stringWidth(rowsFound[0]!.trim())).toBeLessThanOrEqual(40);
+    expect(stringWidth(rowsFound[0]!)).toBeLessThanOrEqual(40);
     expect(rowsFound[0]!.trimEnd().endsWith("…")).toBe(true);
   }
 });

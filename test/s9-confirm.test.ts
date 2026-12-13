@@ -297,7 +297,7 @@ for (const [index, [cols, rows]] of [[100, 4], [40, 4], [100, 3]].entries())
     const c = tiny[index]!;
     const v = screen(bytesAt(c, 3), cols, rows);
     const win = v.lines.slice(v.scrollback, v.scrollback + rows);
-    expect(win.some((l) => l.trim().startsWith(lead)), JSON.stringify(win)).toBe(true);
+    expect(win.some((l) => l.startsWith(`  ${lead}`)), JSON.stringify(win)).toBe(true);
     expect(win.some((l) => l.includes("/400k")), JSON.stringify(win)).toBe(false);
     expect(win.filter((l) => l === "❯" || l.startsWith("❯ ")).length, JSON.stringify(win)).toBe(1);
     for (const l of win) expect(stringWidth(l)).toBeLessThanOrEqual(cols);
