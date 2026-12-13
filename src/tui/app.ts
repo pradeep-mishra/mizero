@@ -161,7 +161,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       if (event.status) retrying = `the model server is busy (${event.status}), retry ${event.attempt} of 4 in ${Math.ceil(event.waitMs / 1000)}s`;
       return draw();
     }
-    if (event.type === "text" || event.type === "notice") endRun();
+    if ((event.type === "text" && event.delta.trim()) || event.type === "notice") endRun();
     commitThought();
     if (event.type === "notice") commit([pc.dim(event.text)]);
     else if (event.type === "text") {
@@ -175,7 +175,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       replied = true;
       flush();
       running = escapeControls(event.command.split("\n")[0]!);
-      run.push(classify(event.command));
+      if (!abortController.signal.aborted) run.push(classify(event.command));
     } else if (event.type === "tool_end") {
       running = "";
       if (event.output === "[refused by user]") run.pop();
