@@ -14,6 +14,15 @@ import { createMarkdown, escapeControls } from "./markdown";
 import { createRenderer, look, setBackground, wrap, wrapWords } from "./renderer";
 import { type Key, startTerminal } from "./terminal";
 
+const classes = { read: ["read", "file"], search: ["searched", "pattern"], shell: ["ran", "shell command"] } as const;
+type Class = keyof typeof classes;
+const classify = (command: string): Class => {
+  const [first = "", second = ""] = command.split("|")[0]!.trim().split(/\s+/);
+  if (/[\x00-\x1f\x7f]/.test(command)) return "shell";
+  if (["cat", "head", "tail", "less", "bat"].includes(first) || (first === "sed" && second === "-n")) return "read";
+  return ["grep", "rg", "find", "fd", "ls"].includes(first) ? "search" : "shell";
+};
+
 const tilde = (path: string, home = homedir()) => (path === home || path.startsWith(home + "/") ? "~" + path.slice(home.length) : path);
 
 export async function app(options: { confirm: boolean; model?: string; resume?: string }) {
@@ -42,6 +51,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let replied = false;
   let retrying = "";
   let running = "";
+  let run: Class[] = [];
   let markdown = createMarkdown();
   const cut = (text: string, width: number) => {
     if (stringWidth(text) <= width) return text;
@@ -116,6 +126,18 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     markdown = createMarkdown();
     if (rows.length) commit(rows);
   };
+  const endRun = () => {
+    running = "";
+    const counts = new Map<Class, number>();
+    for (const kind of run) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    run = [];
+    if (!counts.size) return;
+    const text = [...counts].map(([kind, n]) => `${classes[kind][0]} ${n} ${classes[kind][1]}${n === 1 ? "" : "s"}`).join(", ");
+    const rows = wrapWords(text[0]!.toUpperCase() + text.slice(1), Math.max(8, terminal.columns - 2));
+    gap = true;
+    commit(rows.map((row) => "  " + pc.dim(row.replace(/\d+/g, (digits) => pc.bold(digits)))));
+    gap = true;
+  };
   const commitThought = () => {
     if (reasoning) commit([pc.dim(`thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
     if (reasoning) thought = reasoning;
@@ -139,6 +161,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       if (event.status) retrying = `the model server is busy (${event.status}), retry ${event.attempt} of 4 in ${Math.ceil(event.waitMs / 1000)}s`;
       return draw();
     }
+    if (event.type === "text" || event.type === "notice") endRun();
     commitThought();
     if (event.type === "notice") commit([pc.dim(event.text)]);
     else if (event.type === "text") {
@@ -149,18 +172,13 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       else draw();
     } else if (event.type === "tool_start") {
       wrote = false;
-      running = escapeControls(event.command.split("\n")[0]!);
+      replied = true;
       flush();
-      gap = true;
-      commit([pc.bold(look.assistant + escapeControls(event.description)), pc.dim("  $ " + escapeControls(event.command))]);
+      running = escapeControls(event.command.split("\n")[0]!);
+      run.push(classify(event.command));
     } else if (event.type === "tool_end") {
       running = "";
-      if (event.output !== "[refused by user]") {
-        const lines = event.output.split("\n").filter((line) => line.trim());
-        const last = lines.pop() ?? "";
-        commit([...lines.slice(-6), last].map((line) => pc.dim("  " + escapeControls(line))));
-      }
-      gap = true;
+      if (event.output === "[refused by user]") run.pop();
     }
   };
   const exit = (code: number, reason: string, error = "") => {
@@ -201,6 +219,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
         () => undefined,
         (error: Error) => error,
       );
+      endRun();
       commitThought();
       if (failure && !abortController.signal.aborted) {
         flush();
