@@ -89,7 +89,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (!asking) return { lead: [] as string[], hint: [] as string[] };
     const hint = "enter or n refuses, esc stops the turn";
     if (stringWidth(`  ${question} ${hint}`) <= width) return { lead: [`  ${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim(hint)}`], hint: [] };
-    return { lead: [stringWidth(`  ${question}`) <= width ? `  ${pc.yellow("run this command?")} ${pc.bold("[y/N]")}` : pc.yellow(cut(question, width))], hint: [pc.dim(cut(`  ${hint}`, width))] };
+    return { lead: [stringWidth(`  ${question}`) <= width ? `  ${pc.yellow("run this command?")} ${pc.bold("[y/N]")}` : "  " + pc.yellow(cut(question, width - 2))], hint: [pc.dim(cut(`  ${hint}`, width))] };
   };
   const strip = (extra = 0) => {
     const width = terminal.columns;
@@ -260,7 +260,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   };
   const expand = () => {
     const width = terminal.columns;
-    const rows = thought.split("\n").flatMap((line) => wrap(escapeControls(line), width - 2).map((row) => pc.dim("  " + row)));
+    const rows = (thought ? thought.split("\n") : []).flatMap((line) => wrap(escapeControls(line), width - 2).map((row) => pc.dim("  " + row)));
     for (const call of finished) {
       const lines = call.output?.split("\n") ?? [];
       const tail = call.output === undefined ? undefined : lines.pop();
