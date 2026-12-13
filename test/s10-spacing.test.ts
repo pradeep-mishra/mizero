@@ -105,16 +105,15 @@ test("DL 31: Esc before any reply row commits no stopped line and leaves the idl
 
 const toolRows = (l: string[]) => {
   const a = l.indexOf("● first part");
-  const b = l.findIndex((x) => x.startsWith("● Say hi"));
-  const c = l.findIndex((x) => /^ {2}\[exit 0, /.test(x));
-  expect([a, b, c].every((k) => k >= 0), JSON.stringify(l)).toBe(true);
-  return { a, b, c };
+  const c = l.indexOf("  Ran 1 shell command");
+  expect([a, c].every((k) => k >= 0), JSON.stringify(l)).toBe(true);
+  return { a, c };
 };
 
-test("DL 8: exactly one blank row between a reply and the tool block, and between the tool block and the thought line", () => {
+test("DL 8: exactly one blank row between a reply and the summary row, and between the summary row and the thought line", () => {
   const l = lines(toolThought, toolThought.r.marks.length - 3);
-  const { a, b, c } = toolRows(l);
-  expect(b - a).toBe(2);
+  const { a, c } = toolRows(l);
+  expect(c - a).toBe(2);
   expect(l[a + 1]).toBe("");
   expect(l[c + 1]).toBe("");
   expect(l[c + 2]).toMatch(/^thought for \d+ tokens/);
@@ -122,10 +121,10 @@ test("DL 8: exactly one blank row between a reply and the tool block, and betwee
   expect(l[c + 4]).toBe("● final answer");
 });
 
-test("DL 8: exactly one blank row between the tool block and the next reply", () => {
+test("DL 8: exactly one blank row between the summary row and the next reply", () => {
   const l = lines(toolReply, toolReply.r.marks.length - 3);
-  const { a, b, c } = toolRows(l);
-  expect(b - a).toBe(2);
+  const { a, c } = toolRows(l);
+  expect(c - a).toBe(2);
   expect(l[c + 1]).toBe("");
   expect(l[c + 2]).toBe("● final answer");
 });

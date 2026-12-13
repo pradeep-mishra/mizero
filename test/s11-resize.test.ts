@@ -298,7 +298,7 @@ test("in a window of 5 rows the confirm prompt is never dropped while a command 
   const v = screen(bytes, 100, 5);
   while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();
   const visible = v.lines.slice(-5);
-  expect(visible.some((l) => l.startsWith("run this command? [y/N]"))).toBe(true);
+  expect(visible.some((l) => l.startsWith("  run this command? [y/N]"))).toBe(true);
   expect(visible.at(-1)).toContain("/400k");
   expect(visible.at(-2)).toBe("─".repeat(100));
 });
@@ -319,7 +319,7 @@ const confirmWhileWaiting = async (cols: number, typing: Spec[], rows = 5) => {
 
 const expectPromptAboveStrip = (lines: string[], cols: number) => {
   const n = lines.length;
-  expect(lines[n - 5]!.startsWith("run this command? [y/N]")).toBe(true);
+  expect(lines[n - 5]!.startsWith("  run this command? [y/N]")).toBe(true);
   expect(stringWidth(lines[n - 5]!)).toBeLessThanOrEqual(cols);
   expect(lines[n - 4]).toBe("─".repeat(cols));
   expect(lines[n - 2]).toBe("─".repeat(cols));
@@ -340,8 +340,8 @@ test("at 30x5 with empty input the confirm prompt shows as one row above the str
 });
 
 const lead = "run this command? [y/N]";
-const hint = "enter or n refuses, esc aborts the turn";
-const promptRow = (lines: string[]) => lines.findIndex((l) => l.startsWith("run this command?"));
+const hint = "enter or n refuses, esc stops the turn";
+const promptRow = (lines: string[]) => lines.findIndex((l) => l.startsWith("  run this command?"));
 const expectStrip = (lines: string[], cols: number, firstInputRow = true) => {
   const n = lines.length;
   expect(lines[n - 4]).toBe("─".repeat(cols));
@@ -354,8 +354,8 @@ test("at 100 columns the confirm prompt is one row holding the lead and the whol
   const lines = await confirmWhileWaiting(100, [], 12);
   const i = promptRow(lines);
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(lines[i]).toBe(`${lead} ${hint}`);
-  expect(lines.slice(i + 1).some((l) => l.startsWith("enter or n"))).toBe(false);
+  expect(lines[i]).toBe(`  ${lead} ${hint}`);
+  expect(lines.slice(i + 1).some((l) => l.startsWith("  enter or n"))).toBe(false);
   expectStrip(lines, 100);
 });
 
@@ -363,8 +363,8 @@ test("at 40x12 the confirm prompt takes two rows above the strip: the lead holdi
   const lines = await confirmWhileWaiting(40, [], 12);
   const i = promptRow(lines);
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(lines[i]).toBe(lead);
-  expect(lines[i + 1]).toBe(hint);
+  expect(lines[i]).toBe(`  ${lead}`);
+  expect(lines[i + 1]).toBe(`  ${hint}`);
   expect(i + 1).toBe(lines.length - 5);
   expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
   expectStrip(lines, 40);
@@ -376,7 +376,7 @@ test("at 20 columns the confirm lead is cut with an ellipsis, the hint row is cu
   expect(i).toBeGreaterThanOrEqual(0);
   expect(stringWidth(lines[i]!)).toBeLessThanOrEqual(20);
   expect(lines[i]!.endsWith("…")).toBe(true);
-  expect(lines[i + 1]!.startsWith("enter or n")).toBe(true);
+  expect(lines[i + 1]!.startsWith("  enter or n")).toBe(true);
   expect(stringWidth(lines[i + 1]!)).toBeLessThanOrEqual(20);
   expect(lines[i + 1]!.endsWith("…")).toBe(true);
   expectStrip(lines, 20);
@@ -385,7 +385,7 @@ test("at 20 columns the confirm lead is cut with an ellipsis, the hint row is cu
 test("at 100x5 only the one-row prompt shows above the strip and the input row is visible", { timeout: 40000 }, async () => {
   const lines = await confirmWhileWaiting(100, [{ send: "a" }, { after: 100, send: "\x1b\r" }, { after: 100, send: "b" }]);
   const n = lines.length;
-  expect(lines[n - 5]).toBe(`${lead} ${hint}`);
+  expect(lines[n - 5]).toBe(`  ${lead} ${hint}`);
   expect(lines[n - 3]!.slice(2)).toBe("b");
   expectStrip(lines, 100, false);
 });
@@ -393,8 +393,8 @@ test("at 100x5 only the one-row prompt shows above the strip and the input row i
 test("at 40x5 the hint row gives way and only the lead shows above the strip with the input visible", { timeout: 40000 }, async () => {
   const lines = await confirmWhileWaiting(40, []);
   const n = lines.length;
-  expect(lines[n - 5]).toBe(lead);
-  expect(lines.some((l) => l.startsWith("enter or n"))).toBe(false);
+  expect(lines[n - 5]).toBe(`  ${lead}`);
+  expect(lines.some((l) => l.startsWith("  enter or n"))).toBe(false);
   expect(lines[n - 3]).toBe("❯");
   expectStrip(lines, 40);
 });
@@ -402,8 +402,8 @@ test("at 40x5 the hint row gives way and only the lead shows above the strip wit
 test("at 40x7 with empty input the lead and the hint sit directly above the top rule with no spinner row", { timeout: 40000 }, async () => {
   const lines = await confirmWhileWaiting(40, [], 7);
   const n = lines.length;
-  expect(lines[n - 6]).toBe(lead);
-  expect(lines[n - 5]).toBe(hint);
+  expect(lines[n - 6]).toBe(`  ${lead}`);
+  expect(lines[n - 5]).toBe(`  ${hint}`);
   expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
   expectStrip(lines, 40);
 });
@@ -411,7 +411,7 @@ test("at 40x7 with empty input the lead and the hint sit directly above the top 
 test("at 100x46 the prompt row sits directly above the top rule with no blank or spinner row between", { timeout: 40000 }, async () => {
   const lines = await confirmWhileWaiting(100, [], 46);
   const n = lines.length;
-  expect(lines[n - 5]).toBe(`${lead} ${hint}`);
+  expect(lines[n - 5]).toBe(`  ${lead} ${hint}`);
   expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
   expectStrip(lines, 100);
 });

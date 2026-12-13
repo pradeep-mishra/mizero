@@ -54,7 +54,7 @@ beforeAll(async () => {
       { until: "❯ ", after: 400 },
       { send: "go" },
       { after: 300, send: "\r" },
-      { until: "$ sleep", after: 300 },
+      { until: "running sleep", after: 300 },
       { until: "first part", after: 100 },
       { until: "third part", after: 300 },
       { after: 600 },
@@ -134,7 +134,7 @@ test("the first screen has rule, ❯, rule, status as the last 4 rows of the win
 
 test("the strip is the last four rows while a tool runs", () => {
   const v = view(A, 3, 100, 46);
-  expect(v.lines.join("\n")).toContain("$ sleep");
+  expect(v.lines.join("\n")).toContain("running sleep");
   expect(v.lines[0]).toMatch(/^❯ go/);
   expectStrip(v, 100, 46);
 });

@@ -66,7 +66,7 @@ test("every run finished its steps and exited 0", () => {
 test("at 5 rows the plan 9 layout is unchanged: the lead, then rule, input, rule, status", () => {
   const { rows } = visible(shown[0]!);
   expect(rows.length).toBe(5);
-  expect(rows[0]).toBe(`${lead} enter or n refuses, esc aborts the turn`);
+  expect(rows[0]).toBe(`  ${lead} enter or n refuses, esc stops the turn`);
   expect(/^─+$/.test(rows[1]!)).toBe(true);
   expect(rows[2]).toBe("❯");
   expect(/^─+$/.test(rows[3]!)).toBe(true);
@@ -76,11 +76,11 @@ test("at 5 rows the plan 9 layout is unchanged: the lead, then rule, input, rule
 for (const [index, [cols, rowsN]] of [...shapes.entries()].filter(([, [, r]]) => r < 5)) {
   test(`at ${cols}x${rowsN} with --confirm the lead '${lead}' stays visible, the status row gives way and one input row is kept`, () => {
     const { v, rows } = visible(shown[index]!);
-    expect(rows.some((l) => l.startsWith(lead)), JSON.stringify(rows)).toBe(true);
+    expect(rows.some((l) => l.startsWith(`  ${lead}`)), JSON.stringify(rows)).toBe(true);
     expect(rows.some((l) => l.includes("/400k")), JSON.stringify(rows)).toBe(false);
     expect(rows.filter((l) => l === "❯" || l.startsWith("❯ ")).length, JSON.stringify(rows)).toBe(1);
     for (const l of rows) expect(stringWidth(l)).toBeLessThanOrEqual(cols);
-    expect(rows[v.cursor.row]!.startsWith(lead)).toBe(true);
+    expect(rows[v.cursor.row]!.startsWith(`  ${lead}`)).toBe(true);
   });
 }
 

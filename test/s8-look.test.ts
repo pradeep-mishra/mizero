@@ -20,7 +20,7 @@ const line = (tag: string, n: number) => (tag + "abcdefghij".repeat(n)).slice(0,
 const reasoning = [line("R1:", 1599), line("R2:", 1599), line("R3:", 1600)].join("\n");
 const frame = (delta: object) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`);
 const md = ["# Title\nuse `code` here\n```\nlet a = 1\n```\n- item\ndo", "ne now"];
-const prompt = "run this command? [y/N] enter or n refuses, esc aborts the turn";
+const prompt = "  run this command? [y/N] enter or n refuses, esc stops the turn";
 const script = (): Step[] => [
   {
     reasoning,
@@ -105,6 +105,13 @@ const view = (r: D, i?: number) => {
   while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
   return v;
 };
+const committedRows = (lines: string[]) => {
+  const content = parts(lines).content;
+  const asking = content.findIndex((l) => l.startsWith("  run this command?"));
+  const rowsAbove = asking < 0 ? [...content] : content.slice(0, content.lastIndexOf("", asking));
+  while (rowsAbove.length && rowsAbove.at(-1) === "") rowsAbove.pop();
+  return rowsAbove;
+};
 const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k · /.test(l);
 const isRule = (l: string) => /^─+$/.test(l);
 const isActivity = (l: string) => /^[⠀-⣿] /u.test(l);
@@ -136,9 +143,9 @@ test("every step fired in the colour, NO_COLOR, resume and startup runs", () => 
 test("DL 1: committed lines never change after commit", () => {
   marked.forEach((a, k) => {
     const va = view(C, a).lines;
-    const ca = parts(va).content;
+    const ca = committedRows(va);
     const n = Math.max(0, ca.length - 1);
-    for (const b of marked.slice(k + 1)) expect(parts(view(C, b).lines).content.slice(0, n), `mark ${a} vs ${b}`).toEqual(ca.slice(0, n));
+    for (const b of marked.slice(k + 1)) expect(committedRows(view(C, b).lines).slice(0, n), `mark ${a} vs ${b}`).toEqual(ca.slice(0, n));
   });
 });
 
@@ -157,8 +164,8 @@ test("DL 5: live order is partial line, then only blank rows, then the activity 
   const c = view(C, confirmM).lines;
   const m = c.length;
   expect(c[m - 5]).toBe(prompt);
-  expect(parts(c).content.at(-1)).toBe("  $ seq 1 8");
-  expect(parts(c).gap.every((l) => l === "")).toBe(true);
+  expect(c[m - 6]).toBe("  $ seq 1 8");
+  expect(c[m - 7]).toBe("");
   expect(c[m - 3]).toBe("❯");
 });
 
@@ -199,9 +206,9 @@ test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; crea
 test("DL 25: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '❯ ' sit on the same rows as in the colour run", () => {
   const at = (r: D, m: number, f: (l: string) => boolean) => view(r, m).lines.flatMap((l, i) => (f(l) ? [i] : []));
   const checks: [number, (l: string) => boolean][] = [
-    [confirmM, (l) => l.startsWith("run this command?")],
+    [confirmM, (l) => l.startsWith("  run this command?")],
     [endM, (l) => l.startsWith("● error:")],
-    [endM, (l) => l.startsWith("  [exit ")],
+    [endM, (l) => l.startsWith("  └ [exit ")],
     [endM, (l) => l.startsWith("❯ ")],
   ];
   for (const [m, f] of checks) {
@@ -225,16 +232,12 @@ test("rule 10: heading bold, `code` blue, fence lines dim with '│ ', bullet '-
   expect(/\x1b\[[\d;]*m- item|- item\x1b\[[\d;]*m/.test(C.stdout)).toBe(false);
 });
 
-test("rule 11: tool block '● ' bold description, dim '  $ seq 1 8', last 6 output lines dim, dim '  [exit 0, Xs]'", () => {
-  const v = view(C, endM).lines;
-  const i = v.indexOf("● Count to eight");
-  expect(i).toBeGreaterThanOrEqual(0);
-  expect(v.slice(i + 1, i + 8)).toEqual(["  $ seq 1 8", "  3", "  4", "  5", "  6", "  7", "  8"]);
-  expect(/^  \[exit 0, [\d.]+s\]$/.test(v[i + 8] ?? "")).toBe(true);
-  expect(/(● \x1b\[1m|\x1b\[1m● )Count to eight/.test(C.stdout)).toBe(true);
-  expect(C.stdout.includes("\x1b[2m  $ seq 1 8")).toBe(true);
-  expect(C.stdout.includes("\x1b[2m  8")).toBe(true);
-  expect(/\x1b\[2m  \[exit 0, /.test(C.stdout)).toBe(true);
+test("DL 15: the run leaves one dim summary row '  Ran 1 shell command' with bold digit, and no tool description, '$ ' row, output row or exit row before Ctrl+O", () => {
+  const v = view(C, streamM).lines;
+  expect(v.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual(["  Ran 1 shell command"]);
+  expect(v.some((l) => l.includes("Count to eight") || l.startsWith("  $ ") || l.includes("[exit"))).toBe(false);
+  expect(/\x1b\[2m[^\x1b]*Ran /.test(C.stdout)).toBe(true);
+  expect(/Ran (?:\x1b\[[\d;]*m)*\x1b\[1m1\x1b\[22m/.test(C.stdout)).toBe(true);
 });
 
 test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens (ctrl+o to expand)', Ctrl+O commits the text dim and indented 2", () => {
@@ -289,11 +292,24 @@ test("rule 16: one 'error:' line, bold red, no stack frame, no key", () => {
   expect(C.stdout.includes(hC.canary)).toBe(false);
 });
 
-test("rule 17: confirm prompt yellow 'run this command?', bold '[y/N]', dim hint; 'y' runs the command", () => {
+test("DL 29: confirm prompt yellow 'run this command?', bold '[y/N]', dim hint; 'y' runs the command and the model gets its output", () => {
   expect(C.stdout.includes("\x1b[33mrun this command?")).toBe(true);
   expect(C.stdout.includes("\x1b[1m[y/N]")).toBe(true);
-  expect(C.stdout.includes("\x1b[2menter or n refuses, esc aborts the turn")).toBe(true);
-  expect(view(C, endM).lines.includes("  8")).toBe(true);
+  expect(C.stdout.includes("\x1b[2menter or n refuses, esc stops the turn")).toBe(true);
+  expect(hC.server.requests[1]?.body.includes("8")).toBe(true);
+  expect(view(C, streamM).lines.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual(["  Ran 1 shell command"]);
+});
+
+test("DL 17: Ctrl+O appends the reasoning first, then '  $ seq 1 8', its output in a '  │ ' gutter, and dim '  └ [exit 0, Xs]'", () => {
+  const v = view(C, afterO).lines;
+  const t = v.findIndex((l) => l.startsWith("  R1:"));
+  const c = v.indexOf("  $ seq 1 8");
+  expect(t).toBeGreaterThan(0);
+  expect(c).toBeGreaterThan(t);
+  expect(v.slice(c + 1, c + 9)).toEqual(["  │ 1", "  │ 2", "  │ 3", "  │ 4", "  │ 5", "  │ 6", "  │ 7", "  │ 8"]);
+  expect(/^  └ \[exit 0, [\d.]+s\]$/.test(v[c + 9] ?? "")).toBe(true);
+  expect(C.stdout.includes("\x1b[2m└ ")).toBe(true);
+  expect(C.stdout.includes("\x1b[2m[exit 0, ")).toBe(true);
 });
 
 test("DL 31: resume prints one dim 'resumed session <id> · N turns · <cwd>' line as the first content row, then only blank rows, then the strip", () => {

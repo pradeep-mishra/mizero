@@ -38,7 +38,7 @@ const midTurn = async (steps: object[], cols: number, rows: number) => {
     cols,
     rows,
     timeoutMs: 20000,
-    steps: [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }, { until: "$ sleep", after: 300 }, ...steps],
+    steps: [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }, { after: 800 }, ...steps],
   });
 };
 

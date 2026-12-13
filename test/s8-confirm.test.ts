@@ -5,7 +5,6 @@ import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
-import { parts } from "./layout";
 import { drive, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -19,7 +18,7 @@ const tag = String(Math.floor(Math.random() * 1e9));
 const ran = `RAN-${tag}`;
 const no1 = `NO1-${tag}`;
 const no2 = `NO2-${tag}`;
-const prompt = "run this command? [y/N] enter or n refuses, esc aborts the turn";
+const prompt = "  run this command? [y/N] enter or n refuses, esc stops the turn";
 const steps = [
   { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
@@ -30,15 +29,15 @@ const steps = [
   { after: 500 },
   { send: "y" },
   { after: 400 },
-  { until: "Echo second" },
+  { until: "run this command?" },
   { after: 500 },
   { send: "\r" },
   { after: 400 },
-  { until: "Echo third" },
+  { until: "run this command?" },
   { after: 500 },
   { send: "n" },
   { after: 400 },
-  { until: "Wait a minute" },
+  { until: "run this command?" },
   { after: 500 },
   { send: "\x1b" },
   { after: 1500 },
@@ -165,17 +164,12 @@ const live = (m: number) => {
 const isStatus = (l: string) => / · in \d/.test(l);
 const bodies = () => h.server.requests.map((q) => JSON.parse(q.body) as { messages: Msg[] });
 const toolMsg = (i: number, id: string) => bodies()[i]?.messages.find((m) => m.role === "tool" && m.tool_call_id === id)?.content;
-const after = (cmd: string) => {
-  const v = lines();
-  const i = v.indexOf(`  $ ${cmd}`);
-  return i < 0 ? [] : v.slice(i + 1, i + 3);
-};
-const promptAt = (m: number, cmd: string) => {
+const promptAt = (m: number) => {
   const v = live(m);
   const n = v.length;
-  const p = parts(v);
-  return { i: p.content.lastIndexOf(`  $ ${cmd}`), len: p.content.length, last: p.content.at(-1), gapBlank: p.gap.every((l) => l === ""), at: n - 5, between: v[n - 5] ?? "", above: v[n - 6], rule: v[n - 4], tail: v.slice(n - 3) };
+  return { command: v[n - 6], blank: v[n - 7], prompt: v[n - 5] ?? "", rule: v[n - 4], tail: v.slice(n - 3) };
 };
+const refusedRow = (cmd: string) => `  $ ${cmd} · refused`;
 const activityAt = (m: number) => {
   const v = live(m);
   const n = v.length;
@@ -186,13 +180,11 @@ test("every step fired", () => {
   expect(r.marks.length).toBe(steps.length);
 });
 
-test("path 7 / DL 29: directly above the top rule the live region shows the prompt; '  $ echo RAN-' is the last content row with only blank rows between, then rule, ❯, rule, status", () => {
-  const q = promptAt(r.marks[3], `echo ${ran}`);
-  expect(q.i).toBeGreaterThanOrEqual(0);
-  expect(q.i).toBe(q.len - 1);
-  expect(q.last).toBe(`  $ echo ${ran}`);
-  expect(q.gapBlank).toBe(true);
-  expect(q.between).toBe(prompt);
+test("path 7 / DL 29: directly above the top rule the live region shows the prompt; '  $ echo RAN-' is the row above it with a blank row above that, then rule, ❯, rule, status", () => {
+  const q = promptAt(r.marks[3]);
+  expect(q.command).toBe(`  $ echo ${ran}`);
+  expect(q.blank).toBe("");
+  expect(q.prompt).toBe(prompt);
   expect(/^─+$/.test(q.rule!)).toBe(true);
   expect(q.tail[0]).toBe("❯");
   expect(/^─+$/.test(q.tail[1]!)).toBe(true);
@@ -211,7 +203,7 @@ test("rule 17: 'run this command?' SGR 33, '[y/N]' SGR 1, the hint SGR 2", () =>
   };
   expect(find("run this command?")).toEqual(["33"]);
   expect(find("[y/N]")).toEqual(["1"]);
-  expect(find("enter or n refuses, esc aborts the turn")).toEqual(["2"]);
+  expect(find("enter or n refuses, esc stops the turn")).toEqual(["2"]);
 });
 
 test("rule 17: 'x' and 'q' change nothing and the prompt stays", () => {
@@ -220,38 +212,30 @@ test("rule 17: 'x' and 'q' change nothing and the prompt stays", () => {
   expect(live(r.marks[6]).some((l) => l === `  ${ran}`)).toBe(false);
 });
 
-test("path 7: 'y' runs the command, its output and '[exit 0' follow, and the model gets them", () => {
-  const [out, end] = after(`echo ${ran}`);
-  expect(out).toBe(`  ${ran}`);
-  expect(end).toMatch(/^  \[exit 0, \d+(\.\d+)?s\]$/);
+test("path 7: 'y' runs the command, its output stays out of scrollback, and the model gets output and '[exit 0'", () => {
+  expect(lines().includes(`  ${ran}`)).toBe(false);
+  expect(lines().includes("  Ran 1 shell command")).toBe(true);
   expect(toolMsg(1, "call_1")).toContain(ran);
   expect(toolMsg(1, "call_1")).toContain("[exit 0");
 });
 
-test("path 7: Enter at the prompt commits dim '  refused' and the model gets '[refused by user]'", () => {
-  const q = promptAt(r.marks[10], `echo ${no1}`);
-  expect(q.between).toBe(prompt);
-  expect(after(`echo ${no1}`)[0]).toBe("  refused");
-  const f = styled(upto());
-  const row = f.find((x, j) => text(x) === "  refused" && text(f[j - 1] ?? []) === `  $ echo ${no1}`);
-  expect(row && style(row)).toEqual(["2"]);
-  expect(lines().includes(`  ${no1}`)).toBe(false);
-  expect(toolMsg(2, "call_2")).toBe("[refused by user]");
-});
+const refusal = (name: string, mark: () => number, cmd: string, id: string, index: number) =>
+  test(`path 7: ${name} at the prompt commits one dim '$ <command> · refused' row and the model gets '[refused by user]'`, () => {
+    expect(promptAt(mark()).prompt).toBe(prompt);
+    const f = styled(upto());
+    const j = f.findIndex((x) => text(x) === refusedRow(cmd));
+    expect(j).toBeGreaterThan(0);
+    expect(style(f[j]!)).toEqual(["2"]);
+    expect(lines().filter((l) => l === refusedRow(cmd)).length).toBe(1);
+    expect(lines().includes(`  ${cmd.slice(5)}`)).toBe(false);
+    expect(toolMsg(index, id)).toBe("[refused by user]");
+  });
 
-test("path 7: 'n' at the prompt commits dim '  refused' and the model gets '[refused by user]'", () => {
-  const q = promptAt(r.marks[14], `echo ${no2}`);
-  expect(q.between).toBe(prompt);
-  expect(after(`echo ${no2}`)[0]).toBe("  refused");
-  const f = styled(upto());
-  const row = f.find((x, j) => text(x) === "  refused" && text(f[j - 1] ?? []) === `  $ echo ${no2}`);
-  expect(row && style(row)).toEqual(["2"]);
-  expect(lines().includes(`  ${no2}`)).toBe(false);
-  expect(toolMsg(3, "call_3")).toBe("[refused by user]");
-});
+refusal("Enter", () => r.marks[10]!, `echo ${no1}`, "call_2", 2);
+refusal("n", () => r.marks[14]!, `echo ${no2}`, "call_3", 3);
 
 test("path 7: Esc at the sleep prompt never starts the command (pgrep empty throughout)", () => {
-  expect(promptAt(r.marks[18], h.marker).between).toBe(prompt);
+  expect(promptAt(r.marks[18]).prompt).toBe(prompt);
   expect(started).toBe(false);
 });
 

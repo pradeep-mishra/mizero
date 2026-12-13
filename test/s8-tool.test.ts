@@ -16,7 +16,7 @@ const rows = 30;
 const steps = [
   { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
-  { until: "$ sleep" },
+  { until: "running sleep" },
   { after: 300 },
   { until: "done" },
   { after: 300, send: "/exit" },
@@ -84,6 +84,10 @@ const styled = (bytes: string) => {
     else if (cmd === "D") x = Math.max(0, x - n);
     else if (cmd === "G") x = Math.min(cols - 1, n - 1);
     else if (cmd === "K") buf[y].length = params === "2" ? 0 : Math.min(x, buf[y].length);
+    else if (cmd === "L") {
+      buf.splice(y, 0, ...Array.from({ length: n }, () => []));
+      buf.length = Math.min(buf.length, top + rows);
+    } else if (cmd === "M") buf.splice(y, n);
     else if (cmd === "J") {
       buf[y].length = Math.min(x, buf[y].length);
       buf.length = y + 1;
@@ -107,65 +111,54 @@ const styled = (bytes: string) => {
 };
 
 const text = (row: { t: string }[]) => row.map((c) => c.t).join("").trimEnd();
-const style = (row: { t: string; s: string }[], from = 0) => [...new Set(row.slice(from).filter((c) => c.t.trim()).map((c) => c.s))];
 const final = () => styled(upto());
 const lines = () => final().map(text);
-const at = (want: string[]) => {
-  const ls = lines();
-  return ls.findIndex((_, i) => want.every((w, j) => (w.startsWith("/") ? new RegExp(w.slice(1)).test(ls[i + j] ?? "") : ls[i + j] === w)));
-};
-const exit = "/^  \\[exit 0, \\d+(\\.\\d+)?s\\]$";
-const seqBlock = ["● Count to twenty", "  $ seq 1 20", "  15", "  16", "  17", "  18", "  19", "  20", exit];
-const trueBlock = ["● Do nothing", "  $ true", exit];
-const sleepBlock = () => ["● Wait a while", `  $ ${h.marker}`, "  [killed after 1s timeout]"];
+const summary = "  Ran 3 shell commands";
 
 test("every step fired", () => {
   expect(r.marks.length).toBe(steps.length);
 });
 
-test("path 3: the seq block is '● Count to twenty', '  $ seq 1 20', '  15' to '  20', '  [exit 0, <n>s]' and no '  14'", () => {
-  expect(at(seqBlock)).toBeGreaterThanOrEqual(0);
-  expect(lines().includes("  14")).toBe(false);
-});
-
-test("path 3: the true block has no output line between '  $ true' and '  [exit 0, <n>s]'", () => {
-  expect(at(trueBlock)).toBeGreaterThanOrEqual(0);
-});
-
-test("path 3: the timeout block ends '  [killed after 1s timeout]'", () => {
-  expect(at(sleepBlock())).toBeGreaterThanOrEqual(0);
-});
-
-test("path 3: scrollback order is '❯ go', seq block, true block, sleep block, 'done'", () => {
+test("path 3 / DL 15: the three calls leave one summary row '  Ran 3 shell commands' with a blank row above and below, and no tool description, '$ ' row, output row or exit row", () => {
   const ls = lines();
-  const order = [ls.indexOf("❯ go"), at(seqBlock), at(trueBlock), at(sleepBlock()), ls.lastIndexOf("● done")];
+  const i = ls.indexOf(summary);
+  expect(i).toBeGreaterThan(0);
+  expect(ls[i - 1]).toBe("");
+  expect(ls[i + 1]).toBe("");
+  expect(ls.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual([summary]);
+  for (const gone of ["Count to twenty", "Do nothing", "Wait a while"]) expect(ls.some((l) => l.includes(gone)), gone).toBe(false);
+  expect(ls.some((l) => l.startsWith("  $ ") || l.includes("[exit") || l.includes("[killed") || l === "  15" || l === "  20")).toBe(false);
+});
+
+test("path 3: scrollback order is '❯ go', the summary row, 'done'", () => {
+  const ls = lines();
+  const order = [ls.indexOf("❯ go"), ls.indexOf(summary), ls.lastIndexOf("● done")];
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 });
 
-test("rule 11: description bold, '$ command' dim, output lines dim, '[exit' and '[killed' lines SGR 2 only", () => {
+test("DL 15: the summary words are SGR 2 and the digit is SGR 1", () => {
   const f = final();
-  const i = at(seqBlock);
-  expect(i).toBeGreaterThanOrEqual(0);
-  expect(style(f[i], 2)).toEqual(["1"]);
-  for (let j = 1; j < seqBlock.length; j++) expect(style(f[i + j]), text(f[i + j])).toEqual(["2"]);
-  const k = at(trueBlock);
-  expect(style(f[k], 2)).toEqual(["1"]);
-  expect(style(f[k + 1])).toEqual(["2"]);
-  expect(style(f[k + 2])).toEqual(["2"]);
-  const s = at(sleepBlock());
-  expect(style(f[s], 2)).toEqual(["1"]);
-  expect(style(f[s + 1])).toEqual(["2"]);
-  expect(style(f[s + 2])).toEqual(["2"]);
+  const i = lines().indexOf(summary);
+  expect(i).toBeGreaterThan(0);
+  const cells = f[i]!.filter((c) => c.t.trim());
+  for (const c of cells) {
+    const codes = c.s.split(";");
+    if (/\d/.test(c.t)) expect(codes).toContain("1");
+    else {
+      expect(codes, c.t).toContain("2");
+      expect(codes, c.t).not.toContain("1");
+    }
+  }
 });
 
-test("path 3: while the timed-out command runs, its first two lines are committed and the status shows 'esc to stop'", () => {
+test("path 3 / DL 16: while the timed-out command runs, the activity row reads '<frame> running <command>' above the strip and the status shows 'esc to stop'", () => {
   const v = screen(upto(r.marks[3]), cols, rows).lines;
-  const i = v.indexOf("● Wait a while");
-  expect(i).toBeGreaterThanOrEqual(0);
-  expect(v[i + 1]).toBe(`  $ ${h.marker}`);
+  const live = v.findLastIndex((l) => /^[⠀-⣿] running /u.test(l));
+  expect(live, JSON.stringify(v)).toBeGreaterThanOrEqual(0);
+  expect(v[live]).toBe(`${v[live]![0]} running ${h.marker}`);
   expect(v.some((l) => l.includes("[killed"))).toBe(false);
-  expect(v.slice(i + 2).some((l) => l.includes("esc to stop"))).toBe(true);
+  expect(v.slice(live).some((l) => l.includes("esc to stop"))).toBe(true);
 });
 
 test("no process matches the marker after the run", () => {

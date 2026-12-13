@@ -27,7 +27,7 @@ const cwdSteps = [
 const exitSteps = [
   { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
-  { until: "$ sleep" },
+  { until: "running sleep" },
   { after: 500, send: "/exit" },
   { after: 300, send: "\r" },
 ];

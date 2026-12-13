@@ -31,7 +31,7 @@ const stepsA = [
 const stepsB = [
   { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
-  { until: "$ sleep" },
+  { until: "running sleep" },
   { after: 500, send: "\x1b" },
   { after: 2500, send: "again" },
   { after: 300, send: "\r" },
@@ -133,15 +133,17 @@ test("run A: a lone Esc mid-stream stops the stream with no error line and the q
   expect(ls.some((l) => /esc to stop|[⠀-⣿]/u.test(l))).toBe(false);
 });
 
-test("run B: Esc during a running command kills it within 2 s and the block ends dim '  [killed: aborted]'", () => {
+test("run B: Esc during a running command kills it within 2 s and commits '  Ran 1 shell command' then the stopped line", () => {
   expect(seen).toBeDefined();
   expect(gone).toBeDefined();
   expect(gone! - esc!).toBeLessThanOrEqual(2000);
   const ls = view(B).lines;
-  const i = ls.indexOf(`  $ ${hB.marker}`);
+  const i = ls.indexOf("  Ran 1 shell command");
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(ls[i + 1]).toBe("  [killed: aborted]");
-  expect(/\x1b\[2m(?: {2})?\[killed: aborted\]/.test(B.stdout)).toBe(true);
+  const stopped = ls.indexOf("  stopped by esc, the reply above is incomplete");
+  expect(stopped).toBeGreaterThan(i);
+  expect(ls.slice(i + 1, stopped).every((l) => l === "")).toBe(true);
+  expect(ls.some((l) => l.includes("[killed") || l.startsWith("  $ "))).toBe(false);
 });
 
 test("run B: the next request pairs the aborted call with a tool message ending '[killed: aborted]' and gets 'ok reply'", () => {
