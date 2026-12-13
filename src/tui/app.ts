@@ -252,6 +252,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     if (key.kind === "esc") (abortController.abort(), (skipped = true));
     else if (refuse) {
       const tail = " · refused";
+      gap = true;
       commit([pc.dim("  " + look.shellMark + cut(escapeControls(ask.command), terminal.columns - 4 - tail.length) + tail)]);
       gap = true;
     } else if (!(key.kind === "text" && key.text === "y")) return;
@@ -260,7 +261,8 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   };
   const expand = () => {
     const width = terminal.columns;
-    const rows = (thought ? thought.split("\n") : []).flatMap((line) => wrap(escapeControls(line), width - 2).map((row) => pc.dim("  " + row)));
+    const rows = (thought ? thought.split("\n") : []).flatMap((line) => wrapWords(escapeControls(line), width - 2).map((row) => pc.dim("  " + row)));
+    if (rows.length && finished.length) rows.push("");
     for (const call of finished) {
       const lines = call.output?.split("\n") ?? [];
       const tail = call.output === undefined ? undefined : lines.pop();
@@ -271,6 +273,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     }
     thought = "";
     finished = [];
+    gap = true;
     if (rows.length) commit(rows);
   };
   const onKey = (key: Key) => {

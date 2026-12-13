@@ -149,7 +149,7 @@ export function createRenderer(out: Screen) {
   let paintedAtStaleWidth = false;
   const flush = () => {
     if (body) {
-      out.write("\x1b[?2026h" + body + "\x1b[?2026l");
+      out.write("\x1b[?2026h\x1b[?25l" + body + "\x1b[?25h\x1b[?2026l");
       paintedAtStaleWidth = out.columns !== width;
     }
     body = "";
