@@ -19,11 +19,31 @@ steps = spec["steps"]
 last = time.time()
 start = last
 deadline = last + spec["timeoutMs"] / 1000
+
+
+def pump(timeout):
+    global rec
+    if not select.select([fd], [], [], timeout)[0]:
+        return None
+    try:
+        data = os.read(fd, 65536)
+    except OSError:
+        data = b""
+    if data:
+        rec += data
+        chunks.append([len(rec), time.time() - start])
+        sys.stdout.buffer.write(data)
+        sys.stdout.flush()
+    return data
+
+
 while time.time() < deadline:
     if len(marks) < len(steps):
         s = steps[len(marks)]
         seen = "until" not in s or s["until"].encode() in rec[marks[-1] if marks else 0:]
         if seen and time.time() - last >= s.get("after", 0) / 1000:
+            while pump(0):
+                pass
             marks.append(len(rec))
             last = time.time()
             if "cols" in s or "rows" in s:
@@ -31,17 +51,8 @@ while time.time() < deadline:
             if "send" in s:
                 os.write(fd, s["send"].encode())
             continue
-    if select.select([fd], [], [], 0.02)[0]:
-        try:
-            data = os.read(fd, 65536)
-        except OSError:
-            data = b""
-        if not data:
-            break
-        rec += data
-        chunks.append([len(rec), time.time() - start])
-        sys.stdout.buffer.write(data)
-        sys.stdout.flush()
+    if pump(0.02) == b"":
+        break
 
 try:
     os.killpg(pid, signal.SIGKILL)

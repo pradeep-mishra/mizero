@@ -146,8 +146,12 @@ export function createRenderer(out: Screen) {
   let width = out.columns;
   let above: string[] = [];
   let body = "";
+  let paintedAtStaleWidth = false;
   const flush = () => {
-    if (body) out.write("\x1b[?2026h" + body + "\x1b[?2026l");
+    if (body) {
+      out.write("\x1b[?2026h" + body + "\x1b[?2026l");
+      paintedAtStaleWidth = out.columns !== width;
+    }
     body = "";
   };
   const go = (row: number) => {
@@ -175,7 +179,7 @@ export function createRenderer(out: Screen) {
     const inRow = Math.floor(Math.max(col, 0) / out.columns);
     width = out.columns;
     if (!rows.length) return;
-    pos = Math.min(before + inRow, out.rows - 1);
+    pos = Math.min(paintedAtStaleWidth ? pos : before + inRow, out.rows - 1);
     erase();
   };
   const pieces = () => live.map((line) => wrap(line, width));
