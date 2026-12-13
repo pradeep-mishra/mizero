@@ -42,6 +42,7 @@ let escaped: Run;
 let other: Run;
 let big: Run;
 let mixed: Run;
+let afterText: Run;
 let tiny: Run[];
 
 beforeAll(async () => {
@@ -56,6 +57,7 @@ beforeAll(async () => {
     go([calls(huge), { text: "zzend" }], n, 40, 12),
     go([calls("cat a", "echo ran-ok"), { text: "zzend" }], [...start, { until: "run this command?", after: 500 }, { send: "n" }, { until: "echo ran-ok", after: 500 }, { send: "y" }, end, ...finish]),
   ]);
+  afterText = await go([{ text: "I will run it.", toolCalls: calls("cat a").toolCalls }, { text: "zzend" }], n);
   tiny = await Promise.all([[100, 4], [40, 4], [100, 3]].map(([c, r]) => go([calls("cat a"), { text: "zzend" }], n, c, r)));
 }, 240000);
 
@@ -176,7 +178,7 @@ const expectPrompt = (c: Run, mark: number, sameRow: boolean) => {
 };
 
 test("every run finished its steps and exited 0", () => {
-  const all = [wide, narrow, windowed, enter, escaped, other, big, mixed, ...tiny];
+  const all = [wide, narrow, windowed, enter, escaped, other, big, mixed, afterText, ...tiny];
   expect(all.map((c) => [c.r.marks.length, c.r.exit])).toEqual(all.map((c) => [c.steps.length, 0]));
 });
 
@@ -303,3 +305,25 @@ for (const [index, [cols, rows]] of [[100, 4], [40, 4], [100, 3]].entries())
     for (const l of win) expect(stringWidth(l)).toBeLessThanOrEqual(cols);
     expect(win[v.cursor.row]!.includes(lead)).toBe(true);
   });
+
+test("path 7: a refused row has exactly one blank row between the text block above and it", () => {
+  const ls = lines(afterText);
+  const i = ls.indexOf("  $ cat a · refused");
+  expect(i, JSON.stringify(ls.slice(-12))).toBeGreaterThan(1);
+  expect(ls[i - 1]).toBe("");
+  expect(ls[i - 2]).toBe("● I will run it.");
+});
+
+test("path 7: while the prompt shows, the strip rows hold only the rules and a bare '❯', with no stray glyph, underline or reverse mark", () => {
+  const cells = at(wide, 3);
+  const ls = cells.map(text);
+  const n = ls.length;
+  expect(ls[n - 4]).toBe("─".repeat(100));
+  expect(ls[n - 3]).toBe("❯");
+  expect(ls[n - 2]).toBe("─".repeat(100));
+  for (const row of [cells[n - 4]!, cells[n - 3]!, cells[n - 2]!]) for (const c of row.slice(1)) expect(c.s.split(";").some((k) => ["4", "7"].includes(k)), c.t).toBe(false);
+  for (const c of cells[n - 3]!.slice(1)) expect(c.t.trim(), JSON.stringify(c)).toBe("");
+  expect(bytesAt(wide, 3)).not.toMatch(/\x1b\[(?:[\d;]*;)?[47]m|_(?!\w)/);
+  const v = screen(bytesAt(wide, 3), 100, 46);
+  expect(v.cursor.row + v.scrollback).toBe(n - 5);
+});

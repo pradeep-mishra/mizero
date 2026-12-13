@@ -23,6 +23,9 @@ const printer = "cat rows.txt";
 const fillRows = (h: H) => writeFileSync(join(h.work, "rows.txt"), `short row\n${wordsLine}\n${longPath}\n`);
 const start: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }];
 const finish: Spec[] = [{ after: 300, send: "/exit" }, { after: 300, send: "\r" }];
+const sixLetter = Array.from({ length: 13 }, (_, i) => `abc${String(i).padStart(3, "0")}`);
+const exactRow = `${sixLetter.join(" ")} lastone`;
+const wrapTail = "tail. after wrap";
 const wait: Spec = { until: "zzanswer", after: 600 };
 const call = (id: string, args: object) => ({ id, name: "bash", arguments: JSON.stringify(args) });
 const twoCalls = (): Step[] => [
@@ -44,6 +47,7 @@ let triple: Run;
 let killed: Run;
 let going: Run;
 let empty: Run;
+let wrapped: Run;
 
 beforeAll(async () => {
   two = await go(twoCalls(), [...start, wait, { send: ctrlO, after: 100 }, { after: 700 }, { send: ctrlO }, { after: 500 }, ...finish], fillRows);
@@ -60,6 +64,7 @@ beforeAll(async () => {
   Object.assign(busy, { reasoning: "ponder", toolCalls: [call("c1", { command: running.marker, description: "Wait", timeout_s: 1 })] });
   const goingSteps = [...start, { until: "running sleep" }, { after: 200, send: ctrlO }, { after: 400 }, { until: "zzanswer", after: 700 }, ...finish];
   going = { h: running, steps: goingSteps, r: await drive(running, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols, rows, timeoutMs: 40000, steps: goingSteps }) };
+  wrapped = await go([{ reasoning: `${exactRow} ${wrapTail}`, text: "zzanswer" }], [...start, wait, { send: ctrlO, after: 100 }, { after: 700 }, ...finish]);
   empty = await go([{ text: "zzanswer" }], [...start, wait, { send: ctrlO, after: 100 }, { after: 700 }, ...finish]);
 }, 240000);
 
@@ -145,7 +150,7 @@ const committed = (ls: string[]) => {
 const exitRow = (n: number) => new RegExp(`^  └ \\[exit ${n}, \\d+(\\.\\d+)?s\\]$`);
 
 test("every run finished its steps and exited 0", () => {
-  for (const c of [two, triple, killed, going, empty]) expect([c.r.marks.length, c.r.exit]).toEqual([c.steps.length, 0]);
+  for (const c of [two, triple, killed, going, empty, wrapped]) expect([c.r.marks.length, c.r.exit]).toEqual([c.steps.length, 0]);
 });
 
 test("path 5: Ctrl+O appends the reasoning first, dim at column 2, then each call in order", () => {
@@ -255,4 +260,23 @@ test("break-it: Ctrl+O before any run and before any reasoning writes nothing", 
 
 test("no raw SGR 36 in any run", () => {
   for (const c of [two, triple, killed]) expect(c.r.stdout).not.toMatch(/\x1b\[(?:[\d;]*;)?36m/);
+});
+
+test("DL 8: Ctrl+O leaves exactly one blank row before the reasoning and one before the first '$ ' row", () => {
+  const ls = at(two).map(text);
+  const thought = ls.indexOf(`  ${thinking}`);
+  const first = ls.indexOf("  $ " + printer);
+  expect(thought, JSON.stringify(ls.slice(-30))).toBeGreaterThan(2);
+  expect(ls[thought - 1]).toBe("");
+  expect(ls[thought - 2]).toBe("● zzanswer");
+  expect(ls[first - 1]).toBe("");
+  expect(ls[first - 2]).toBe(`  ${thinking}`);
+});
+
+test("break-it: a reasoning row that fills exactly to column 100 wraps with the next row starting at column 2", () => {
+  expect(stringWidth(`  ${exactRow}`)).toBe(100);
+  const ls = at(wrapped).map(text);
+  const i = ls.indexOf(`  ${exactRow}`);
+  expect(i, JSON.stringify(ls.slice(-10))).toBeGreaterThan(0);
+  expect(ls[i + 1]).toBe(`  ${wrapTail}`);
 });
