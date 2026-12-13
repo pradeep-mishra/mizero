@@ -21,7 +21,7 @@ type Run = { h: H; r: D; cols: number; rows: number; key: string };
 const go = async (cols: number, rows: number, key?: string): Promise<Run> => {
   const h = await createHarness([call("echo hi-from-confirm"), { text: "end" }]);
   hs.push(h);
-  const steps: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }, { until: "run this command?", after: 900 }];
+  const steps: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }, { until: "run this command?", after: 1500 }];
   steps.push(key === undefined ? { send: "n" } : { send: key }, key === undefined ? { until: "end", after: 300 } : { after: 1500 });
   steps.push({ after: 200, send: "/exit" }, { after: 300, send: "\r" });
   const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!, "--confirm"], cols, rows, timeoutMs: 30000, steps });
