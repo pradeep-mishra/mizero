@@ -120,6 +120,8 @@ test("path 4: the first Ctrl+O commits the 3 reasoning lines dim, indented 2, be
   expect(after.slice(0, a + 1)).toEqual(before.slice(0, a + 1));
   const at = ["R1:", "R2:", "R3:"].map((tag) => starts(after, tag));
   expect(at.every((i) => i > a)).toBe(true);
+  expect(after[a + 1]).toBe("");
+  expect(at[0]).toBe(a + 2);
   expect([...at].sort((x, y) => x - y)).toEqual(at);
   const added = bytes(A, A.marks[4], A.marks[5]);
   for (const tag of ["R1:", "R2:", "R3:"]) expect(new RegExp(`\\x1b\\[2m {2}${tag}`).test(added), tag).toBe(true);
@@ -137,9 +139,11 @@ test("path 4: a reasoning line wider than the window expands to rows that are al
   const ls = view(C, 4);
   const a = ls.indexOf("● answer");
   expect(a).toBeGreaterThanOrEqual(0);
+  expect(ls[a + 1]).toBe("");
+  expect(ls[a + 2]).not.toBe("");
   const want = long.replace(/ /g, "");
   const block: string[] = [];
-  for (let i = a + 1, got = ""; got.length < want.length && i < ls.length; i++) {
+  for (let i = a + 2, got = ""; got.length < want.length && i < ls.length; i++) {
     block.push(ls[i]);
     got += ls[i].replace(/ /g, "");
   }
