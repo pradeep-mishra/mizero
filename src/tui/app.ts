@@ -31,7 +31,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const openSession = async (resume?: string, model = options.model) => {
     session = await setup({ model, resume, keyLater: true });
     used = resume !== undefined ? Math.round(estimate(session.system, session.messages)) : 0;
-    if (options.confirm) session.approve = (command) => (abortController.signal.aborted ? Promise.resolve(true) : new Promise((resolve) => ((asking = { command, resolve }), draw())));
+    if (options.confirm) session.approve = (command) => (abortController.signal.aborted ? Promise.resolve(true) : new Promise((resolve) => ((asking = { command, resolve, at: Date.now() }), draw())));
   };
   try {
     await openSession(options.resume);
@@ -43,7 +43,8 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const queue: string[] = [];
   const input = createInput();
   let busy = false;
-  let asking: { command: string; resolve: (approved: boolean) => void } | undefined;
+  let asking: { command: string; resolve: (approved: boolean) => void; at: number } | undefined;
+  let skipped = false;
   let reasoning = "";
   let thought = "";
   let spinTick = 0;
@@ -83,12 +84,12 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const label = running ? `running ${running}` : retrying ? retrying : reasoning ? `thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens` : wrote ? "writing…" : "waiting for the model…";
     return pc.dim(cut(`${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
   };
+  const question = "run this command? [y/N]";
   const prompt = (width: number) => {
     if (!asking) return { lead: [] as string[], hint: [] as string[] };
-    const question = "run this command? [y/N]";
-    const hint = "enter or n refuses, esc aborts the turn";
-    if (stringWidth(`${question} ${hint}`) <= width) return { lead: [`${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim(hint)}`], hint: [] };
-    return { lead: [stringWidth(question) <= width ? `${pc.yellow("run this command?")} ${pc.bold("[y/N]")}` : pc.yellow(cut(question, width))], hint: [pc.dim(cut(hint, width))] };
+    const hint = "enter or n refuses, esc stops the turn";
+    if (stringWidth(`  ${question} ${hint}`) <= width) return { lead: [`  ${pc.yellow("run this command?")} ${pc.bold("[y/N]")} ${pc.dim(hint)}`], hint: [] };
+    return { lead: [stringWidth(`  ${question}`) <= width ? `  ${pc.yellow("run this command?")} ${pc.bold("[y/N]")}` : pc.yellow(cut(question, width))], hint: [pc.dim(cut(`  ${hint}`, width))] };
   };
   const strip = (extra = 0) => {
     const width = terminal.columns;
@@ -98,15 +99,18 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const activityRows = busy && !asking && room >= 2 ? ["", activity(width)] : [];
     const hintRows = room - activityRows.length >= 1 ? confirm.hint : [];
     const left = room - activityRows.length - hintRows.length;
+    const command = asking ? ["", ...wrapWords(escapeControls(asking.command), Math.max(1, width - 4)).map((row, index) => (index ? "    " : "  " + pc.dim(look.shellMark)) + row)] : [];
+    const commandShown = left > 0 ? command.slice(-left) : [];
     const live = markdown.push("", width).live;
     const content = live.length && gap ? ["", ...live] : live;
-    const shown = left > 0 ? content.slice(-left) : [];
-    const tailRows = [...confirm.lead, ...hintRows, ...activityRows];
+    const shown = left - commandShown.length > 0 ? content.slice(-(left - commandShown.length)) : [];
+    const tailRows = [...commandShown, ...confirm.lead, ...hintRows, ...activityRows];
     const base = shown.length + tailRows.length + rows.length + 3;
     const pad = Array<string>(Math.max(0, terminal.rows - renderer.shown() - extra - base)).fill("");
     const above = [...shown, ...pad, ...tailRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     if (asking && lines.length > terminal.rows) return { lines: lines.slice(0, terminal.rows), cursor: { row: 0, col: Math.min(width - 1, stringWidth(confirm.lead[0]!)) } };
+    if (asking) return { lines, cursor: { row: above.length - hintRows.length - 1, col: Math.min(width - 1, 2 + stringWidth(question)) } };
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
   const draw = () => {
@@ -185,7 +189,8 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     } else if (event.type === "tool_end") {
       running = "";
       Object.assign(calls.at(-1)!, { output: event.output, exit: event.exit, killed: event.killed });
-      if (event.output === "[refused by user]") run.pop();
+      if (event.output === "[refused by user]" || skipped) run.pop();
+      skipped = false;
     }
   };
   const exit = (code: number, reason: string, error = "") => {
@@ -242,11 +247,16 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   };
   const answer = (key: Key) => {
     const ask = asking!;
-    if (key.kind === "esc") abortController.abort();
-    else if (key.kind === "enter" || (key.kind === "text" && key.text === "n")) commit([pc.dim("  refused")]);
-    else if (!(key.kind === "text" && key.text === "y")) return;
+    if (Date.now() - ask.at < 300) return;
+    const refuse = key.kind === "enter" || (key.kind === "text" && key.text === "n");
+    if (key.kind === "esc") (abortController.abort(), (skipped = true));
+    else if (refuse) {
+      const tail = " · refused";
+      commit([pc.dim("  " + look.shellMark + cut(escapeControls(ask.command), terminal.columns - 4 - tail.length) + tail)]);
+      gap = true;
+    } else if (!(key.kind === "text" && key.text === "y")) return;
     asking = undefined;
-    ask.resolve(key.kind !== "enter" && !(key.kind === "text" && key.text === "n"));
+    ask.resolve(!refuse);
   };
   const expand = () => {
     const width = terminal.columns;
