@@ -32,7 +32,7 @@ const stepsA = [
   { after: 150, cols: 20 },
   { after: 150, cols: 300 },
   { after: 150, cols: 100, rows: 5 },
-  { after: 1000 },
+  { until: "out 77", after: 1000 },
   { after: 800 },
   { after: 300, send: "\x03" },
   { after: 300, send: "\x03" },

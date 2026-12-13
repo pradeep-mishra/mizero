@@ -583,3 +583,128 @@ test("pinning: committing past the reserved rows scrolls only committed rows int
     expect(s.lines.filter((l) => /^c\d\d$/.test(l))).toEqual(all);
   }
 });
+
+type ReflowRow = { c: string[]; soft: boolean };
+type ResizeStep = { at: number; cols: number; rows: number };
+
+function emulateResize(raw: string, end: number, sz: ResizeStep[]) {
+  let cols = sz[0].cols;
+  let rows = sz[0].rows;
+  let buf: ReflowRow[] = [{ c: [], soft: false }];
+  let top = 0;
+  let y = 0;
+  let x = 0;
+  let next = 1;
+  let off = 0;
+  const down = (soft: boolean) => {
+    y++;
+    buf[y] ??= { c: [], soft: false };
+    if (soft) buf[y].soft = true;
+    if (y - top >= rows) top++;
+  };
+  const reflow = (nc: number, nr: number) => {
+    const lines: { cells: (string | undefined)[]; n: number; cur?: number }[] = [];
+    buf.forEach((r, i) => {
+      if (!r.soft || !lines.length) lines.push({ cells: [], n: 0 });
+      const L = lines.at(-1)!;
+      L.cells.length = L.n * cols;
+      if (i === y) L.cur = L.n * cols + x;
+      L.cells.push(...Array.from({ length: r.c.length }, (_, j) => r.c[j]));
+      L.n++;
+    });
+    const nb: ReflowRow[] = [];
+    let ny = 0;
+    let nx = 0;
+    for (const L of lines) {
+      while (L.cells.length > (L.cur ?? 0) && [undefined, " "].includes(L.cells.at(-1))) L.cells.pop();
+      while (L.cur !== undefined && L.cells.length < L.cur) L.cells.push(" ");
+      nb.push({ c: [], soft: false });
+      L.cells.forEach((c, j) => {
+        if (c === "") return;
+        const w = stringWidth(c ?? " ") || 1;
+        if (nb.at(-1)!.c.length + w > nc) nb.push({ c: [], soft: true });
+        if (j === L.cur) [ny, nx] = [nb.length - 1, nb.at(-1)!.c.length];
+        nb.at(-1)!.c.push(c ?? " ");
+        if (w === 2) nb.at(-1)!.c.push("");
+      });
+      if (L.cur !== undefined && L.cur >= L.cells.length) [ny, nx] = [nb.length - 1, nb.at(-1)!.c.length];
+    }
+    buf = nb;
+    y = ny;
+    x = Math.min(nx, nc);
+    cols = nc;
+    rows = nr;
+    top = Math.max(0, Math.min(y, buf.length - rows));
+  };
+  for (const [t, params = "", cmd] of raw.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+    while (next < sz.length && sz[next].at <= off) {
+      reflow(sz[next].cols, sz[next].rows);
+      next++;
+    }
+    if (off >= end) break;
+    off += Buffer.byteLength(t);
+    const n = Number(params) || 1;
+    if (cmd && !["m", "h", "l"].includes(cmd)) x = Math.min(x, cols - 1);
+    if (cmd === "A") y = Math.max(top, y - n);
+    else if (cmd === "B") for (let i = 0; i < n && y < top + rows - 1; i++) down(false);
+    else if (cmd === "C") x = Math.min(cols - 1, x + n);
+    else if (cmd === "D") x = Math.max(0, x - n);
+    else if (cmd === "G") x = Math.min(cols - 1, n - 1);
+    else if (cmd === "K") buf[y].c.length = params === "2" ? 0 : Math.min(x, buf[y].c.length);
+    else if (cmd === "J") {
+      buf[y].c.length = Math.min(x, buf[y].c.length);
+      buf.length = y + 1;
+    } else if (cmd === "L") {
+      for (let i = 0; i < n; i++) buf.splice(y, 0, { c: [], soft: false });
+      if (buf.length > top + rows) buf.length = top + rows;
+    } else if (cmd === "M") {
+      buf.splice(y, n);
+      buf[y] ??= { c: [], soft: false };
+    } else if (cmd) continue;
+    else if (t === "\r") x = 0;
+    else if (t === "\n") down(false);
+    else if (t === "\b") x = Math.max(0, x - 1);
+    else {
+      const w = stringWidth(t);
+      if (!w) continue;
+      if (x + w > cols) {
+        x = 0;
+        down(true);
+      }
+      buf[y].c[x] = t;
+      if (w === 2) buf[y].c[x + 1] = "";
+      x += w;
+    }
+  }
+  for (; next < sz.length; next++) reflow(sz[next].cols, sz[next].rows);
+  return { lines: buf.map((r) => Array.from(r.c, (c) => c ?? " ").join("").trimEnd()), cols, rows, top };
+}
+
+const raceLine = (n: number, len = 71) => `  r${String(n).padStart(2, "0")} ${"x".repeat(len)}`;
+const raceStrip = (cols: number, content: string[], total = 30) => [...content, ...Array(total - content.length - 8).fill(""), "spin", "─".repeat(cols), "❯ a1", "  a2", "  a3", "─".repeat(cols), "status"];
+test("a commit frame painted at 140 that lands after a narrowing to 60 does not lose committed rows on the next redraw", () => {
+  let columns = 140;
+  let raw = "";
+  let resizeOnWrite = false;
+  const sizes = [{ at: 0, cols: 140, rows: 30 }];
+  const out = {
+    get columns() { return columns; },
+    rows: 30,
+    write(text: string) {
+      if (resizeOnWrite) {
+        resizeOnWrite = false;
+        columns = 60;
+        sizes.push({ at: Buffer.byteLength(raw), cols: 60, rows: 30 });
+      }
+      raw += text;
+    },
+  };
+  const r = createRenderer(out);
+  r.commit([raceLine(1), raceLine(2)], raceStrip(140, [raceLine(3, 33)], 28), { row: 22, col: 4 });
+  resizeOnWrite = true;
+  r.commit([raceLine(3), raceLine(4), raceLine(5)], raceStrip(140, [raceLine(6, 33)], 25), { row: 19, col: 4 });
+  r.setLive(raceStrip(60, [raceLine(6, 33)], 25), { row: 19, col: 4 });
+  const v = emulateResize(raw, Buffer.byteLength(raw), sizes);
+  const nums = v.lines.flatMap((l) => (/^  r(\d\d)/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
+  expect(nums.filter((k, j) => k !== nums[j - 1])).toEqual([1, 2, 3, 4, 5, 6]);
+});
