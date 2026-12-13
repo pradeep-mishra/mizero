@@ -256,7 +256,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       const tail = call.output === undefined ? undefined : lines.pop();
       while (lines.at(-1) === "") lines.pop();
       wrapWords(escapeControls(call.command), width - 4).forEach((row, index) => rows.push("  " + (index ? "  " : pc.dim(look.shellMark)) + row));
-      for (const line of lines) wrapWords(escapeControls(line), width - 4).forEach((row, index) => rows.push("  " + (index ? look.wrapped : look.gutter) + pc.dim(row)));
+      for (const line of lines) wrapWords(escapeControls(line), width - 4, true).forEach((row, index) => rows.push("  " + (index ? look.wrapped : look.gutter) + pc.dim(row)));
       if (tail) rows.push("  " + pc.dim(look.corner) + (!call.killed && call.exit !== 0 && call.exit !== null ? look.red(tail) : pc.dim(tail)));
     }
     thought = "";

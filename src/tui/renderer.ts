@@ -91,7 +91,7 @@ export function settle(rows: string[]) {
   });
 }
 
-export function wrapWords(text: string, width: number) {
+export function wrapWords(text: string, width: number, keepPaths = false) {
   const rows: string[] = [];
   let line = "";
   let used = 0;
@@ -113,6 +113,12 @@ export function wrapWords(text: string, width: number) {
     spaces = 1;
     if (size > width) {
       if (used) rows.push(line);
+      if (keepPaths && word.includes("/")) {
+        rows.push(word);
+        line = "";
+        used = 0;
+        continue;
+      }
       const parts = wrap(word, width);
       rows.push(...parts.slice(0, -1));
       line = parts.at(-1)!;
