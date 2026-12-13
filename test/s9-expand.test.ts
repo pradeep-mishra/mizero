@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -17,9 +17,10 @@ const cols = 100;
 const rows = 46;
 const ctrlO = "\x0f";
 const thinking = "Plan: read the parser first, then run the failing test.";
-const wordsLine = Array.from({ length: 22 }, (_, i) => `word${String(i).padStart(2, "0")}xx`).join(" ");
+const wordsLine = Array.from({ length: 20 }, (_, i) => `word${String(i).padStart(2, "0")}xx`).join(" ");
 const longPath = `/${"p".repeat(119)}`;
-const printer = `printf '%s\\n' 'short row' '${wordsLine}' '${longPath}'`;
+const printer = "cat rows.txt";
+const fillRows = (h: H) => writeFileSync(join(h.work, "rows.txt"), `short row\n${wordsLine}\n${longPath}\n`);
 const start: Spec[] = [{ until: "❯ ", after: 400 }, { send: "go" }, { after: 300, send: "\r" }];
 const finish: Spec[] = [{ after: 300, send: "/exit" }, { after: 300, send: "\r" }];
 const wait: Spec = { until: "zzanswer", after: 600 };
@@ -45,8 +46,8 @@ let going: Run;
 let empty: Run;
 
 beforeAll(async () => {
-  two = await go(twoCalls(), [...start, wait, { send: ctrlO, after: 100 }, { after: 700 }, { send: ctrlO }, { after: 500 }, ...finish]);
-  triple = await go(twoCalls(), [...start, wait, { send: ctrlO }, { send: ctrlO }, { send: ctrlO }, { after: 800 }, ...finish]);
+  two = await go(twoCalls(), [...start, wait, { send: ctrlO, after: 100 }, { after: 700 }, { send: ctrlO }, { after: 500 }, ...finish], fillRows);
+  triple = await go(twoCalls(), [...start, wait, { send: ctrlO }, { send: ctrlO }, { send: ctrlO }, { after: 800 }, ...finish], fillRows);
   const slow: Step = {};
   const noReasoning = await createHarness([slow, { text: "zzanswer" }]);
   hs.push(noReasoning);

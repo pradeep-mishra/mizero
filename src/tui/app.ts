@@ -52,6 +52,9 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   let retrying = "";
   let running = "";
   let run: Class[] = [];
+  type Call = { command: string; output?: string; exit?: number | string | null; killed?: boolean };
+  let calls: Call[] = [];
+  let finished: Call[] = [];
   let markdown = createMarkdown();
   const cut = (text: string, width: number) => {
     if (stringWidth(text) <= width) return text;
@@ -131,6 +134,8 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const counts = new Map<Class, number>();
     for (const kind of run) counts.set(kind, (counts.get(kind) ?? 0) + 1);
     run = [];
+    if (calls.length) finished = calls;
+    calls = [];
     if (!counts.size) return;
     const text = [...counts].map(([kind, n]) => `${classes[kind][0]} ${n} ${classes[kind][1]}${n === 1 ? "" : "s"}`).join(", ");
     const rows = wrapWords(text[0]!.toUpperCase() + text.slice(1), Math.max(8, terminal.columns - 2));
@@ -176,8 +181,10 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       flush();
       running = escapeControls(event.command.split("\n")[0]!);
       if (!abortController.signal.aborted) run.push(classify(event.command));
+      calls.push({ command: event.command });
     } else if (event.type === "tool_end") {
       running = "";
+      Object.assign(calls.at(-1)!, { output: event.output, exit: event.exit, killed: event.killed });
       if (event.output === "[refused by user]") run.pop();
     }
   };
@@ -241,6 +248,21 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     asking = undefined;
     ask.resolve(key.kind !== "enter" && !(key.kind === "text" && key.text === "n"));
   };
+  const expand = () => {
+    const width = terminal.columns;
+    const rows = thought.split("\n").flatMap((line) => wrap(escapeControls(line), width - 2).map((row) => pc.dim("  " + row)));
+    for (const call of finished) {
+      const lines = call.output?.split("\n") ?? [];
+      const tail = call.output === undefined ? undefined : lines.pop();
+      while (lines.at(-1) === "") lines.pop();
+      wrapWords(escapeControls(call.command), width - 4).forEach((row, index) => rows.push("  " + (index ? "  " : pc.dim(look.shellMark)) + row));
+      for (const line of lines) wrapWords(escapeControls(line), width - 4).forEach((row, index) => rows.push("  " + (index ? look.wrapped : look.gutter) + pc.dim(row)));
+      if (tail) rows.push("  " + pc.dim(look.corner) + (!call.killed && call.exit !== 0 && call.exit !== null ? look.red(tail) : pc.dim(tail)));
+    }
+    thought = "";
+    finished = [];
+    if (rows.length) commit(rows);
+  };
   const onKey = (key: Key) => {
     if (key.kind === "ctrl-c") {
       if (!input.text) return exit(0, busy ? "aborted" : "done");
@@ -256,8 +278,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     else if (key.kind === "down") input.down();
     else if (key.kind === "esc") busy && abortController.abort();
     else if (key.kind === "ctrl-o") {
-      if (thought) commit(thought.split("\n").flatMap((line) => wrap(escapeControls(line), terminal.columns - 2).map((row) => pc.dim("  " + row))));
-      thought = "";
+      if (!busy) expand();
     } else if (input.text === "/exit") return exit(0, busy ? "aborted" : "done");
     else if (input.text) {
       queue.push(input.take());
