@@ -17,7 +17,9 @@
   ],
   "scripts": {
     "build": "tsup",
-    "verify": "npm run build && node test/verify.mjs"
+    "verify": "npm run build && node test/verify.mjs",
+    "link": "npm run build && npm link",
+    "unlink": "npm unlink -g mizero"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
