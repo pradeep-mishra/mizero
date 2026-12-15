@@ -1,6 +1,6 @@
 import stringWidth from "string-width";
 import { escapeControls } from "./markdown";
-import { look, wrap } from "./renderer";
+import { look } from "./renderer";
 
 const segmenter = new Intl.Segmenter();
 const split = (text: string) => Array.from(segmenter.segment(text), (part) => part.segment);
@@ -11,14 +11,14 @@ export function createInput() {
   let draft = "";
   let historyIndex = -1;
   const history: string[] = [];
-  let wanted: number | undefined;
+  let wantedColumn: number | undefined;
   let anchor: number | undefined;
   const range = () => (anchor === undefined || anchor === cursor ? undefined : ([Math.min(anchor, cursor), Math.max(anchor, cursor)] as const));
   const removeSelection = () => {
     const selected = range();
     anchor = undefined;
     if (!selected) return false;
-    wanted = undefined;
+    wantedColumn = undefined;
     const graphemes = split(text);
     graphemes.splice(selected[0], selected[1] - selected[0]);
     text = graphemes.join("");
@@ -31,23 +31,30 @@ export function createInput() {
     const selected = range();
     const total = split(text).length;
     let base = 0;
+    const columns = Math.max(1, width - 2);
     text.split("\n").forEach((line, index) => {
-      const graphemes = split(line);
+      const parts: string[][] = [[]];
+      let used = 0;
+      for (const grapheme of split(line)) {
+        const size = stringWidth(escapeControls(grapheme));
+        if (used + size > columns && parts.at(-1)!.length) (parts.push([]), (used = 0));
+        parts.at(-1)!.push(grapheme);
+        used += size;
+      }
       let from = 0;
-      const wrapped = wrap(escapeControls(line), Math.max(1, width - 2));
-      wrapped.forEach((row, part) => {
-        let to = from;
-        for (let used = 0; to < graphemes.length && used < row.length; ) used += escapeControls(graphemes[to++]!).length;
-        const last = part === wrapped.length - 1;
-        const shown = graphemes.slice(from, to).map((grapheme, offset) => {
+      parts.forEach((graphemes, part) => {
+        const first = base + from;
+        const shown = graphemes.map((grapheme, offset) => {
           const escaped = escapeControls(grapheme);
-          return selected && base + from + offset >= selected[0] && base + from + offset < selected[1] ? look.reverse(escaped) : escaped;
+          return selected && first + offset >= selected[0] && first + offset < selected[1] ? look.reverse(escaped) : escaped;
         });
-        const newline = last && selected && base + to >= selected[0] && base + to < selected[1] && base + to < total ? look.reverse(" ") : "";
-        rows.push({ text: (index || part ? "  " : look.prompt) + shown.join("") + newline, from: base + from, to: base + to, last, graphemes: graphemes.slice(from, to) });
-        from = to;
+        const to = first + graphemes.length;
+        const last = part === parts.length - 1;
+        const newline = last && selected && to >= selected[0] && to < selected[1] && to < total && stringWidth(escapeControls(graphemes.join(""))) < columns ? look.reverse(" ") : "";
+        rows.push({ text: (index || part ? "  " : look.prompt) + shown.join("") + newline, from: first, to, last, graphemes });
+        from += graphemes.length;
       });
-      base += graphemes.length + 1;
+      base += from + 1;
     });
     const end = rows.at(-1)!;
     if (stringWidth(end.text) >= width) {
@@ -70,20 +77,20 @@ export function createInput() {
       if (extend) cursor = step < 0 ? 0 : split(text).length;
       return extend;
     }
-    wanted ??= here.col;
+    wantedColumn ??= here.col;
     let count = 0;
-    while (count < target.graphemes.length - (target.last ? 0 : 1) && 2 + width(target.graphemes.slice(0, count + 1)) <= wanted) count++;
+    while (count < target.graphemes.length - (target.last ? 0 : 1) && 2 + width(target.graphemes.slice(0, count + 1)) <= wantedColumn) count++;
     cursor = target.from + count;
     return true;
   };
   const recall = (value: string) => {
-    wanted = undefined;
+    wantedColumn = undefined;
     anchor = undefined;
     text = value;
     cursor = split(value).length;
   };
   const remove = (from: number) => {
-    wanted = undefined;
+    wantedColumn = undefined;
     const graphemes = split(text);
     graphemes.splice(from, 1);
     text = graphemes.join("");
@@ -94,7 +101,7 @@ export function createInput() {
     },
     insert(value: string) {
       removeSelection();
-      wanted = undefined;
+      wantedColumn = undefined;
       const graphemes = split(text);
       const before = graphemes.slice(0, cursor).join("") + value;
       text = before + graphemes.slice(cursor).join("");
@@ -109,26 +116,26 @@ export function createInput() {
       remove(cursor);
     },
     left() {
-      wanted = undefined;
+      wantedColumn = undefined;
       const selected = range();
       anchor = undefined;
       cursor = selected ? selected[0] : Math.max(0, cursor - 1);
     },
     right() {
-      wanted = undefined;
+      wantedColumn = undefined;
       const selected = range();
       anchor = undefined;
       cursor = selected ? selected[1] : Math.min(split(text).length, cursor + 1);
     },
     clear() {
-      wanted = undefined;
+      wantedColumn = undefined;
       anchor = undefined;
       text = "";
       cursor = 0;
       historyIndex = -1;
     },
     take() {
-      wanted = undefined;
+      wantedColumn = undefined;
       anchor = undefined;
       const taken = text;
       history.unshift(taken);
@@ -153,12 +160,12 @@ export function createInput() {
       return vertical(width, 1, extend);
     },
     selectLeft() {
-      wanted = undefined;
+      wantedColumn = undefined;
       anchor ??= cursor;
       cursor = Math.max(0, cursor - 1);
     },
     selectRight() {
-      wanted = undefined;
+      wantedColumn = undefined;
       anchor ??= cursor;
       cursor = Math.min(split(text).length, cursor + 1);
     },

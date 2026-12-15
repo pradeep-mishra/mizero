@@ -131,8 +131,10 @@ Keys:
 | Key | Does |
 |---|---|
 | Enter | Send. Text sent during a turn is queued and runs when the turn ends. |
-| Alt+Enter | New line. |
-| Up / Down | Walk input history. |
+| Alt+Enter, Shift+Enter, Ctrl+J | New line at the cursor. In Terminal.app Shift+Enter sends like Enter, so use Ctrl+J there (Alt+Enter only with "Use Option as Meta key" on). |
+| Left / Right / Up / Down | Move the cursor. Up on the first row and Down on the last walk input history. |
+| Delete | Remove the character at the cursor. |
+| Shift+Left / Right / Up / Down | Select. Backspace or Delete removes the selection; typing or paste replaces it; a plain arrow clears it. |
 | Paste | Arrives as one block, newlines kept. |
 | Esc | Stop the running turn and kill its command. |
 | Ctrl+C | Clear the input. On empty input, exit. |
