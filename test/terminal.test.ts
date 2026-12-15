@@ -87,6 +87,31 @@ describe("decode", () => {
     expect(await decode("\x1b[200~a\x1b[b[\x1b[201~")).toEqual(done({ kind: "paste", text: "a\x1b[b[" }));
   });
 
+  test("t4: Shift+Enter in both encodings is one shift-enter key", async () => {
+    const shiftEnter = { kind: "shift-enter" };
+    expect(await decode("\x1b[13;2u")).toEqual(done(shiftEnter));
+    expect(await decode("\x1b[27;2;13~")).toEqual(done(shiftEnter));
+    expect(await decode("a\x1b[13;2ub\x1b[27;2;13~c")).toEqual(done(t("a"), shiftEnter, t("b"), shiftEnter, t("c")));
+  });
+
+  test("t4: Home and End give nothing", async () => {
+    expect(await decode("\x1b[H")).toEqual(done());
+    expect(await decode("\x1b[F")).toEqual(done());
+  });
+
+  test("t4: Option+Left and Option+Right (ESC b, ESC f) give no key and no text", async () => {
+    expect(await decode("\x1bb")).toEqual(done());
+    expect(await decode("\x1bf")).toEqual(done());
+    expect(await decode("x\x1bby\x1bfz")).toEqual(done(t("x"), t("y"), t("z")));
+  });
+
+  test("t4: keys a terminal re-encodes under modifyOtherKeys still work: Alt+Enter, Ctrl+J, Ctrl+C, Ctrl+O", async () => {
+    const altEnter = { kind: "alt-enter" };
+    for (const text of ["\x1b[27;3;13~", "\x1b[13;3u", "\x1b[27;5;106~", "\x1b[106;5u"]) expect([text, await decode(text)]).toEqual([text, done(altEnter)]);
+    for (const text of ["\x1b[27;5;99~", "\x1b[99;5u"]) expect([text, await decode(text)]).toEqual([text, done(ctrlC)]);
+    for (const text of ["\x1b[27;5;111~", "\x1b[111;5u"]) expect([text, await decode(text)]).toEqual([text, done({ kind: "ctrl-o" })]);
+  });
+
   test("t6: a lone ESC is held as unfinished rest with no key", async () => {
     expect(await decode("\x1b")).toEqual({ keys: [], rest: "\x1b" });
     expect(await decode("ab\x1b")).toEqual({ keys: [t("ab")], rest: "\x1b" });

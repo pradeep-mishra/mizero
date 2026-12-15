@@ -45,6 +45,16 @@ test("no recording holds the alternate screen or a mouse mode", () => {
   for (const r of [colour, plain, quit]) for (const mode of ["?1049h", "?1000h", "?1002h", "?1003h", "?1006h"]) expect(r.stdout).not.toContain(`\x1b[${mode}`);
 });
 
+test("modifyOtherKeys is set once before the first prompt and reset last at exit, in every interactive recording", () => {
+  for (const r of [colour, plain, quit]) {
+    expect(r.stdout.split("\x1b[>4;1m").length - 1).toBe(1);
+    expect(r.stdout.indexOf("\x1b[>4;1m")).toBeLessThan(r.stdout.indexOf("❯"));
+  }
+  const tail = quit.stdout.slice(quit.stdout.indexOf("\x1b[>4;0m") + "\x1b[>4;0m".length);
+  expect(quit.stdout.split("\x1b[>4;0m").length - 1).toBe(1);
+  expect(tail).toMatch(/^(\x1b\[\?[\d;]+[hl])*$/);
+});
+
 test("under NO_COLOR=1 no SGR code is written and the bar row still starts with ❯ at column 0", () => {
   expect(plain.stdout).not.toMatch(/\x1b\[[\d;]*m/);
   const v = screen(Buffer.from(plain.stdout).toString(), 100, 30);
