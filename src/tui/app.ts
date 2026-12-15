@@ -148,7 +148,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     gap = true;
   };
   const commitThought = () => {
-    if (reasoning) commit([pc.dim(`  thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
+    if (reasoning) commit([pc.dim(cut(`  thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`, terminal.columns))]);
     if (reasoning) thought = reasoning;
     if (reasoning) gap = true;
     reasoning = "";

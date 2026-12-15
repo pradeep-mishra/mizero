@@ -62,6 +62,7 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
   process.stdin.setRawMode(true);
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", read);
+  process.stdin.on("end", () => process.emit("SIGHUP"));
   process.stdin.resume();
   out.on("resize", onResize);
   out.on("error", (error: NodeJS.ErrnoException) => {
@@ -86,7 +87,9 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
       clearTimeout(timer);
       process.stdin.off("data", read);
       out.off("resize", onResize);
-      process.stdin.setRawMode(false);
+      try {
+        process.stdin.setRawMode(false);
+      } catch {}
       process.stdin.pause();
       out.write((out.isTTY ? "\x1b[>4;0m" : "") + "\x1b[?2004l\x1b[?25h");
     },

@@ -426,7 +426,7 @@ const initialF = { at: 0, cols: 160, rows: 30 };
 
 test("a narrowing from 160 to 50 columns right after r060 of a 15 ms stream leaves no activity row, one strip and no gap in the reply", () => {
   expect([F.marks.length, F.exit]).toEqual([stepsF.length, 0]);
-  const v = view(F, initialF);
+  const v = view(F, initialF, stepsF.length - 2);
   expect(v.cols).toBe(50);
   expect(v.lines.filter((l) => /[⠀-⣿]/u.test(l)), JSON.stringify(v.lines.slice(-14))).toEqual([]);
   expectStripOnceAndLast(v.lines, 50, "160 to 50");
