@@ -286,7 +286,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
       if (channels) setBackground(0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!);
     } else if (asking) answer(key);
     else if (key.kind === "text" || key.kind === "paste") input.insert(key.text);
-    else if (key.kind === "alt-enter") input.insert("\n");
+    else if (key.kind === "alt-enter" || key.kind === "shift-enter") input.insert("\n");
     else if (key.kind === "backspace") input.backspace();
     else if (key.kind === "delete") input.delete();
     else if (key.kind === "left") input.left();

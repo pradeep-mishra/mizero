@@ -55,6 +55,12 @@ test("reverseCells follows erase and cursor moves and leaves screen unchanged", 
   expect(screen(bytes, 6, 3)).toEqual({ lines: ["aZ"], cursor: { row: 0, col: 2 }, cursorVisible: true, scrollback: 0 });
 });
 
+test("screen and reverseCells swallow a CSI with the > prefix and never read it as SGR", () => {
+  expect(screen("a\x1b[>4;1mb\x1b[>4;0m", 10, 5)).toEqual({ lines: ["ab"], cursor: { row: 0, col: 2 }, cursorVisible: true, scrollback: 0 });
+  const cells = reverseCells("\x1b[7ma\x1b[>4;0mb\x1b[27mc", 10, 5);
+  expect(cells[0]!.slice(0, 3)).toEqual([true, true, false]);
+});
+
 test("drive runs bash in a pty, resizes it and reads the termios state after exit", async () => {
   const h = await harness();
   const r = await drive(h, {

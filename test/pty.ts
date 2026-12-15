@@ -27,7 +27,7 @@ function emulate(bytes: string, cols: number, rows: number) {
     flags[y] ??= [];
     if (y - top >= rows) top++;
   };
-  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
     const xe = Math.min(x, cols - 1);
     if (cmd === "A") y = Math.max(top, y - n);
@@ -54,7 +54,7 @@ function emulate(bytes: string, cols: number, rows: number) {
       flags.length = y + 1;
       if (flags[y]) flags[y].length = Math.min(flags[y].length, buf[y].length);
     } else if (cmd === "m") {
-      for (const code of params === "" ? ["0"] : params.split(";")) {
+      if (!params.startsWith(">")) for (const code of params === "" ? ["0"] : params.split(";")) {
         if (code === "7") reverse = true;
         else if (code === "27" || code === "0") reverse = false;
       }

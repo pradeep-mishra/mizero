@@ -1,6 +1,6 @@
 import pc from "picocolors";
 
-export type Key = { kind: "text" | "paste" | "osc"; text: string } | { kind: "enter" | "backspace" | "ctrl-c" | "ctrl-o" | "alt-enter" | "up" | "down" | "left" | "right" | "delete" | "shift-left" | "shift-right" | "shift-up" | "shift-down" | "esc" };
+export type Key = { kind: "text" | "paste" | "osc"; text: string } | { kind: "enter" | "backspace" | "ctrl-c" | "ctrl-o" | "alt-enter" | "up" | "down" | "left" | "right" | "delete" | "shift-left" | "shift-right" | "shift-up" | "shift-down" | "shift-enter" | "esc" };
 
 const named: Record<string, Key> = {
   "\r": { kind: "enter" },
@@ -22,11 +22,21 @@ const named: Record<string, Key> = {
   "\x1b[1;2B": { kind: "shift-down" },
   "\x1b[1;2C": { kind: "shift-right" },
   "\x1b[1;2D": { kind: "shift-left" },
+  "\x1b[13;2u": { kind: "shift-enter" },
+  "\x1b[27;2;13~": { kind: "shift-enter" },
+  "\x1b[13;3u": { kind: "alt-enter" },
+  "\x1b[27;3;13~": { kind: "alt-enter" },
+  "\x1b[106;5u": { kind: "alt-enter" },
+  "\x1b[27;5;106~": { kind: "alt-enter" },
+  "\x1b[99;5u": { kind: "ctrl-c" },
+  "\x1b[27;5;99~": { kind: "ctrl-c" },
+  "\x1b[111;5u": { kind: "ctrl-o" },
+  "\x1b[27;5;111~": { kind: "ctrl-o" },
 };
 
 export function decode(input: string) {
   const keys: Key[] = [];
-  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O|\](?:1(?:1(?:;(?:r(?:g(?:b(?::[0-9a-fA-F/]*\x1b?)?)?)?)?)?)?)?)?)$|(\x1b\]11;rgb:[0-9a-fA-F/]*(?:\x07|\x1b\\))|\x1b\r|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
+  const pattern = /\x1b\[200~([\s\S]*?)\x1b\[201~|(\x1b\[200~[\s\S]*|\x1b(?:\[[0-?]*[ -/]*|O|\](?:1(?:1(?:;(?:r(?:g(?:b(?::[0-9a-fA-F/]*\x1b?)?)?)?)?)?)?)?)?)$|(\x1b\]11;rgb:[0-9a-fA-F/]*(?:\x07|\x1b\\))|\x1b\r|\x1b[bf]|\x1b(?:\[[0-?]*[ -/]*[@-~]|O.)?|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f\x1b]+/g;
   for (const match of input.matchAll(pattern)) {
     const [part, paste, open, osc] = match;
     if (paste !== undefined) keys.push({ kind: "paste", text: paste.replace(/\r\n?/g, "\n") });
@@ -54,7 +64,7 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
   process.stdin.on("data", read);
   process.stdin.resume();
   out.on("resize", onResize);
-  out.write("\x1b[?2004h" + (pc.isColorSupported ? "\x1b]11;?\x07" : ""));
+  out.write("\x1b[?2004h" + (out.isTTY ? "\x1b[>4;1m" : "") + (pc.isColorSupported ? "\x1b]11;?\x07" : ""));
   const size = () => {
     const dimensions = [out.columns, out.rows];
     (out as unknown as { _handle: { getWindowSize(dimensions: number[]): number } })._handle.getWindowSize(dimensions);
@@ -74,7 +84,7 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
       out.off("resize", onResize);
       process.stdin.setRawMode(false);
       process.stdin.pause();
-      out.write("\x1b[?2004l\x1b[?25h");
+      out.write((out.isTTY ? "\x1b[>4;0m" : "") + "\x1b[?2004l\x1b[?25h");
     },
   };
 }
