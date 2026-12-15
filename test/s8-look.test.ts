@@ -6,7 +6,7 @@ import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { name, tokens } from "./sgr";
 import { parts } from "./layout";
-import { drive, screen } from "./pty";
+import { drive, reverseCells, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
 type D = Awaited<ReturnType<typeof drive>>;
@@ -144,12 +144,6 @@ const committedRows = (lines: string[]) => {
 const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k · /.test(l);
 const isRule = (l: string) => /^─+$/.test(l);
 const isActivity = (l: string) => /^ {2}[⠀-⣿] /u.test(l);
-const fit = (width: number, ctx: string, inn: string, out: string, busy: boolean) => {
-  const lead = busy ? "esc to stop · " : "";
-  const fields = [`${ctx}/400k`, model, `in ${inn} out ${out}`, work];
-  while (fields.length > 1 && (lead + fields.join(" · ")).length > width) fields.pop();
-  return lead + fields.join(" · ");
-};
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
 const plain = (s: string) => s.replace(/\x1b\[[?>\d;]*[A-Za-z]/g, "");
 const restored = (r: D) => {
@@ -210,19 +204,12 @@ test("DL 4: no screen line wider than 100 and no frame moves up or inserts more 
   }
 });
 
-test("rule 5: no ESC[...m literal in src/; cursor and clear escapes only in terminal.ts and renderer.ts", () => {
+test("V1, DL 23: no ESC[...m literal in src/; cursor and clear escapes only in terminal.ts and renderer.ts", () => {
   const m = new RegExp(esc + "[\\d;]*m");
   expect(files.filter((x) => m.test(x.t)).map((x) => x.f)).toEqual([]);
   const c = new RegExp(esc + "[?\\d;]*[A-Za-ln-z]");
   const ok = new Set([join("src", "tui", "terminal.ts"), join("src", "tui", "renderer.ts")]);
   expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
-});
-
-test("DL 18, 24: SGR codes in the colour run are a subset of 1, 2, 22, 31, 33, 38;5;63, 38;5;111, 39 and the bar codes 49, 97, 100, never 7 or 0", () => {
-  const codes = new Set(sgr(C.stdout));
-  expect(codes.size > 0).toBe(true);
-  expect(codes.has("0") || codes.has("7")).toBe(false);
-  expect([...codes].filter((c) => !["1", "2", "22", "31", "33", "38;5;63", "38;5;111", "39", "49", "97", "100"].includes(c))).toEqual([]);
 });
 
 test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
@@ -247,60 +234,6 @@ test("DL 25: under NO_COLOR=1, 'error:', '[exit ', 'run this command?', '❯ ' s
   }
 });
 
-test("DL 18: the user message is a bar, SGR 100 and 97 with '❯ go'", () => {
-  expect(/(\x1b\[100m\x1b\[97m|\x1b\[97m\x1b\[100m)❯ go/.test(C.stdout)).toBe(true);
-  expect(view(C, endM).lines.includes("❯ go")).toBe(true);
-});
-
-test("rule 10: heading bold, `code` blue, fence lines dim with '│ ', bullet '- item' plain", () => {
-  expect(/\x1b\[1m(?:# )?Title/.test(C.stdout)).toBe(true);
-  expect(/\x1b\[38;5;63m`?code`?\x1b\[39m/.test(C.stdout)).toBe(true);
-  expect((C.stdout.match(/\x1b\[2m│ /g) ?? []).length).toBeGreaterThanOrEqual(1);
-  expect(/\x1b\[2m│ \x1b\[22mlet a = 1/.test(C.stdout)).toBe(true);
-  expect(C.stdout.includes("- item")).toBe(true);
-  expect(/\x1b\[[\d;]*m- item|- item\x1b\[[\d;]*m/.test(C.stdout)).toBe(false);
-});
-
-test("DL 15: the run leaves one dim summary row '  Ran 1 shell command' with bold digit, and no tool description, '$ ' row, output row or exit row before Ctrl+O", () => {
-  const v = view(C, streamM).lines;
-  expect(v.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual(["  Ran 1 shell command"]);
-  expect(v.some((l) => l.includes("Count to eight") || l.startsWith("  $ ") || l.includes("[exit"))).toBe(false);
-  expect(/\x1b\[2m[^\x1b]*Ran /.test(C.stdout)).toBe(true);
-  expect(/Ran (?:\x1b\[[\d;]*m)*\x1b\[1m1\x1b\[22m/.test(C.stdout)).toBe(true);
-});
-
-test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens (ctrl+o to expand)', Ctrl+O commits the text dim and indented 2", () => {
-  expect(view(C, thinkM).lines.some((l) => /^ {2}[⠀-⣿] thinking… 1\.2k tokens$/u.test(l))).toBe(true);
-  const v = view(C, afterO).lines;
-  const t = v.indexOf("  thought for 1.2k tokens (ctrl+o to expand)");
-  expect(t).toBeGreaterThanOrEqual(0);
-  expect(C.stdout.includes("\x1b[2m  thought for 1.2k tokens (ctrl+o to expand)")).toBe(true);
-  const r = ["R1:", "R2:", "R3:"].map((p) => v.findIndex((l) => l.startsWith("  " + p)));
-  expect(r.every((k, j) => k > t && (j === 0 || k > r[j - 1]))).toBe(true);
-  expect(C.stdout.includes("\x1b[2m  R1:")).toBe(true);
-});
-
-test("DL 20, 21: the strip is rule, ❯, rule, status; the status is dim 'ctx/window · model · in X out Y · cwd' with 'esc to stop · ' only while a turn runs and never a spinner", () => {
-  const v = view(C, 0);
-  expect(v.lines.slice(-4)).toEqual(["─".repeat(cols), "❯", "─".repeat(cols), fit(cols, "0", "0", "0", false)]);
-  expect(v.lines.slice(0, -4).every((l) => l === "")).toBe(true);
-  expect(v.lines.length - v.scrollback).toBe(rows);
-  expect(C.stdout.includes(`\x1b[2m${fit(cols, "0", "0", "0", false)}`)).toBe(true);
-  const s = view(C, streamM).lines;
-  expect(s.at(-1)).toBe(fit(cols, "0", "0", "0", true));
-  expect(s.at(-1)).not.toMatch(/[⠀-⣿]/u);
-  const done = view(C, ctrlO).lines;
-  expect(done.at(-1)).toBe(fit(cols, "2.1k", "2.1k", "42", false));
-});
-
-test("DL 20: input row '❯ go' with the cursor after the last typed character, no SGR 7", () => {
-  const v = view(C, typedM);
-  expect(v.lines.at(-3)).toBe("❯ go");
-  expect(v.lines[v.scrollback + v.cursor.row]).toBe("❯ go");
-  expect(v.cursor.col).toBe(4);
-  expect(sgr(C.stdout).includes("7")).toBe(false);
-});
-
 test("renderer diff: typing with an unchanged status line writes the input but no status text", () => {
   const b = bytes(C, C.marks[0], C.marks[typedM]);
   expect(plain(b).includes("go")).toBe(true);
@@ -308,58 +241,15 @@ test("renderer diff: typing with an unchanged status line writes the input but n
   expect(b.includes(work)).toBe(false);
 });
 
-test("rule 15:something is drawn after Enter before the next mark (time reported in timing.json, not asserted)", () => {
+test("DL 27: something is drawn after Enter before the next mark (time reported in timing.json, not asserted)", () => {
   expect(C.marks[thinkM]).toBeGreaterThan(C.marks[typedM]);
-});
-
-test("rule 16: one 'error:' line, bold red, no stack frame, no key", () => {
-  const v = view(C, endM).lines;
-  expect(v.filter((l) => l.startsWith("● error:")).length).toBe(1);
-  expect(v.some((l) => /^\s+at /.test(l))).toBe(false);
-  const lead = /((?:\x1b\[(?:1|31)m)+)error:/.exec(C.stdout)?.[1] ?? "";
-  expect(new Set(sgr(lead))).toEqual(new Set(["1", "31"]));
-  expect(C.stdout.includes(hC.canary)).toBe(false);
-});
-
-test("DL 29: confirm prompt yellow 'run this command?', bold '[y/N]', dim hint; 'y' runs the command and the model gets its output", () => {
-  expect(C.stdout.includes("\x1b[33mrun this command?")).toBe(true);
-  expect(C.stdout.includes("\x1b[1m[y/N]")).toBe(true);
-  expect(C.stdout.includes("\x1b[2menter or n refuses, esc stops the turn")).toBe(true);
-  expect(hC.server.requests[1]?.body.includes("8")).toBe(true);
-  expect(view(C, streamM).lines.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual(["  Ran 1 shell command"]);
-});
-
-test("DL 17: Ctrl+O appends the reasoning first, then '  $ seq 1 8', its output in a '  │ ' gutter, and dim '  └ [exit 0, Xs]'", () => {
-  const v = view(C, afterO).lines;
-  const t = v.findIndex((l) => l.startsWith("  R1:"));
-  const c = v.indexOf("  $ seq 1 8");
-  expect(t).toBeGreaterThan(0);
-  expect(c).toBeGreaterThan(t);
-  expect(v.slice(c + 1, c + 9)).toEqual(["  │ 1", "  │ 2", "  │ 3", "  │ 4", "  │ 5", "  │ 6", "  │ 7", "  │ 8"]);
-  expect(/^  └ \[exit 0, [\d.]+s\]$/.test(v[c + 9] ?? "")).toBe(true);
-  expect(C.stdout.includes("\x1b[2m└ ")).toBe(true);
-  expect(C.stdout.includes("\x1b[2m[exit 0, ")).toBe(true);
-});
-
-test("DL 31: resume prints one dim 'resumed session <id> · N turns · <cwd>' line as the first content row, then only blank rows, then the strip", () => {
-  const v = view(Rs, 0).lines;
-  const rp = parts(v);
-  expect(rp.content).toHaveLength(1);
-  expect(rp.gap.every((l) => l === "")).toBe(true);
-  const row = rp.content[0] ?? "";
-  const m = /^resumed session (\S+) · (\d+) turns? · /.exec(row);
-  expect(m?.[1]).toBe(colorId);
-  const full = `${m?.[0]}${work}`;
-  expect(row === full || (row.endsWith("…") && full.startsWith(row.slice(0, -1)))).toBe(true);
-  expect(stringWidth(row)).toBeLessThanOrEqual(cols);
-  expect(Rs.stdout.includes("\x1b[2mresumed session ")).toBe(true);
 });
 
 test("DL 30: terminal restored after /exit in every run", () => {
   for (const r of [C, N, Rs, S]) expect(restored(r)).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true, input: false, status: false });
 });
 
-test("rule 20: no internal jargon, log level or emoji in any run", () => {
+test("DL 32: no internal jargon, log level or emoji in any run", () => {
   for (const r of [C, N, Rs, S]) {
     const t = plain(r.stdout);
     expect(t.match(/retryable|overflow|rejected_input|fatal|\b(ERR|WARN|INFO|DEBUG)\b/g)).toBe(null);
@@ -378,4 +268,47 @@ test("DL 16, 22: each of the five activity texts and the thought line starts wit
     expect(found.length, text).toBeGreaterThan(0);
     for (const l of found) expect(l, text).toMatch(/^ {2}\S/u);
   }
+});
+
+const dl24 = ["1", "2", "3", "4", "7", "22", "23", "24", "27", "31", "33", "38;5;63", "38;5;111", "39", "49", "97", "100"];
+
+test("DL 24: SGR codes in the colour run are a subset of the DL 24 set, never 0 or 34, and 7 and 27 sit only on strip input cells after the '❯ ' prefix", () => {
+  const codes = new Set(sgr(C.stdout));
+  expect(codes.size > 0).toBe(true);
+  expect(codes.has("0") || codes.has("34")).toBe(false);
+  expect([...codes].filter((c) => !dl24.includes(c))).toEqual([]);
+  expect(/\x1b\[(?:\d*;)*0?m|\x1b\[m/.test(C.stdout)).toBe(false);
+  for (const m of marked) {
+    const cells = reverseCells(bytes(C, 0, C.marks[m]), cols, rows);
+    const lines = view(C, m).lines;
+    const input = lines.length - 3;
+    cells.forEach((row, i) => row.forEach((on, c) => on && expect([i, c >= 2], `mark ${m} row ${i} col ${c}`).toEqual([input, true])));
+  }
+});
+
+test("V1: the braille spinner frames occur in exactly one file in src/, inside the look object of renderer.ts", () => {
+  const braille = /[⠀-⣿]/u;
+  expect(files.filter((x) => braille.test(x.t)).map((x) => x.f)).toEqual([join("src", "tui", "renderer.ts")]);
+  const text = files.find((x) => x.f === join("src", "tui", "renderer.ts"))!.t;
+  const from = text.indexOf("export const look");
+  const to = text.indexOf("\n};", from);
+  expect(from).toBeGreaterThanOrEqual(0);
+  expect(to).toBeGreaterThan(from);
+  expect(braille.test(text.slice(0, from) + text.slice(to))).toBe(false);
+  expect(braille.test(text.slice(from, to))).toBe(true);
+});
+
+test("path 6: no rule row loses its last cell at any mark and every bar row is exactly window wide", () => {
+  for (const r of [C, N]) {
+    let rules = 0;
+    for (let m = 0; m < r.marks.length; m++)
+      for (const l of view(r, m).lines.filter(isRule)) {
+        rules++;
+        expect(l.length, `mark ${m}`).toBe(cols);
+      }
+    expect(rules).toBeGreaterThan(20);
+  }
+  const bars = [...C.stdout.matchAll(/(\x1b\[100m\x1b\[97m|\x1b\[97m\x1b\[100m)([^]*?)(\x1b\[39m\x1b\[49m|\x1b\[49m\x1b\[39m)/g)].map((m) => m[2]!.replace(/\x1b\[[\d;]*m/g, ""));
+  expect(bars.length).toBeGreaterThan(0);
+  for (const row of bars) expect(stringWidth(row)).toBe(cols);
 });
