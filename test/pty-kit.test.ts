@@ -85,6 +85,20 @@ test("drive runs bash in a pty, resizes it and reads the termios state after exi
   expect(typeof r.echo).toBe("boolean");
 }, 15000);
 
+test("drive counts a step's after from when its until text first appears, so a slow start is not snapshotted mid-output", async () => {
+  const h = await harness();
+  const r = await drive(h, {
+    bin: "bash",
+    args: ["-c", "sleep 0.5; printf READY; sleep 0.3; printf -- -DONE; sleep 1"],
+    cols: 40,
+    rows: 10,
+    timeoutMs: 8000,
+    steps: [{ until: "READY", after: 600 }],
+  });
+  expect(r.marks).toHaveLength(1);
+  expect(r.stdout.slice(0, r.marks[0])).toContain("READY-DONE");
+}, 15000);
+
 test("drive ends at timeoutMs and kills the child when the awaited text never appears", async () => {
   const h = await harness();
   const t0 = Date.now();

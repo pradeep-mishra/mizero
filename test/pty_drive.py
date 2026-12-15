@@ -17,6 +17,7 @@ marks = []
 chunks = []
 steps = spec["steps"]
 last = time.time()
+seen_at = None
 start = last
 deadline = last + spec["timeoutMs"] / 1000
 
@@ -40,12 +41,16 @@ def pump(timeout):
 while time.time() < deadline:
     if len(marks) < len(steps):
         s = steps[len(marks)]
-        seen = "until" not in s or s["until"].encode() in rec[marks[-1] if marks else 0:]
-        if seen and time.time() - last >= s.get("after", 0) / 1000:
+        if "until" in s and seen_at is None and s["until"].encode() in rec[marks[-1] if marks else 0:]:
+            seen_at = time.time()
+        ready = "until" not in s or seen_at is not None
+        since = seen_at if "until" in s else last
+        if ready and time.time() - since >= s.get("after", 0) / 1000:
             while pump(0):
                 pass
             marks.append(len(rec))
             last = time.time()
+            seen_at = None
             if "cols" in s or "rows" in s:
                 size(fd, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
             if "send" in s:

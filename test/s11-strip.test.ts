@@ -55,7 +55,7 @@ beforeAll(async () => {
       { send: "go" },
       { after: 300, send: "\r" },
       { until: "running sleep", after: 300 },
-      { until: "first part", after: 100 },
+      { until: "first part", after: 0 },
       { until: "third part", after: 300 },
       { after: 600 },
       { after: 300, cols: 60, rows: 20 },
