@@ -154,11 +154,13 @@ test("rule 1: exactly one empty line after '● hello' and between 'nothing to c
 test("rules 6 and 14: reply escapes do not reach the terminal and a tab shows as spaces", () => {
   const out = F.stdout;
   const at = out.indexOf("AA");
-  expect([F.marks.length, at >= 0]).toEqual([5, true]);
+  const from = out.indexOf("BB", at);
+  const to = out.indexOf("CC", from);
+  expect([F.marks.length, at >= 0, from > at, to > from]).toEqual([5, true, true, true]);
   const line = view(F).lines.find((l) => l.includes("CC")) ?? "";
-  expect({ sgr7: sgr(out).includes("7"), hideAfterReply: out.slice(at).includes("\x1b[?25l"), clear: out.includes("\x1b[2J"), tabAsSpaces: /CC +DD/.test(line) }).toEqual({
+  expect({ sgr7: sgr(out).includes("7"), hideInReply: out.slice(from, to).includes("\x1b[?25l"), clear: out.includes("\x1b[2J"), tabAsSpaces: /CC +DD/.test(line) }).toEqual({
     sgr7: false,
-    hideAfterReply: false,
+    hideInReply: false,
     clear: false,
     tabAsSpaces: true,
   });
