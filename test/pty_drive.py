@@ -20,6 +20,9 @@ last = time.time()
 seen_at = None
 start = last
 deadline = last + spec["timeoutMs"] / 1000
+hung_up = False
+exit_ms = None
+status = None
 
 
 def pump(timeout):
@@ -55,14 +58,33 @@ while time.time() < deadline:
                 size(fd, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
             if "send" in s:
                 os.write(fd, s["send"].encode())
+            if s.get("hangup"):
+                hung_up = True
+                os.close(fd)
+                break
             continue
     if pump(0.02) == b"":
         break
 
-try:
-    os.killpg(pid, signal.SIGKILL)
-except OSError:
-    pass
-status = os.waitpid(pid, 0)[1]
-attr = termios.tcgetattr(fd)
-sys.stderr.write(json.dumps({"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "icanon": bool(attr[3] & termios.ICANON), "echo": bool(attr[3] & termios.ECHO)}) + "\n")
+if hung_up:
+    waited = time.time()
+    while status is None and time.time() - waited < 5:
+        done, code = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = code
+            exit_ms = round((time.time() - waited) * 1000)
+        else:
+            time.sleep(0.02)
+exited = status is not None
+if not exited:
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except OSError:
+        pass
+    status = os.waitpid(pid, 0)[1]
+result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False}
+if not hung_up:
+    attr = termios.tcgetattr(fd)
+    result["icanon"] = bool(attr[3] & termios.ICANON)
+    result["echo"] = bool(attr[3] & termios.ECHO)
+sys.stderr.write(json.dumps(result) + "\n")

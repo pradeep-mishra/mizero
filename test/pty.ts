@@ -2,9 +2,9 @@ import { fileURLToPath } from "node:url";
 import stringWidth from "string-width";
 import type { createHarness } from "./harness";
 
-type Step = { until?: string; after?: number; send?: string; cols?: number; rows?: number };
+type Step = { until?: string; after?: number; send?: string; cols?: number; rows?: number; hangup?: boolean };
 type Spec = { bin: string; args: string[]; cols: number; rows: number; steps: Step[]; timeoutMs: number };
-type Result = { exit: number; chunks: number[][]; marks: number[]; icanon: boolean; echo: boolean };
+type Result = { exit: number; chunks: number[][]; marks: number[]; icanon: boolean; echo: boolean; exited: boolean; exitMs: number | null };
 
 const driver = fileURLToPath(new URL("./pty_drive.py", import.meta.url));
 
