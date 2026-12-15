@@ -236,7 +236,7 @@ function emulate(raw: string, end: number, sizes: Size[]) {
     rows = newRows;
     top = Math.max(0, Math.min(y, buffer.length - rows));
   };
-  for (const [piece, params = "", command] of raw.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [piece, params = "", command] of raw.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     while (next < sizes.length && sizes[next]!.at <= offset) {
       reflow(sizes[next]!.cols, sizes[next]!.rows);
       next++;

@@ -68,9 +68,9 @@ const styled = (bytes: string) => {
     buf[y] ??= [];
     if (y - top >= rows) top++;
   };
-  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
-    if (cmd === "m") {
+    if (cmd === "m" && !params.startsWith(">")) {
       for (const c of params === "" ? ["0"] : params.split(";")) {
         if (c === "0") on = new Set();
         else if (c === "22") (on.delete("1"), on.delete("2"));

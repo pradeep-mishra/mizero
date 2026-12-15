@@ -68,10 +68,10 @@ const styled = (bytes: string, cols: number, rows: number) => {
       else on.add(code);
     }
   };
-  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
     if (cmd && !["m", "h", "l"].includes(cmd)) x = Math.min(x, cols - 1);
-    if (cmd === "m") sgr(params);
+    if (cmd === "m" && !params.startsWith(">")) sgr(params);
     else if (cmd === "A") y = Math.max(top, y - n);
     else if (cmd === "B") for (let i = 0; i < n && y < top + rows - 1; i++) down();
     else if (cmd === "C") x = Math.min(cols - 1, x + n);

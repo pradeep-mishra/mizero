@@ -125,7 +125,7 @@ test("path 4: the first Ctrl+O commits the 3 reasoning lines dim, indented 2, be
   expect([...at].sort((x, y) => x - y)).toEqual(at);
   const added = bytes(A, A.marks[4], A.marks[5]);
   for (const tag of ["R1:", "R2:", "R3:"]) expect(new RegExp(`\\x1b\\[2m {2}${tag}`).test(added), tag).toBe(true);
-  expect(added.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "").replace(/\s/g, "")).toContain(thoughts.join(""));
+  expect(added.replace(/\x1b\[[?>\d;]*[A-Za-z]/g, "").replace(/\s/g, "")).toContain(thoughts.join(""));
 });
 
 test("break-it: the second Ctrl+O commits nothing", () => {
@@ -152,7 +152,7 @@ test("path 4: a reasoning line wider than the window expands to rows that are al
   for (const r of block) expect([r.startsWith("  "), r.length <= cols], JSON.stringify(r)).toEqual([true, true]);
   let dim = false;
   const plain: string[] = [];
-  for (const [, p, ch] of bytes(C, C.marks[3], C.marks[4]).matchAll(/\x1b\[([\d;]*)m|\x1b\[[?\d;]*[A-Za-z]|([\s\S])/gu)) {
+  for (const [, p, ch] of bytes(C, C.marks[3], C.marks[4]).matchAll(/\x1b\[([\d;]*)m|\x1b\[[?>\d;]*[A-Za-z]|([\s\S])/gu)) {
     if (p !== undefined) for (const c of p.split(";")) dim = c === "2" ? true : c === "" || c === "0" || c === "22" ? false : dim;
     else if (ch && ch.trim() && !dim) plain.push(ch);
   }

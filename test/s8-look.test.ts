@@ -122,7 +122,7 @@ const fit = (width: number, ctx: string, inn: string, out: string, busy: boolean
   return lead + fields.join(" · ");
 };
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
-const plain = (s: string) => s.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "");
+const plain = (s: string) => s.replace(/\x1b\[[?>\d;]*[A-Za-z]/g, "");
 const restored = (r: D) => {
   const v = view(r);
   return { exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible, input: v.lines.some((l) => l === "❯"), status: v.lines.some(isStatus) };

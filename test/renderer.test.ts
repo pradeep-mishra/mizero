@@ -22,7 +22,7 @@ const view = (out: ReturnType<typeof fake>) => {
 
 const pieces = (bytes: string) =>
   bytes
-    .replace(/\x1b\[[?\d;]*[A-Za-z]/g, "")
+    .replace(/\x1b\[[?>\d;]*[A-Za-z]/g, "")
     .split(/\r?\n|\r/)
     .filter((p) => p !== "");
 
@@ -89,7 +89,7 @@ test("a styled line wraps on its visible width and keeps its text and codes whol
   expect(pieces(out.bytes)).toEqual(["abcdefgh"]);
   r.setLive([bold("b".repeat(25))]);
   expect(view(out).lines).toEqual(["bbbbbbbbbb", "bbbbbbbbbb", "bbbbb"]);
-  const rest = out.bytes.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "");
+  const rest = out.bytes.replace(/\x1b\[[?>\d;]*[A-Za-z]/g, "");
   expect(rest.includes("\x1b")).toBe(false);
   expect(/\[\d*m/.test(rest)).toBe(false);
   expect(out.bytes.includes("\x1b[1m")).toBe(true);
@@ -427,7 +427,7 @@ test("commit with no rows and nothing changed writes nothing", () => {
 
 const sgrRows = (bytes: string) =>
   bytes
-    .replace(/\x1b\[[?\d;]*[A-LN-Za-ln-z]/g, "")
+    .replace(/\x1b\[[?>\d;]*[A-LN-Za-ln-z]/g, "")
     .split(/\r\n|\r|\n/)
     .filter((p) => p !== "");
 
@@ -636,7 +636,7 @@ function emulateResize(raw: string, end: number, sz: ResizeStep[]) {
     rows = nr;
     top = Math.max(0, Math.min(y, buf.length - rows));
   };
-  for (const [t, params = "", cmd] of raw.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of raw.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     while (next < sz.length && sz[next].at <= off) {
       reflow(sz[next].cols, sz[next].rows);
       next++;

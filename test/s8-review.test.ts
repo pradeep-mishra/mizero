@@ -89,10 +89,10 @@ const styled = (bytes: string) => {
     buf[y] ??= [];
     if (y - top >= rows) top++;
   };
-  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
     if (cmd && !["m", "h", "l"].includes(cmd)) x = Math.min(x, cols - 1);
-    if (cmd === "m") {
+    if (cmd === "m" && !params.startsWith(">")) {
       for (const k of params === "" ? ["0"] : params.split(";")) {
         if (k === "0") on = new Set();
         else if (k === "22") (on.delete("1"), on.delete("2"));

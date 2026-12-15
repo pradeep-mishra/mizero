@@ -82,10 +82,10 @@ const styled = (bytes: string, cols: number, rows: number) => {
     buf[y] ??= [];
     if (y - top >= rows) top++;
   };
-  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     const n = Number(params) || 1;
     const xe = Math.min(x, cols - 1);
-    if (cmd === "m") {
+    if (cmd === "m" && !params.startsWith(">")) {
       for (const c of params === "" ? ["0"] : params.split(";")) {
         if (c === "0") on = new Set();
         else if (c === "22") (on.delete("1"), on.delete("2"));
@@ -174,7 +174,7 @@ test("break-it: a resize to 40 columns while the running line shows keeps one ro
   const withRunning = after.split(/\x1b\[\?2026[hl]/).filter((f) => f.includes("running"));
   expect(withRunning.length).toBeGreaterThan(0);
   for (const f of withRunning) {
-    const rowsFound = f.replace(/\x1b\[[?\d;]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.includes("running"));
+    const rowsFound = f.replace(/\x1b\[[?>\d;]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.includes("running"));
     expect(rowsFound.length).toBe(1);
     expect(stringWidth(rowsFound[0]!)).toBeLessThanOrEqual(40);
     expect(rowsFound[0]!.trimEnd().endsWith("…")).toBe(true);

@@ -114,7 +114,7 @@ function emulate(raw: string, end: number, sz: Size[]) {
     rows = nr;
     top = Math.max(0, Math.min(y, buf.length - rows));
   };
-  for (const [t, params = "", cmd] of raw.matchAll(/\x1b\[([?\d;]*)([A-Za-z])|[\s\S]/gu)) {
+  for (const [t, params = "", cmd] of raw.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
     while (next < sz.length && sz[next].at <= off) {
       reflow(sz[next].cols, sz[next].rows);
       next++;
