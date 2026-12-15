@@ -64,6 +64,10 @@ export function startTerminal(onKey: (key: Key) => void, onResize: () => void) {
   process.stdin.on("data", read);
   process.stdin.resume();
   out.on("resize", onResize);
+  out.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EIO" && error.code !== "EPIPE") throw error;
+    process.emit("SIGHUP");
+  });
   out.write("\x1b[?2004h" + (out.isTTY ? "\x1b[>4;1m" : "") + (pc.isColorSupported ? "\x1b]11;?\x07" : ""));
   const size = () => {
     const dimensions = [out.columns, out.rows];

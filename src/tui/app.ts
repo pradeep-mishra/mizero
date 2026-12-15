@@ -197,7 +197,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     abortController.abort();
     renderer.clear();
     terminal.stop();
-    process.stderr.write(error);
+    if (error) process.stderr.write(error);
     journal(session.dir, "end", { reason });
     process.exit(code);
   };
