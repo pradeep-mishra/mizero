@@ -291,8 +291,8 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     else if (key.kind === "delete") input.delete();
     else if (key.kind === "left") input.left();
     else if (key.kind === "right") input.right();
-    else if (key.kind === "up") input.up();
-    else if (key.kind === "down") input.down();
+    else if (key.kind === "up") input.up(terminal.columns) || input.previous();
+    else if (key.kind === "down") input.down(terminal.columns) || input.next();
     else if (key.kind.startsWith("shift-")) return;
     else if (key.kind === "esc") busy && abortController.abort();
     else if (key.kind === "ctrl-o") {

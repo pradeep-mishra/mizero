@@ -257,7 +257,7 @@ test("Up on the first row and Down on the last row walk history with the cursor 
 const expectWindow = (name: string, line: string) => {
   const s = input(window, pWindow, name);
   expect(s.rows).toHaveLength(8);
-  expect(s.rows[s.row], name).toBe(`  ${line}`);
+  expect(s.rows[s.row], name).toBe(`${line === "l01" ? "❯" : " "} ${line}`);
   expect(s.col, name).toBe(5);
   const v = stateAt(window, pWindow, name);
   const n = v.lines.length;
