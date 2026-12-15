@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, expect, test } from "vitest";
 import { createHarness } from "./harness";
-import { drive, frames, screen } from "./pty";
+import { drive, frames, reverseCells, screen } from "./pty";
 
 const harnesses: { cleanup(): Promise<void> }[] = [];
 
@@ -40,6 +40,19 @@ test("screen drops SGR, applies cursor moves and erases, and keeps scrolled line
   expect(screen("abc\x1b[2Kd", 10, 5).lines).toEqual(["   d"]);
   expect(screen("1\r\n2\r\n3\r\n4\x1b[9A", 10, 2)).toEqual({ lines: ["1", "2", "3", "4"], cursor: { row: 0, col: 1 }, cursorVisible: true, scrollback: 2 });
   expect(screen("a\x1b[9Bb", 10, 3).cursor).toEqual({ row: 2, col: 2 });
+});
+
+test("reverseCells marks cells written between SGR 7 and SGR 27, spaces and wide characters included", () => {
+  const cells = reverseCells("ab\x1b[7mc 中\x1b[27md\r\n\x1b[1;7mef\x1b[0mg", 10, 5);
+  const on = (row: boolean[]) => row.map((b) => (b ? "1" : "0")).join("");
+  expect(on(cells[0]!)).toBe("0011110" + "000");
+  expect(on(cells[1]!)).toBe("1100" + "000000");
+});
+
+test("reverseCells follows erase and cursor moves and leaves screen unchanged", () => {
+  const bytes = "\x1b[7mabcd\x1b[27m\x1b[3D\x1b[K\x1b[7mZ\x1b[27m";
+  expect(reverseCells(bytes, 6, 3)[0]!.join()).toBe([true, true, false, false, false, false].join());
+  expect(screen(bytes, 6, 3)).toEqual({ lines: ["aZ"], cursor: { row: 0, col: 2 }, cursorVisible: true, scrollback: 0 });
 });
 
 test("drive runs bash in a pty, resizes it and reads the termios state after exit", async () => {
