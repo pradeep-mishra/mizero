@@ -48,6 +48,7 @@ export const look = {
   table: { border: pc.dim, tl: "┌", tm: "┬", tr: "┐", ml: "├", mm: "┼", mr: "┤", bl: "└", bm: "┴", br: "┘", bar: "│", line: "─" },
   bar: (text: string) => pc.bgBlackBright(pc.whiteBright(text)),
   bold: pc.bold,
+  reverse: pc.inverse,
   dim: pc.dim,
   italic: pc.italic,
   underline: pc.underline,
