@@ -31,6 +31,30 @@ const script = (): Step[] => [
   { text: md, split: [frame({ content: md[0] })], gapMs: 800, usage: { prompt_tokens: 2100, completion_tokens: 42 } },
   { status: 401, body: '{"error":{"message":"bad key"}}' },
 ];
+const activityScript = (): Step[] => [
+  { delayMs: 500, status: 503, headers: { "retry-after": "1" }, body: '{"error":{"message":"busy"}}' },
+  {
+    reasoning: "think ".repeat(200),
+    text: "partial text\n",
+    toolCalls: [{ id: "call_1", name: "bash", arguments: JSON.stringify({ command: "sleep 2", description: "Wait a little" }) }],
+    split: [frame({ reasoning: "think ".repeat(200) }), frame({ reasoning: "think ".repeat(200) }) + frame({ content: "partial text\n" })],
+    gapMs: 800,
+  },
+  { reasoning: "think a little", text: "final" },
+];
+const activitySteps = [
+  { until: "❯ ", send: "go" },
+  { after: 300, send: "\r" },
+  { until: "waiting for the model…", after: 100 },
+  { until: "the model server is busy", after: 100 },
+  { until: "thinking…", after: 100 },
+  { until: "writing…", after: 100 },
+  { until: "running sleep", after: 100 },
+  { until: "thought for", after: 300 },
+  { after: 300, send: "/exit" },
+  { after: 300, send: "\r" },
+];
+const activityTexts = ["waiting for the model…", "the model server is busy", "thinking…", "writing…", "running sleep", "thought for"];
 const steps = [
   { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
@@ -59,6 +83,8 @@ let C: D;
 let N: D;
 let S: D;
 let Rs: D;
+let hL: H;
+let L: D;
 let colorId = "";
 let work = "";
 
@@ -81,7 +107,9 @@ beforeAll(async () => {
   N = await drive(hN, { ...term(["NO_COLOR=1"], ["--confirm"]), steps, timeoutMs: 20000 });
   hS = await createHarness([]);
   S = await drive(hS, { ...term([]), steps: [...probes, { after: 100, send: "/exit" }, { after: 300, send: "\r" }], timeoutMs: 8000 });
-}, 120000);
+  hL = await createHarness(activityScript());
+  L = await drive(hL, { ...term([]), steps: activitySteps, timeoutMs: 30000 });
+}, 150000);
 
 afterAll(async () => {
   if (hC) keep(sessions(hC).find((d) => basename(d) === colorId), join(base, "look-color"));
@@ -97,6 +125,7 @@ afterAll(async () => {
   await hC?.cleanup(join(base, "look-color"));
   await hN?.cleanup(join(base, "look-nocolor"));
   await hS?.cleanup(join(base, "look-startup"));
+  await hL?.cleanup(join(base, "look-activity"));
 }, 60000);
 
 const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
@@ -114,7 +143,7 @@ const committedRows = (lines: string[]) => {
 };
 const isStatus = (l: string) => /^(esc to stop · )?[\d.]+k?\/400k · /.test(l);
 const isRule = (l: string) => /^─+$/.test(l);
-const isActivity = (l: string) => /^[⠀-⣿] /u.test(l);
+const isActivity = (l: string) => /^ {2}[⠀-⣿] /u.test(l);
 const fit = (width: number, ctx: string, inn: string, out: string, busy: boolean) => {
   const lead = busy ? "esc to stop · " : "";
   const fields = [`${ctx}/400k`, model, `in ${inn} out ${out}`, work];
@@ -241,11 +270,11 @@ test("DL 15: the run leaves one dim summary row '  Ran 1 shell command' with bol
 });
 
 test("rule 12: live 'thinking… 1.2k tokens', then dim 'thought for 1.2k tokens (ctrl+o to expand)', Ctrl+O commits the text dim and indented 2", () => {
-  expect(view(C, thinkM).lines.some((l) => /^[⠀-⣿] thinking… 1\.2k tokens$/u.test(l))).toBe(true);
+  expect(view(C, thinkM).lines.some((l) => /^ {2}[⠀-⣿] thinking… 1\.2k tokens$/u.test(l))).toBe(true);
   const v = view(C, afterO).lines;
-  const t = v.indexOf("thought for 1.2k tokens (ctrl+o to expand)");
+  const t = v.indexOf("  thought for 1.2k tokens (ctrl+o to expand)");
   expect(t).toBeGreaterThanOrEqual(0);
-  expect(C.stdout.includes("\x1b[2mthought for 1.2k tokens (ctrl+o to expand)")).toBe(true);
+  expect(C.stdout.includes("\x1b[2m  thought for 1.2k tokens (ctrl+o to expand)")).toBe(true);
   const r = ["R1:", "R2:", "R3:"].map((p) => v.findIndex((l) => l.startsWith("  " + p)));
   expect(r.every((k, j) => k > t && (j === 0 || k > r[j - 1]))).toBe(true);
   expect(C.stdout.includes("\x1b[2m  R1:")).toBe(true);
@@ -340,4 +369,13 @@ test("rule 20: no internal jargon, log level or emoji in any run", () => {
 
 test("DL 33: non-ASCII limited to the Values glyphs, '·', '…' and braille spinner frames", () => {
   for (const r of [C, N, Rs, S]) expect([...new Set(plain(r.stdout).match(/[^\x00-\x7f]/gu) ?? [])].filter((c) => !"●❯◦─┌┬┐├┼┤└┴┘│·…".includes(c) && !/[⠀-⣿]/u.test(c))).toEqual([]);
+});
+
+test("DL 16, 22: each of the five activity texts and the thought line starts with exactly 2 spaces", () => {
+  expect([L.marks.length, L.exit]).toEqual([activitySteps.length, 0]);
+  for (const [i, text] of activityTexts.entries()) {
+    const found = view(L, 2 + i).lines.filter((l) => l.includes(text));
+    expect(found.length, text).toBeGreaterThan(0);
+    for (const l of found) expect(l, text).toMatch(/^ {2}\S/u);
+  }
 });

@@ -63,7 +63,7 @@ const trimmed = (lines: string[]) => {
   return ls;
 };
 const sgr = (s: string) => [...s.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
-const spin = /[⠀-⣿] waiting for the model…/u;
+const spin = / {2}[⠀-⣿] waiting for the model…/u;
 const region = (all: string[]) => {
   const lines = trimmed(all);
   const p = layoutParts(lines);
@@ -118,7 +118,7 @@ test("rule 2 / DL 9: at each gap mark the rows shown are exactly the blocks rece
     expect(go, `mark ${m} go`).toBeGreaterThanOrEqual(0);
     expect(body, `mark ${m} rows`).toEqual(shown);
     expect(p.live, `mark ${m} activity`).toHaveLength(1);
-    expect(/^[⠀-⣿] writing…/u.test(p.live[0]!), `mark ${m} activity text`).toBe(true);
+    expect(/^ {2}[⠀-⣿] writing…/u.test(p.live[0]!), `mark ${m} activity text`).toBe(true);
   });
 });
 

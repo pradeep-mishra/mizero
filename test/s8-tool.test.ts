@@ -154,9 +154,9 @@ test("DL 15: the summary words are SGR 2 and the digit is SGR 1", () => {
 
 test("path 3 / DL 16: while the timed-out command runs, the activity row reads '<frame> running <command>' above the strip and the status shows 'esc to stop'", () => {
   const v = screen(upto(r.marks[3]), cols, rows).lines;
-  const live = v.findLastIndex((l) => /^[⠀-⣿] running /u.test(l));
+  const live = v.findLastIndex((l) => /^ {2}[⠀-⣿] running /u.test(l));
   expect(live, JSON.stringify(v)).toBeGreaterThanOrEqual(0);
-  expect(v[live]).toBe(`${v[live]![0]} running ${h.marker}`);
+  expect(v[live]).toBe(`  ${v[live]![2]} running ${h.marker}`);
   expect(v.some((l) => l.includes("[killed"))).toBe(false);
   expect(v.slice(live).some((l) => l.includes("esc to stop"))).toBe(true);
 });

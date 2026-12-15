@@ -32,12 +32,12 @@ const view = (r: D, m: number | undefined, cols = 100, rows = 46) => {
 };
 const activity = (lines: string[]) => {
   const n = lines.length;
-  return { row: lines[n - 5] ?? "", gap: lines[n - 6], rule: lines[n - 4], all: lines.filter((l) => new RegExp(`^${spin} `, "u").test(l)) };
+  return { row: lines[n - 5] ?? "", gap: lines[n - 6], rule: lines[n - 4], all: lines.filter((l) => new RegExp(`^ {2}${spin} `, "u").test(l)) };
 };
 const rowsSeen = (r: D, cols = 100, rows = 46) => {
   const out = new Set<string>();
   const bounds = [...r.stdout.matchAll(/\x1b\[\?2026l/g)].map((m) => Buffer.byteLength(r.stdout.slice(0, m.index! + m[0].length)));
-  for (const b of bounds) for (const l of view(r, b, cols, rows)) if (new RegExp(`^${spin} `, "u").test(l)) out.add(l.replace(new RegExp(`^${spin} `, "u"), ""));
+  for (const b of bounds) for (const l of view(r, b, cols, rows)) if (new RegExp(`^ {2}${spin} `, "u").test(l)) out.add(l.replace(new RegExp(`^ {2}${spin} `, "u"), ""));
   return out;
 };
 
@@ -83,26 +83,26 @@ test("every run finished its steps and exited 0", () => {
 
 test("path 8: before the first byte the row reads '⠋ waiting for the model…', dim, one row after a blank row above the strip", () => {
   const a = activity(view(waiting, waiting.marks[3]));
-  expect(a.row).toMatch(new RegExp(`^${spin} waiting for the model…$`, "u"));
+  expect(a.row).toMatch(new RegExp(`^ {2}${spin} waiting for the model…$`, "u"));
   expect(a.gap).toBe("");
   expect(/^─+$/.test(a.rule!)).toBe(true);
   expect(a.all.length).toBe(1);
   expect(a.row).toBe(a.row.toLowerCase());
-  expect(upto(waiting, waiting.marks[3])).toMatch(new RegExp(`\\x1b\\[2m${spin} waiting for the model…`, "u"));
+  expect(upto(waiting, waiting.marks[3])).toMatch(new RegExp(`\\x1b\\[2m {2}${spin} waiting for the model…`, "u"));
 });
 
 test("path 8: during a 503 with retry-after 1 the row reads 'the model server is busy (503), retry 1 of 4 in 1s', then 'retry 2 of 4 in 1s'", () => {
   const first = activity(view(retries, retries.marks[3]));
-  expect(first.row).toMatch(new RegExp(`^${spin} the model server is busy \\(503\\), retry 1 of 4 in 1s$`, "u"));
+  expect(first.row).toMatch(new RegExp(`^ {2}${spin} the model server is busy \\(503\\), retry 1 of 4 in 1s$`, "u"));
   const second = activity(view(retries, retries.marks[4]));
-  expect(second.row).toMatch(new RegExp(`^${spin} the model server is busy \\(503\\), retry 2 of 4 in 1s$`, "u"));
+  expect(second.row).toMatch(new RegExp(`^ {2}${spin} the model server is busy \\(503\\), retry 2 of 4 in 1s$`, "u"));
   for (const a of [first, second]) {
     expect(a.gap).toBe("");
     expect(a.all.length).toBe(1);
     expect(a.row).toBe(a.row.toLowerCase());
     expect(stringWidth(a.row)).toBeLessThanOrEqual(100);
   }
-  expect(upto(retries, retries.marks[3])).toMatch(new RegExp(`\\x1b\\[2m${spin} the model server is busy`, "u"));
+  expect(upto(retries, retries.marks[3])).toMatch(new RegExp(`\\x1b\\[2m {2}${spin} the model server is busy`, "u"));
 });
 
 test("path 8: the retry number counts retries and never passes 4 of 4", () => {
@@ -119,7 +119,7 @@ test("path 8: an empty reply retried without a code keeps 'waiting for the model
 
 test("path 8: while reasoning streams the row reads 'thinking… N tokens'", () => {
   const a = activity(view(thinking, thinking.marks[3]));
-  expect(a.row).toMatch(new RegExp(`^${spin} thinking… \\d+(\\.\\d+)?k? tokens$`, "u"));
+  expect(a.row).toMatch(new RegExp(`^ {2}${spin} thinking… \\d+(\\.\\d+)?k? tokens$`, "u"));
   expect(a.gap).toBe("");
   expect(a.all.length).toBe(1);
 });
@@ -127,7 +127,7 @@ test("path 8: while reasoning streams the row reads 'thinking… N tokens'", () 
 test("path 8: while text streams the row reads 'writing…' and the live block starts with the same '● ' as when committed", () => {
   const live = view(writing, writing.marks[4]);
   const a = activity(live);
-  expect(a.row).toMatch(new RegExp(`^${spin} writing…$`, "u"));
+  expect(a.row).toMatch(new RegExp(`^ {2}${spin} writing…$`, "u"));
   expect(a.gap).toBe("");
   expect(a.all.length).toBe(1);
   expect(live.some((l) => l.startsWith("● first part of a line"))).toBe(true);
@@ -149,7 +149,7 @@ test("path 8: the activity row is the only spinner on screen at every sampled fr
 test("path 8: at 30 columns the retry row is cut with '…' to one row", () => {
   const lines = view(narrow, narrow.marks[4], 30, 20);
   const a = activity(lines);
-  expect(a.row).toMatch(new RegExp(`^${spin} the model.*…$`, "u"));
+  expect(a.row).toMatch(new RegExp(`^ {2}${spin} the model.*…$`, "u"));
   expect(stringWidth(a.row)).toBeLessThanOrEqual(30);
   expect(a.gap).toBe("");
   expect(a.all.length).toBe(1);

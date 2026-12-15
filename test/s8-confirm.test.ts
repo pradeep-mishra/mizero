@@ -244,7 +244,7 @@ test("path 7: after Esc the prompt is gone and the turn has ended", () => {
   expect(v.some((l) => l.includes("run this command?"))).toBe(false);
   expect(v.some((l) => l.includes("esc to stop"))).toBe(false);
   expect(v.at(-3) === "❯" && isStatus(v.at(-1)!)).toBe(true);
-  expect(v.some((l) => /^[⠀-⣿] /u.test(l))).toBe(false);
+  expect(v.some((l) => /^ *[⠀-⣿] /u.test(l))).toBe(false);
 });
 
 test("path 7: Esc sends no further request; 'next' pairs the sleep call and gets 'end'", () => {
@@ -261,30 +261,30 @@ test("path 7: Esc sends no further request; 'next' pairs the sleep call and gets
 
 test("after y the activity row comes back: a blank row then a dim spinner row directly above the top rule, no prompt", () => {
   const a = activityAt(r.marks[8]);
-  expect(a.activity).toMatch(/^[⠀-⣿] /u);
+  expect(a.activity).toMatch(/^ {2}[⠀-⣿] /u);
   expect(a.gap).toBe("");
   expect(/^─+$/.test(a.rule!)).toBe(true);
   expect(a.input).toBe("❯");
   expect(a.all.some((l) => l.includes("run this command?"))).toBe(false);
-  expect(upto(r.marks[8]).slice(upto(r.marks[7]).length)).toMatch(/\x1b\[2m[⠀-⣿] /u);
+  expect(upto(r.marks[8]).slice(upto(r.marks[7]).length)).toMatch(/\x1b\[2m {2}[⠀-⣿] /u);
 });
 
 test("after Enter refuses a prompt the activity row comes back: a blank row then a dim spinner row directly above the top rule", () => {
   const a = activityAt(r.marks[12]);
-  expect(a.activity).toMatch(/^[⠀-⣿] /u);
+  expect(a.activity).toMatch(/^ {2}[⠀-⣿] /u);
   expect(a.gap).toBe("");
   expect(/^─+$/.test(a.rule!)).toBe(true);
   expect(a.all.some((l) => l.includes("run this command?"))).toBe(false);
-  expect(upto(r.marks[12]).slice(upto(r.marks[11]).length)).toMatch(/\x1b\[2m[⠀-⣿] /u);
+  expect(upto(r.marks[12]).slice(upto(r.marks[11]).length)).toMatch(/\x1b\[2m {2}[⠀-⣿] /u);
 });
 
 test("after n refuses a prompt the activity row comes back: a blank row then a dim spinner row directly above the top rule", () => {
   const a = activityAt(r.marks[16]);
-  expect(a.activity).toMatch(/^[⠀-⣿] /u);
+  expect(a.activity).toMatch(/^ {2}[⠀-⣿] /u);
   expect(a.gap).toBe("");
   expect(/^─+$/.test(a.rule!)).toBe(true);
   expect(a.all.some((l) => l.includes("run this command?"))).toBe(false);
-  expect(upto(r.marks[16]).slice(upto(r.marks[15]).length)).toMatch(/\x1b\[2m[⠀-⣿] /u);
+  expect(upto(r.marks[16]).slice(upto(r.marks[15]).length)).toMatch(/\x1b\[2m {2}[⠀-⣿] /u);
 });
 
 test("-p x --confirm prints exactly 'error: --confirm needs the interactive terminal', exit 1, no request", () => {

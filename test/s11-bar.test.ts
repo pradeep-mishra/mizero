@@ -102,7 +102,7 @@ test("one blank row sits between the bar and the activity line", () => {
   const v = view(A, 3);
   const n = v.lines.length;
   expect(n - v.scrollback).toBe(46);
-  expect(v.lines[n - 5]).toMatch(new RegExp(`^${spinner} `, "u"));
+  expect(v.lines[n - 5]).toMatch(new RegExp(`^ {2}${spinner} `, "u"));
   expect(v.lines[n - 6]).toBe("");
   expect(v.lines[0]).toBe("❯ " + short);
   expect(v.lines.slice(1, n - 5).every((l) => l === "")).toBe(true);

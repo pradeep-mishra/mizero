@@ -15,7 +15,7 @@ const line = (tag: string, n: number) => (tag + "abcdefghij".repeat(n)).slice(0,
 const thoughts = [line("R1:", 1599), line("R2:", 1599), line("R3:", 1600)];
 const reasoning = thoughts.join("\n");
 const split = [Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { reasoning } }] })}\n\n`)];
-const thought = "thought for 1.2k tokens (ctrl+o to expand)";
+const thought = "  thought for 1.2k tokens (ctrl+o to expand)";
 const stepsA = [
   { until: "❯ ", send: "go" },
   { after: 300, send: "\r" },
@@ -93,7 +93,7 @@ test("path 4 / DL 16, 21: while reasoning streams the activity row reads '<frame
   const work = realpathSync(hA.work);
   const ls = view(A, 2);
   const n = ls.length;
-  expect(ls[n - 5], JSON.stringify(ls)).toMatch(/^[⠀-⣿] thinking… 1\.2k tokens$/u);
+  expect(ls[n - 5], JSON.stringify(ls)).toMatch(/^ {2}[⠀-⣿] thinking… 1\.2k tokens$/u);
   expect(ls[n - 6]).toBe("");
   const fields = ["0/400k", model, "in 0 out 0", work];
   while (fields.length > 1 && ("esc to stop · " + fields.join(" · ")).length > cols) fields.pop();

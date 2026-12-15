@@ -88,7 +88,7 @@ test("DL 8: exactly one blank row between the '/model' error block and the next 
 
 test("DL 8: exactly one blank row between 'thought for N tokens' and the reply", () => {
   const l = lines(thought, thought.r.marks.length - 1);
-  const t = l.findIndex((x) => /^thought for \d+ tokens/.test(x));
+  const t = l.findIndex((x) => /^ {2}thought for \d+ tokens/.test(x));
   expect(t).toBeGreaterThanOrEqual(0);
   expect(l[t + 1]).toBe("");
   expect(l[t + 2]).toBe("● answer");
@@ -97,7 +97,7 @@ test("DL 8: exactly one blank row between 'thought for N tokens' and the reply",
 test("DL 31: Esc before any reply row commits no stopped line and leaves the idle strip", () => {
   const l = lines(early, early.r.marks.length - 2);
   expect(l.some((x) => x.includes("stopped by esc"))).toBe(false);
-  expect(l.some((x) => /^[⠀-⣿] /u.test(x))).toBe(false);
+  expect(l.some((x) => /^ *[⠀-⣿] /u.test(x))).toBe(false);
   expect(l.at(-3)).toBe("❯");
   expect(early.r.stdout.includes("stopped by esc")).toBe(false);
   expect(early.r.exit).toBe(0);
@@ -116,7 +116,7 @@ test("DL 8: exactly one blank row between a reply and the summary row, and betwe
   expect(c - a).toBe(2);
   expect(l[a + 1]).toBe("");
   expect(l[c + 1]).toBe("");
-  expect(l[c + 2]).toMatch(/^thought for \d+ tokens/);
+  expect(l[c + 2]).toMatch(/^ {2}thought for \d+ tokens/);
   expect(l[c + 3]).toBe("");
   expect(l[c + 4]).toBe("● final answer");
 });

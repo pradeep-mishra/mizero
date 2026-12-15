@@ -61,7 +61,7 @@ const after = (c: typeof stream, mark: number) => {
 };
 const idle = (lines: string[]) => {
   const n = lines.length;
-  return /^─+$/.test(lines[n - 4]!) && lines[n - 3] === "❯" && /^─+$/.test(lines[n - 2]!) && /\/400k/.test(lines[n - 1]!) && !lines[n - 1]!.includes("esc to stop") && !lines.some((l) => /^[⠀-⣿] /u.test(l));
+  return /^─+$/.test(lines[n - 4]!) && lines[n - 3] === "❯" && /^─+$/.test(lines[n - 2]!) && /\/400k/.test(lines[n - 1]!) && !lines[n - 1]!.includes("esc to stop") && !lines.some((l) => /^ *[⠀-⣿] /u.test(l));
 };
 const stoppedAt = (lines: string[], last: number) => {
   const at = lines.indexOf(stopped);

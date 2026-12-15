@@ -20,7 +20,7 @@ const id = String(100000000 + Math.floor(Math.random() * 899999999));
 const short = `sleep 1.${id}`;
 const long = `sleep 1.${id} # ${"x".repeat(300)}`;
 const call = (command: string): Step => ({ toolCalls: [{ id: "call_1", name: "bash", arguments: JSON.stringify({ command, description: "Wait a while" }) }] });
-const running = /^[⠀-⣿] running sleep 1\.\d+/u;
+const running = /^ {2}[⠀-⣿] running sleep 1\.\d+/u;
 
 const hs: H[] = [];
 const go = async (command: string, steps: Spec[], width = 100) => {
@@ -132,7 +132,7 @@ const at = (c: { r: D }, mark?: number) => {
   while (cells.length && !text(cells.at(-1)!)) cells.pop();
   return cells;
 };
-const spinners = (ls: string[]) => ls.filter((l) => /^[⠀-⣿]( |$)/u.test(l)).length;
+const spinners = (ls: string[]) => ls.filter((l) => /^ *[⠀-⣿]( |$)/u.test(l)).length;
 
 const expectRunning = (c: typeof plainRun, want: RegExp) => {
   const cells = at(c, 4);
@@ -157,7 +157,7 @@ test("every run finished its steps and exited 0", () => {
 });
 
 test("path 4: while sleep runs, the row above the strip after a blank row is dim '⠋ running sleep 1.<marker>' lowercase, one row, the only spinner", () => {
-  expect(expectRunning(plainRun, new RegExp(`^[⠀-⣿] running ${short.replace(".", "\\.")}$`, "u"))).toMatch(/^[⠀-⣿] running sleep 1\.\d{9}$/u);
+  expect(expectRunning(plainRun, new RegExp(`^ {2}[⠀-⣿] running ${short.replace(".", "\\.")}$`, "u"))).toMatch(/^ {2}[⠀-⣿] running sleep 1\.\d{9}$/u);
   expect(plainRun.r.stdout).toContain("⠋ running");
 });
 

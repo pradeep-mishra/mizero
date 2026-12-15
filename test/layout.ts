@@ -1,5 +1,5 @@
 const rule = (l: string) => /^─+$/.test(l);
-const extra = (l: string) => /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |^run this command\?|^enter or n/u.test(l);
+const extra = (l: string) => /^ {2}[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |^run this command\?|^enter or n/u.test(l);
 
 export const stripTop = (lines: string[]) => {
   const end = lines.length - 2;

@@ -173,22 +173,22 @@ const above = (v: ReturnType<typeof view>) => {
 test("while waiting for the model a blank row then a dim activity row sit above the strip", () => {
   const v = view(activity, 3, 100);
   const a = above(v);
-  expect(a.activity).toMatch(new RegExp(`^${spinner} waiting for the model…$`, "u"));
+  expect(a.activity).toMatch(new RegExp(`^ {2}${spinner} waiting for the model…$`, "u"));
   expect(a.gap).toBe("");
-  expect(bytesTo(activity, 3)).toMatch(new RegExp(`\\x1b\\[2m${spinner} waiting for the model…`, "u"));
+  expect(bytesTo(activity, 3)).toMatch(new RegExp(`\\x1b\\[2m {2}${spinner} waiting for the model…`, "u"));
   expect(a.others.join("")).not.toMatch(new RegExp(spinner, "u"));
 });
 
 test("while reasoning streams the activity row reads thinking… N tokens", () => {
   const a = above(view(activity, 4, 100));
-  expect(a.activity).toMatch(new RegExp(`^${spinner} thinking… 100 tokens$`, "u"));
+  expect(a.activity).toMatch(new RegExp(`^ {2}${spinner} thinking… 100 tokens$`, "u"));
   expect(a.gap).toBe("");
   expect(a.others.join("")).not.toMatch(new RegExp(spinner, "u"));
 });
 
 test("once text streams the activity row reads writing…", () => {
   const a = above(view(activity, 5, 100));
-  expect(a.activity).toMatch(new RegExp(`^${spinner} writing…$`, "u"));
+  expect(a.activity).toMatch(new RegExp(`^ {2}${spinner} writing…$`, "u"));
   expect(a.others.join("")).not.toMatch(new RegExp(spinner, "u"));
 });
 
