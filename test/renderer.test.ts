@@ -264,10 +264,16 @@ test("no write clears the whole screen or resets all styles", () => {
 test("on a width change the old live rows are rewrapped, erased and redrawn with no duplicate or leftover row", () => {
   const out = fake(20, 12);
   const r = createRenderer(out);
-  r.commit(["committed"]);
-  r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
-  out.columns = 10;
-  r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
+  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  try {
+    r.commit(["committed"]);
+    r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
+    vi.advanceTimersByTime(100);
+    out.columns = 10;
+    r.setLive(["a".repeat(20), "b".repeat(20), "status"]);
+  } finally {
+    vi.useRealTimers();
+  }
   expect(view(out).lines).toEqual(["committed", "aaaaaaaaaa", "aaaaaaaaaa", "bbbbbbbbbb", "bbbbbbbbbb", "status"]);
 });
 
@@ -707,4 +713,59 @@ test("a commit frame painted at 140 that lands after a narrowing to 60 does not 
   const v = emulateResize(raw, Buffer.byteLength(raw), sizes);
   const nums = v.lines.flatMap((l) => (/^  r(\d\d)/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
   expect(nums.filter((k, j) => k !== nums[j - 1])).toEqual([1, 2, 3, 4, 5, 6]);
+});
+
+test("a commit frame painted at 140 whose narrowing to 60 mizero only sees after commit returns loses no committed line", () => {
+  let columns = 140;
+  let raw = "";
+  let resizeOnWrite = false;
+  const sizes = [{ at: 0, cols: 140, rows: 30 }];
+  const out = {
+    get columns() { return columns; },
+    rows: 30,
+    write(text: string) {
+      if (resizeOnWrite) {
+        resizeOnWrite = false;
+        sizes.push({ at: Buffer.byteLength(raw), cols: 60, rows: 30 });
+      }
+      raw += text;
+    },
+  };
+  const r = createRenderer(out);
+  r.commit([raceLine(1), raceLine(2)], raceStrip(140, [raceLine(3, 33)], 28), { row: 22, col: 4 });
+  resizeOnWrite = true;
+  r.commit([raceLine(3), raceLine(4), raceLine(5)], raceStrip(140, [raceLine(6, 33)], 25), { row: 19, col: 4 });
+  columns = 60;
+  r.setLive(raceStrip(60, [raceLine(6, 33)], 25), { row: 19, col: 4 });
+  const v = emulateResize(raw, Buffer.byteLength(raw), sizes);
+  const nums = v.lines.flatMap((l) => (/^  r(\d\d)/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
+  expect(nums.filter((k, j) => k !== nums[j - 1])).toEqual([1, 2, 3, 4, 5, 6]);
+});
+
+test("a narrowing to 60 well after the last commit leaves every committed line once", () => {
+  let columns = 140;
+  let raw = "";
+  const sizes = [{ at: 0, cols: 140, rows: 30 }];
+  const out = {
+    get columns() { return columns; },
+    rows: 30,
+    write(text: string) {
+      raw += text;
+    },
+  };
+  const r = createRenderer(out);
+  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  try {
+    r.commit([raceLine(1), raceLine(2)], raceStrip(140, [raceLine(3, 33)], 28), { row: 22, col: 4 });
+    r.commit([raceLine(3), raceLine(4), raceLine(5)], raceStrip(140, [raceLine(6, 33)], 25), { row: 19, col: 4 });
+    vi.advanceTimersByTime(500);
+    sizes.push({ at: Buffer.byteLength(raw), cols: 60, rows: 30 });
+    columns = 60;
+    r.setLive(raceStrip(60, [raceLine(6, 33)], 25), { row: 19, col: 4 });
+  } finally {
+    vi.useRealTimers();
+  }
+  const v = emulateResize(raw, Buffer.byteLength(raw), sizes);
+  const nums = v.lines.flatMap((l) => (/^  r(\d\d)/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
+  expect(nums).toEqual([1, 2, 3, 4, 5, 6]);
 });
