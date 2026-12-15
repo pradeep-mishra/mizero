@@ -34,12 +34,13 @@ export function createInput() {
     const columns = Math.max(1, width - 2);
     text.split("\n").forEach((line, index) => {
       const parts: string[][] = [[]];
-      let used = 0;
+      const used = [0];
       for (const grapheme of split(line)) {
-        const size = stringWidth(escapeControls(grapheme));
-        if (used + size > columns && parts.at(-1)!.length) (parts.push([]), (used = 0));
+        const escaped = escapeControls(grapheme);
+        const size = Math.max(stringWidth(escaped), Array.from(escaped).reduce((sum, point) => sum + stringWidth(point), 0));
+        if (used.at(-1)! + size > columns && parts.at(-1)!.length) (parts.push([]), used.push(0));
         parts.at(-1)!.push(grapheme);
-        used += size;
+        used[used.length - 1]! += size;
       }
       let from = 0;
       parts.forEach((graphemes, part) => {
@@ -50,7 +51,7 @@ export function createInput() {
         });
         const to = first + graphemes.length;
         const last = part === parts.length - 1;
-        const newline = last && selected && to >= selected[0] && to < selected[1] && to < total && stringWidth(escapeControls(graphemes.join(""))) < columns ? look.reverse(" ") : "";
+        const newline = last && selected && to >= selected[0] && to < selected[1] && to < total && used[part]! < columns ? look.reverse(" ") : "";
         rows.push({ text: (index || part ? "  " : look.prompt) + shown.join("") + newline, from: first, to, last, graphemes });
         from += graphemes.length;
       });
