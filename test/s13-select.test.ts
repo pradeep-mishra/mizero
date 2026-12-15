@@ -113,6 +113,19 @@ const pCtrlC = plan([
   ...exit,
 ]);
 
+const x38 = "x".repeat(38);
+const pFull = plan([
+  start,
+  { send: x38, after: 200 },
+  press(alt),
+  { send: "ab", after: 200, as: "typed" },
+  ...presses(shiftLeft, 3, "selBreak"),
+  press(left, "cleared"),
+  ...exit,
+]);
+
+let hFull: H;
+let full: D;
 let hBasic: H;
 let hWrap: H;
 let hRows: H;
@@ -135,13 +148,15 @@ beforeAll(async () => {
   hHistory = await createHarness([{ text: "r1 done" }]);
   hSend = await createHarness([{ text: "r1 done" }]);
   hCtrlC = await createHarness([]);
-  [basic, wrap, rowsRun, history, send, ctrlC] = await Promise.all([
+  hFull = await createHarness([]);
+  [basic, wrap, rowsRun, history, send, ctrlC, full] = await Promise.all([
     run(hBasic, pBasic, 40000),
     run(hWrap, pWrap, 20000),
     run(hRows, pRows, 30000),
     run(hHistory, pHistory, 25000),
     run(hSend, pSend, 20000),
     run(hCtrlC, pCtrlC, 20000),
+    run(hFull, pFull, 20000),
   ]);
 }, 150000);
 
@@ -156,7 +171,7 @@ const keep = (h: H | undefined, out: string) => {
 };
 
 afterAll(async () => {
-  const all: [H | undefined, string][] = [[hBasic, "basic"], [hWrap, "wrap"], [hRows, "rows"], [hHistory, "history"], [hSend, "send"], [hCtrlC, "ctrlc"]];
+  const all: [H | undefined, string][] = [[hBasic, "basic"], [hWrap, "wrap"], [hRows, "rows"], [hHistory, "history"], [hSend, "send"], [hCtrlC, "ctrlc"], [hFull, "full"]];
   const errors: unknown[] = [];
   for (const [h, n] of all) {
     keep(h, join(base, n));
@@ -190,7 +205,7 @@ const lastFrameHasReverse = (r: D, p: Plan, name: string) => {
 };
 
 test("every step fired in each run", () => {
-  expect([basic, wrap, rowsRun, history, send, ctrlC].map((r) => r.marks.length)).toEqual([pBasic, pWrap, pRows, pHistory, pSend, pCtrlC].map((p) => p.steps.length));
+  expect([basic, wrap, rowsRun, history, send, ctrlC, full].map((r) => r.marks.length)).toEqual([pBasic, pWrap, pRows, pHistory, pSend, pCtrlC, pFull].map((p) => p.steps.length));
 });
 
 test("Shift+Left twice selects exactly the two characters and the cursor is at the far end", () => {
@@ -275,9 +290,20 @@ test("Ctrl+C clears the input and the selection", () => {
 test("the raw recorded SGR set stays inside DL rule 24, with 7 closed by 27 and never SGR 0", () => {
   const allowed = new Set([1, 2, 3, 4, 7, 22, 23, 24, 27, 31, 33, 38063, 38111, 39, 49, 97, 100]);
   const seen = new Set<number>();
-  for (const r of [basic, wrap, rowsRun, history, send, ctrlC])
+  for (const r of [basic, wrap, rowsRun, history, send, ctrlC, full])
     for (const m of Buffer.from(r.stdout).toString().matchAll(/\x1b\[([\d;]*)m/g)) for (const t of tokens(m[1]!)) seen.add(t);
   expect([...seen].filter((t) => !allowed.has(t))).toEqual([]);
   expect(seen.has(7)).toBe(true);
   expect(seen.has(27)).toBe(true);
+});
+
+test("selecting the line break after an exactly full row adds no row and reverses nothing outside the input columns", () => {
+  const rowsText = ["❯ " + x38, "  ab"];
+  expect(state(full, pFull, "typed")).toEqual(plain(rowsText, 1, 4));
+  const picked = state(full, pFull, "selBreak");
+  expect(picked.rows).toEqual(rowsText);
+  expect(picked.selected).toEqual([[], [2, 3]]);
+  expect(picked.outside).toBe(false);
+  expect(state(full, pFull, "cleared").rows).toEqual(rowsText);
+  expect(state(full, pFull, "cleared").selected).toEqual([[], []]);
 });

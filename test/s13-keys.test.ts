@@ -89,6 +89,7 @@ const pAsk = plan([
   { until: "run this command?", after: 700, as: "asked" },
   { send: left, after: 300, as: "leftAsked" },
   { send: del, after: 300, as: "deleteAsked" },
+  ...["\x1b[A", "\x1b[B", "\x1b[1;2D", "\x1b[1;2C", "\x1b[1;2A", "\x1b[1;2B", "\x1b[13;2u", "\x1b[27;2;13~"].map((send, i): Key => ({ send, after: 300, as: `askedKey${i}` })),
   { send: "y", after: 300 },
   { until: "end", after: 400, as: "ran" },
   { send: "/exit", after: 200 },
@@ -261,10 +262,10 @@ test("editing while a scripted tool runs works and the sent text still queues", 
   expect(stateAt(busy, pBusy, "answered").lines.includes("● r2 done")).toBe(true);
 });
 
-test("with --confirm asking, Left and CSI 3~ change nothing", () => {
+test("with --confirm asking, Left, CSI 3~, Up, Down, the four Shift arrows and both Shift+Enter encodings change nothing", () => {
   const asked = stateAt(ask, pAsk, "asked");
   expect(asked.lines.join("\n")).toContain("run this command?");
-  for (const name of ["leftAsked", "deleteAsked"]) {
+  for (const name of ["leftAsked", "deleteAsked", ...Array.from({ length: 8 }, (_, i) => `askedKey${i}`)]) {
     const v = stateAt(ask, pAsk, name);
     expect(v.lines, name).toEqual(asked.lines);
     expect(v.cursor, name).toEqual(asked.cursor);

@@ -22,6 +22,7 @@ const wide = "字漢語日本文你好世界";
 const bases = "aeiounx";
 const marks = ["́", "̈", "̣"];
 const emoji = ["😀", "🎉", "🚀", "🌍"];
+const controls = ["\u0001", "\u0002"];
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -37,22 +38,27 @@ const generate = () => {
   let text = "";
   for (let i = 0; i < length; i++) {
     const roll = random();
-    if (roll < 0.5) text += pick(letters);
-    else if (roll < 0.7) text += pick(wide);
-    else if (roll < 0.85) text += pick(bases) + pick(marks) + (random() < 0.2 ? pick(marks) : "");
-    else text += pick(emoji);
+    if (roll < 0.45) text += pick(letters);
+    else if (roll < 0.6) text += pick(wide);
+    else if (roll < 0.72) text += pick(bases) + pick(marks) + (random() < 0.2 ? pick(marks) : "");
+    else if (roll < 0.84) text += pick(emoji);
+    else if (roll < 0.9) text += "\t";
+    else text += pick(controls);
   }
   return text;
 };
 
 const graphemesOf = (text: string) => Array.from(segmenter.segment(text), (s) => s.segment);
 
+const widthOf = (g: string) => (g === "\t" || /^[\u0000-\u001f]$/.test(g) ? 2 : stringWidth(g));
+const shown = (g: string) => (g === "\t" ? "  " : /^[\u0000-\u001f]$/.test(g) ? "^" + String.fromCharCode(g.charCodeAt(0) + 64) : g);
+
 const layout = (graphemes: string[]) => {
   const laid: string[][] = [[]];
   const positions: { row: number; col: number }[] = [];
   let used = 0;
   for (const g of graphemes) {
-    const width = stringWidth(g);
+    const width = widthOf(g);
     if (used + width > available) {
       laid.push([]);
       used = 0;
@@ -81,7 +87,7 @@ beforeAll(async () => {
       const text = generate();
       const graphemes = graphemesOf(text);
       cases.push({ text, graphemes, typedAt: steps.length });
-      steps.push({ send: text, after: 150 });
+      steps.push({ send: `\x1b[200~${text}\x1b[201~`, after: 150 });
       for (let i = 0; i < graphemes.length; i++) steps.push({ send: left, after: 35 });
       for (let i = 0; i < graphemes.length; i++) steps.push({ send: right, after: 35 });
       steps.push({ send: "\x03", after: 100 });
@@ -122,7 +128,7 @@ const inputAt = (r: D, mark: number) => {
   return { rows: v.lines.slice(top + 1, bottom), row: v.scrollback + v.cursor.row - (top + 1), col: v.cursor.col };
 };
 
-const visible = (graphemes: string[]) => graphemes.join("").replace(/\p{M}/gu, "");
+const visible = (graphemes: string[]) => graphemes.map(shown).join("").replace(/\p{M}/gu, "");
 
 test("every step fired in every batch", () => {
   for (const batch of batches) expect(batch.r!.marks.length).toBe(batch.steps.length);

@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
@@ -115,6 +116,25 @@ const pWindow = plan(100, 46, [
   ...exit,
 ]);
 
+const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
+const records = Array.from({ length: 5 }, (_, i) => `2026-12-0${i + 1}\tcheckout-service\teu-west-1\tok`).join("\r");
+const pTab = plan(42, 24, [start, { send: paste(records), after: 300, as: "pasted" }, ...exit]);
+const a37 = "a".repeat(37);
+const a36 = "a".repeat(36);
+const pTabEdge = plan(40, 24, [
+  start,
+  { send: paste(`${a37}\tbcdef`), after: 300, as: "tab" },
+  { send: "\x03", after: 200 },
+  { send: paste(`${a37}\x01bc`), after: 300, as: "control" },
+  { send: "\x03", after: 200 },
+  { send: paste(`${a36}\x01bc`), after: 300, as: "fits" },
+  ...exit,
+]);
+
+let hTab: H;
+let hTabEdge: H;
+let tabRun: D;
+let tabEdgeRun: D;
 let hColumn: H;
 let hWide: H;
 let hWrap: H;
@@ -134,12 +154,16 @@ beforeAll(async () => {
   hWrap = await createHarness([]);
   hHistory = await createHarness([{ text: "r1 done" }, { text: "r2 done" }]);
   hWindow = await createHarness([]);
-  [column, wide, wrap, history, window] = await Promise.all([
+  hTab = await createHarness([]);
+  hTabEdge = await createHarness([]);
+  [column, wide, wrap, history, window, tabRun, tabEdgeRun] = await Promise.all([
     run(hColumn, pColumn, 30000),
     run(hWide, pWide, 20000),
     run(hWrap, pWrap, 25000),
     run(hHistory, pHistory, 30000),
     run(hWindow, pWindow, 40000),
+    run(hTab, pTab, 25000),
+    run(hTabEdge, pTabEdge, 25000),
   ]);
 }, 120000);
 
@@ -154,7 +178,7 @@ const keep = (h: H | undefined, out: string) => {
 };
 
 afterAll(async () => {
-  const all: [H | undefined, string][] = [[hColumn, "column"], [hWide, "wide"], [hWrap, "wrap"], [hHistory, "history"], [hWindow, "window"]];
+  const all: [H | undefined, string][] = [[hColumn, "column"], [hWide, "wide"], [hWrap, "wrap"], [hHistory, "history"], [hWindow, "window"], [hTab, "tab"], [hTabEdge, "tab-edge"]];
   const errors: unknown[] = [];
   for (const [h, n] of all) {
     keep(h, join(base, n));
@@ -183,12 +207,14 @@ const where = (r: D, p: Plan, name: string) => {
 };
 
 test("every step fired in each run", () => {
-  expect([column.marks.length, wide.marks.length, wrap.marks.length, history.marks.length, window.marks.length]).toEqual([
+  expect([column.marks.length, wide.marks.length, wrap.marks.length, history.marks.length, window.marks.length, tabRun.marks.length, tabEdgeRun.marks.length]).toEqual([
     pColumn.steps.length,
     pWide.steps.length,
     pWrap.steps.length,
     pHistory.steps.length,
     pWindow.steps.length,
+    pTab.steps.length,
+    pTabEdge.steps.length,
   ]);
 });
 
@@ -281,4 +307,28 @@ test("moving Up from the end keeps the cursor row in the 8-row window and the st
 
 test("moving Down back keeps the cursor row in the window and ends on the last line", () => {
   expectWindow("down11", "l12");
+});
+
+const fits = (r: D, p: Plan, name: string) => {
+  const v = stateAt(r, p, name);
+  for (const line of v.lines) expect(stringWidth(line), line).toBeLessThanOrEqual(p.cols);
+  return input(r, p, name);
+};
+
+test("a pasted tab that does not fit moves whole to the next row and no row is wider than the window", () => {
+  const s = fits(tabRun, pTab, "pasted");
+  const visible = [2, 3, 4, 5].flatMap((n) => [`  2026-12-0${n}  checkout-service  eu-west-1`, "    ok"]);
+  expect(s.rows).toEqual(visible);
+  expect(s.rows.length).toBeLessThanOrEqual(8);
+  expect(s.rows.every((l) => l.trim().length > 0)).toBe(true);
+  expect({ row: s.row, col: s.col }).toEqual({ row: 7, col: 6 });
+});
+
+test("37 letters, a tab and 5 letters at 40 columns put the tab whole on the second row", () => {
+  expect(fits(tabEdgeRun, pTabEdge, "tab")).toEqual({ rows: ["❯ " + a37, "    bcdef"], row: 1, col: 9 });
+});
+
+test("a control character at the wrap boundary draws as ^A whole on the next row, and fits when it can", () => {
+  expect(fits(tabEdgeRun, pTabEdge, "control")).toEqual({ rows: ["❯ " + a37, "  ^Abc"], row: 1, col: 6 });
+  expect(fits(tabEdgeRun, pTabEdge, "fits")).toEqual({ rows: ["❯ " + a36 + "^A", "  bc"], row: 1, col: 4 });
 });
