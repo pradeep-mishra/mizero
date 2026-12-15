@@ -148,6 +148,7 @@ export function createRenderer(out: Screen) {
   let above: string[] = [];
   let body = "";
   let paintedAtStaleWidth = false;
+  let committedAt = -Infinity;
   let hiddenNow: boolean | undefined;
   const flush = () => {
     if (body || cursor?.hidden !== hiddenNow) {
@@ -182,7 +183,7 @@ export function createRenderer(out: Screen) {
     const inRow = Math.floor(Math.max(col, 0) / out.columns);
     width = out.columns;
     if (!rows.length) return;
-    pos = Math.min(paintedAtStaleWidth ? pos : before + inRow, out.rows - 1);
+    pos = Math.min(paintedAtStaleWidth || performance.now() - committedAt < 50 ? pos : before + inRow, out.rows - 1);
     erase();
   };
   const pieces = () => live.map((line) => wrap(line, width));
@@ -268,6 +269,7 @@ export function createRenderer(out: Screen) {
       above = [...above, ...done].slice(-500);
       paint(done);
       flush();
+      committedAt = performance.now();
     },
     clear() {
       rewrap();
