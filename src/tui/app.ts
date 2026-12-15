@@ -94,7 +94,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   const strip = (extra = 0) => {
     const width = terminal.columns;
     const confirm = prompt(width);
-    const { rows, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.lead.length)));
+    const { rows, row, col } = input.view(width, Math.max(1, Math.min(8, terminal.rows - 3 - confirm.lead.length)));
     const room = terminal.rows - rows.length - 3 - confirm.lead.length;
     const activityRows = busy && !asking && room >= 2 ? ["", activity(width)] : [];
     const hintRows = room - activityRows.length >= 1 ? confirm.hint : [];
@@ -111,7 +111,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
     if (asking && lines.length > terminal.rows) return { lines: lines.slice(0, terminal.rows), cursor: { row: 0, col: Math.min(width - 1, stringWidth(confirm.lead[0]!)), hidden: true } };
     if (asking) return { lines, cursor: { row: above.length - hintRows.length - 1, col: Math.min(width - 1, 2 + stringWidth(question)), hidden: true } };
-    return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
+    return { lines, cursor: { row: above.length + 1 + row, col } };
   };
   const draw = () => {
     const { lines, cursor } = strip();
@@ -288,8 +288,12 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     else if (key.kind === "text" || key.kind === "paste") input.insert(key.text);
     else if (key.kind === "alt-enter") input.insert("\n");
     else if (key.kind === "backspace") input.backspace();
+    else if (key.kind === "delete") input.delete();
+    else if (key.kind === "left") input.left();
+    else if (key.kind === "right") input.right();
     else if (key.kind === "up") input.up();
     else if (key.kind === "down") input.down();
+    else if (key.kind.startsWith("shift-")) return;
     else if (key.kind === "esc") busy && abortController.abort();
     else if (key.kind === "ctrl-o") {
       if (!busy) expand();

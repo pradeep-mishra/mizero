@@ -33,8 +33,8 @@ describe("decode", () => {
     expect(await decode("é字")).toEqual(done(t("é字")));
   });
 
-  test("CSI right arrow gives nothing", async () => {
-    expect(await decode("\x1b[C")).toEqual(done());
+  test("CSI right arrow is a right key", async () => {
+    expect(await decode("\x1b[C")).toEqual(done({ kind: "right" }));
   });
 
   test("SS3 function key gives nothing", async () => {
@@ -42,7 +42,7 @@ describe("decode", () => {
   });
 
   test("escape sequence inside text is dropped whole", async () => {
-    expect(await decode("x\x1b[Cy")).toEqual(done(t("x"), t("y")));
+    expect(await decode("x\x1b[Zy")).toEqual(done(t("x"), t("y")));
   });
 
   test("other control bytes give nothing", async () => {

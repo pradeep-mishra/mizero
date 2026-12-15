@@ -101,7 +101,7 @@ const pEsc = plan([
   { until: "running sleep", after: 300 },
   { send: "ab", after: 200 },
   { send: "\x1b[", after: 300 },
-  { send: "D", after: 300, as: "split" },
+  { send: "D", after: 100, as: "split" },
   { after: 300, as: "waited" },
   { send: "\x1b", after: 300 },
   { after: 800, as: "aborted" },
@@ -292,7 +292,10 @@ const expectFramesClean = (r: D, p: Plan) => {
   const final = screen(bytes, cols, rows);
   let seen = "";
   let checked = 0;
-  for (const f of frames(bytes)) {
+  const all = frames(bytes);
+  const exitAt = all.findLastIndex((f) => f.includes("\x1b[J"));
+  expect(exitAt).toBe(all.length - 2);
+  for (const f of all.slice(0, exitAt)) {
     seen += f;
     const v = screen(seen, cols, rows);
     while (v.lines.length && v.lines.at(-1) === "") v.lines.pop();

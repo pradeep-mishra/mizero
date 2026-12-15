@@ -1,6 +1,6 @@
 import pc from "picocolors";
 
-export type Key = { kind: "text" | "paste" | "osc"; text: string } | { kind: "enter" | "backspace" | "ctrl-c" | "ctrl-o" | "alt-enter" | "up" | "down" | "esc" };
+export type Key = { kind: "text" | "paste" | "osc"; text: string } | { kind: "enter" | "backspace" | "ctrl-c" | "ctrl-o" | "alt-enter" | "up" | "down" | "left" | "right" | "delete" | "shift-left" | "shift-right" | "shift-up" | "shift-down" | "esc" };
 
 const named: Record<string, Key> = {
   "\r": { kind: "enter" },
@@ -13,6 +13,15 @@ const named: Record<string, Key> = {
   "\x1bOA": { kind: "up" },
   "\x1b[B": { kind: "down" },
   "\x1bOB": { kind: "down" },
+  "\x1b[C": { kind: "right" },
+  "\x1bOC": { kind: "right" },
+  "\x1b[D": { kind: "left" },
+  "\x1bOD": { kind: "left" },
+  "\x1b[3~": { kind: "delete" },
+  "\x1b[1;2A": { kind: "shift-up" },
+  "\x1b[1;2B": { kind: "shift-down" },
+  "\x1b[1;2C": { kind: "shift-right" },
+  "\x1b[1;2D": { kind: "shift-left" },
 };
 
 export function decode(input: string) {
