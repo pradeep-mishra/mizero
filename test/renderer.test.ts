@@ -769,3 +769,54 @@ test("a narrowing to 60 well after the last commit leaves every committed line o
   const nums = v.lines.flatMap((l) => (/^  r(\d\d)/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
   expect(nums).toEqual([1, 2, 3, 4, 5, 6]);
 });
+
+const streamNarrowing = (gapMs: number, total = 40, from = 140, to = 60) => {
+  let columns = from;
+  let raw = "";
+  const sizes = [{ at: 0, cols: from, rows: 30 }];
+  const out = {
+    get columns() { return columns; },
+    rows: 30,
+    write(text: string) {
+      raw += text;
+    },
+  };
+  const live = (cols: number) => ["", "  ⠹ writing…", "─".repeat(cols), "❯ a1", "  a2", "  a3", "─".repeat(cols), "status"];
+  const r = createRenderer(out);
+  vi.useFakeTimers({ toFake: ["Date", "performance"] });
+  try {
+    for (let n = 1; n <= total; n++) {
+      r.commit([raceLine(n)], live(from), { row: 3, col: 4 });
+      vi.advanceTimersByTime(gapMs);
+    }
+    sizes.push({ at: Buffer.byteLength(raw), cols: to, rows: 30 });
+    columns = to;
+    r.setLive(live(to), { row: 3, col: 4 });
+  } finally {
+    vi.useRealTimers();
+  }
+  const v = emulateResize(raw, Buffer.byteLength(raw), sizes);
+  const nums = v.lines.flatMap((l) => (/^  r(\d\d)/.exec(l) ? [Number(/r(\d\d)/.exec(l)![1])] : []));
+  return { v, nums };
+};
+
+const liveRows = (lines: string[]) => ({
+  activity: lines.filter((l) => /[⠀-⣿]/u.test(l)).length,
+  rules: lines.filter((l) => /^─+$/.test(l)).length,
+  blanks: lines.filter((l) => l === "").length,
+});
+
+test("a narrowing 15 ms after a commit during fast streaming leaves one activity row, two rules and one blank row in the whole screen and scrollback", () => {
+  const { v } = streamNarrowing(15, 40, 160, 50);
+  expect(liveRows(v.lines), JSON.stringify(v.lines.slice(-14))).toEqual({ activity: 1, rules: 2, blanks: 1 });
+});
+
+test("a narrowing 15 ms after a commit during fast streaming loses no reply line", () => {
+  const { nums } = streamNarrowing(15, 40, 160, 50);
+  expect(nums.filter((k, j) => k !== nums[j - 1])).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+});
+
+test("a narrowing 100 ms after each commit leaves one activity row, two rules and one blank row in the whole screen and scrollback", () => {
+  const { v } = streamNarrowing(100, 40, 160, 50);
+  expect(liveRows(v.lines), JSON.stringify(v.lines.slice(-14))).toEqual({ activity: 1, rules: 2, blanks: 1 });
+});

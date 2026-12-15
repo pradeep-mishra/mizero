@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
+import stringWidth from "string-width";
 import { drive, screen } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -43,6 +44,13 @@ const stepsC = [
   { after: 500, send: "/exit" },
   { after: 300, send: "\r" },
 ];
+const stepsNarrow = [
+  { until: "❯ ", send: "go" },
+  { after: 300, send: "\r" },
+  { until: "answer", after: 500 },
+  { after: 300, send: "/exit" },
+  { after: 300, send: "\r" },
+];
 const term = { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols, rows, timeoutMs: 15000 };
 
 let hA: H;
@@ -51,6 +59,10 @@ let A: D;
 let B: D;
 let hC: H;
 let C: D;
+let hN40: H;
+let hN30: H;
+let N40: D;
+let N30: D;
 
 const keep = (h: H, out: string) => {
   const root = join(h.home, ".mizero", "sessions");
@@ -66,6 +78,12 @@ beforeAll(async () => {
   B = await drive(hB, { ...term, steps: stepsB });
   hC = await createHarness([{ reasoning: long, text: "answer" }]);
   C = await drive(hC, { ...term, steps: stepsC });
+  hN40 = await createHarness([{ reasoning: "think about it for a while", text: "answer" }]);
+  hN30 = await createHarness([{ reasoning: "think about it for a while", text: "answer" }]);
+  [N40, N30] = await Promise.all([
+    drive(hN40, { ...term, cols: 40, rows: 12, steps: stepsNarrow }),
+    drive(hN30, { ...term, cols: 30, rows: 12, steps: stepsNarrow }),
+  ]);
 }, 90000);
 
 afterAll(async () => {
@@ -75,6 +93,8 @@ afterAll(async () => {
   await hA?.cleanup(join(base, "a"));
   await hB?.cleanup(join(base, "b"));
   await hC?.cleanup(join(base, "c"));
+  await hN40?.cleanup(join(base, "n40"));
+  await hN30?.cleanup(join(base, "n30"));
 }, 30000);
 
 const bytes = (r: D, from = 0, to?: number) => Buffer.from(r.stdout).subarray(from, to).toString();
@@ -169,4 +189,20 @@ test("exit 0 with the terminal restored in both runs", () => {
     const v = screen(bytes(r), cols, rows);
     expect({ exit: r.exit, icanon: r.icanon, echo: r.echo, cursorVisible: v.cursorVisible }).toEqual({ exit: 0, icanon: true, echo: true, cursorVisible: true });
   }
+});
+
+test.each([
+  ["40x12", () => N40, 40, 12],
+  ["30 columns", () => N30, 30, 12],
+])("DL 22: at %s the thought line stays on one row, cut to the width, and the next row is blank", (_, run, width, height) => {
+  const r = run();
+  expect([r.marks.length, r.exit]).toEqual([stepsNarrow.length, 0]);
+  const ls = screen(bytes(r), width, height).lines;
+  const rowsWith = ls.filter((l) => l.includes("thought"));
+  expect(rowsWith, JSON.stringify(ls)).toHaveLength(1);
+  const at = ls.indexOf(rowsWith[0]!);
+  expect(rowsWith[0]!.startsWith("  thought for 7 tokens"), rowsWith[0]).toBe(true);
+  expect(stringWidth(rowsWith[0]!)).toBeLessThanOrEqual(width);
+  expect(ls[at + 1], JSON.stringify(ls.slice(at, at + 3))).toBe("");
+  expect(ls[at + 2]).toBe("● answer");
 });

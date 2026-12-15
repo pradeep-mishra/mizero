@@ -20,6 +20,9 @@ const frameBytes = (text: string) => Buffer.byteLength(`data: ${JSON.stringify({
 const chunks = Array.from({ length: 15 }, (_, i) => replyLines.slice(i * 2, i * 2 + 2).join(""));
 const split = chunks.slice(0, -1).map((_, i) => chunks.slice(0, i + 1).reduce((sum, c) => sum + frameBytes(c), 0));
 const streaming: Step = { text: chunks, split, gapMs: 300, usage: { prompt_tokens: 100, completion_tokens: 5 } };
+const fastLines = Array.from({ length: 120 }, (_, i) => `r${String(i + 1).padStart(3, "0")} ${"x".repeat(14)}\n`);
+const fastSplit = fastLines.slice(0, -1).map((_, i) => fastLines.slice(0, i + 1).reduce((sum, c) => sum + frameBytes(c), 0));
+const fast: Step = { text: fastLines, split: fastSplit, gapMs: 15, usage: { prompt_tokens: 100, completion_tokens: 5 } };
 const call = (id: string, args: object): Step => ({ toolCalls: [{ id, name: "bash", arguments: JSON.stringify(args) }] });
 
 const hs: H[] = [];
@@ -28,11 +31,13 @@ const start = [{ until: "❯ ", after: 400 }, { send: message }, { after: 300, s
 const flips = Array.from({ length: 20 }, (_, i) => ({ after: 100, cols: i % 2 ? 140 : 60 }));
 const stepsA: Spec[] = [...start, { until: "r03", after: 100 }, { after: 100, cols: 60 }, { after: 400 }, ...flips, { after: 150, cols: 20 }, { after: 150, cols: 300 }, { after: 150, cols: 100, rows: 5 }, { until: "r30", after: 600 }, { after: 300 }];
 const stepsB: Spec[] = [...start, { until: "r03", after: 100 }, { after: 100, cols: 40, rows: 12 }, { until: "r30", after: 600 }, { after: 300 }];
+const stepsF: Spec[] = [...start, { until: "r060" }, { cols: 50 }, { until: "r120", after: 800 }, { after: 300, send: "/exit" }, { after: 300, send: "\r" }];
 const stepsC: Spec[] = [...start, { until: "r30", after: 600 }, { after: 300 }, { after: 100, rows: 12 }, { after: 600 }];
 
 let A: D;
 let B: D;
 let C: D;
+let F: D;
 
 const run = async (script: Step[], cols: number, rows: number, steps: Spec[], args: string[] = []) => {
   const h = await createHarness(script);
@@ -46,6 +51,7 @@ beforeAll(async () => {
   A = (await run([streaming], 100, 30, stepsA)).r;
   B = (await run([streaming], 100, 30, stepsB)).r;
   C = (await run([streaming], 100, 46, stepsC)).r;
+  F = (await run([fast], 160, 30, stepsF)).r;
 }, 240000);
 
 afterAll(async () => {
@@ -414,4 +420,19 @@ test("at 100x46 the prompt row sits directly above the top rule with no blank or
   expect(lines[n - 5]).toBe(`  ${lead} ${hint}`);
   expect(lines.join("")).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
   expectStrip(lines, 100);
+});
+
+const initialF = { at: 0, cols: 160, rows: 30 };
+
+test("a narrowing from 160 to 50 columns right after r060 of a 15 ms stream leaves no activity row, one strip and no gap in the reply", () => {
+  expect([F.marks.length, F.exit]).toEqual([stepsF.length, 0]);
+  const v = view(F, initialF);
+  expect(v.cols).toBe(50);
+  expect(v.lines.filter((l) => /[⠀-⣿]/u.test(l)), JSON.stringify(v.lines.slice(-14))).toEqual([]);
+  expectStripOnceAndLast(v.lines, 50, "160 to 50");
+});
+
+test("a narrowing from 160 to 50 columns right after r060 of a 15 ms stream loses no reply line", () => {
+  const numbers = view(F, initialF).lines.flatMap((l) => (/^(?:● |  )?r(\d\d\d) /.test(l) ? [Number(/r(\d\d\d) /.exec(l)![1])] : []));
+  expect(distinct(numbers)).toEqual(Array.from({ length: 120 }, (_, i) => i + 1));
 });
