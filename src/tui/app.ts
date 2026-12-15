@@ -82,7 +82,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
   };
   const activity = (width: number) => {
     const label = running ? `running ${running}` : retrying ? retrying : reasoning ? `thinking… ${formatTokens(Math.round(reasoning.length / 4))} tokens` : wrote ? "writing…" : "waiting for the model…";
-    return pc.dim(cut(`${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
+    return pc.dim(cut(`  ${look.spinner[spinTick % look.spinner.length]} ${label}`, width));
   };
   const question = "run this command? [y/N]";
   const prompt = (width: number) => {
@@ -148,7 +148,7 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     gap = true;
   };
   const commitThought = () => {
-    if (reasoning) commit([pc.dim(`thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
+    if (reasoning) commit([pc.dim(`  thought for ${formatTokens(Math.round(reasoning.length / 4))} tokens (ctrl+o to expand)`)]);
     if (reasoning) thought = reasoning;
     if (reasoning) gap = true;
     reasoning = "";
