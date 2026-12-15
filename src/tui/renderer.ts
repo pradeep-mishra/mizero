@@ -60,7 +60,7 @@ export const look = {
   ellipsis: "…",
 };
 
-type Cursor = { row: number; col: number };
+type Cursor = { row: number; col: number; hidden?: boolean };
 
 const slotOfOpen = (code: number) =>
   code === 1 || code === 2
@@ -147,9 +147,11 @@ export function createRenderer(out: Screen) {
   let above: string[] = [];
   let body = "";
   let paintedAtStaleWidth = false;
+  let hiddenNow: boolean | undefined;
   const flush = () => {
-    if (body) {
-      out.write("\x1b[?2026h\x1b[?25l" + body + "\x1b[?25h\x1b[?2026l");
+    if (body || cursor?.hidden !== hiddenNow) {
+      hiddenNow = cursor?.hidden;
+      out.write("\x1b[?2026h\x1b[?25l" + body + (cursor?.hidden ? "" : "\x1b[?25h") + "\x1b[?2026l");
       paintedAtStaleWidth = out.columns !== width;
     }
     body = "";

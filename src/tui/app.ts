@@ -109,8 +109,8 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     const pad = Array<string>(Math.max(0, terminal.rows - renderer.shown() - extra - base)).fill("");
     const above = [...shown, ...pad, ...tailRows];
     const lines = [...above, look.rule(width), ...rows, look.rule(width), status(width)];
-    if (asking && lines.length > terminal.rows) return { lines: lines.slice(0, terminal.rows), cursor: { row: 0, col: Math.min(width - 1, stringWidth(confirm.lead[0]!)) } };
-    if (asking) return { lines, cursor: { row: above.length - hintRows.length - 1, col: Math.min(width - 1, 2 + stringWidth(question)) } };
+    if (asking && lines.length > terminal.rows) return { lines: lines.slice(0, terminal.rows), cursor: { row: 0, col: Math.min(width - 1, stringWidth(confirm.lead[0]!)), hidden: true } };
+    if (asking) return { lines, cursor: { row: above.length - hintRows.length - 1, col: Math.min(width - 1, 2 + stringWidth(question)), hidden: true } };
     return { lines, cursor: { row: above.length + 1 + rows.length - 1, col } };
   };
   const draw = () => {
@@ -273,8 +273,9 @@ export async function app(options: { confirm: boolean; model?: string; resume?: 
     }
     thought = "";
     finished = [];
+    if (!rows.length) return;
     gap = true;
-    if (rows.length) commit(rows);
+    commit(rows);
   };
   const onKey = (key: Key) => {
     if (key.kind === "ctrl-c") {

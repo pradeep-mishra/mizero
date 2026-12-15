@@ -314,6 +314,15 @@ test("path 7: a refused row has exactly one blank row between the text block abo
   expect(ls[i - 2]).toBe("● I will run it.");
 });
 
+const lastCursorWrite = (bytes: string) => [...bytes.matchAll(/\x1b\[\?25([hl])/g)].at(-1)?.[1];
+
+test("path 7: the cursor is hidden while the prompt shows and shown again after the answer and at exit", () => {
+  expect(lastCursorWrite(bytesAt(wide, 3))).toBe("l");
+  expect(lastCursorWrite(bytesAt(escaped, 3))).toBe("l");
+  expect(lastCursorWrite(bytesAt(wide, 5))).toBe("h");
+  expect(lastCursorWrite(bytesAt(wide))).toBe("h");
+});
+
 test("path 7: while the prompt shows, the strip rows hold only the rules and a bare '❯', with no stray glyph, underline or reverse mark", () => {
   const cells = at(wide, 3);
   const ls = cells.map(text);
