@@ -50,6 +50,10 @@ export async function headless(prompt: string, options: { json: boolean; model?:
   };
   process.on("SIGINT", stop(130));
   process.on("SIGTERM", stop(143));
+  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+    stop(141)();
+  });
   const emit = (event: AgentEvent) => {
     if (options.json) process.stdout.write(JSON.stringify(event) + "\n");
     else if (event.type === "tool_start") process.stderr.write(`$ ${event.command}\n`);
