@@ -124,7 +124,7 @@ YOLO by default: the model runs any command as you. Use `--confirm`, or a contai
 
 ## Interactive TUI
 
-The bottom of the screen shows the input box and a status line: model, context used/window, tokens in and out, cwd. Replies stream into normal terminal scrollback. Each command shows as `● <description>`, `$ command`, and its last output lines.
+The bottom of the screen shows the input box and a status line: model, context used/window, tokens in and out, cwd. Replies stream into normal terminal scrollback. While a command runs, one dim line shows it. Press Ctrl+O when the turn ends to see the commands and their output.
 
 Keys:
 
@@ -138,7 +138,7 @@ Keys:
 | Paste | Arrives as one block, newlines kept. |
 | Esc | Stop the running turn and kill its command. |
 | Ctrl+C | Clear the input. On empty input, exit. |
-| Ctrl+O | Show the full reasoning of the last turn (shown collapsed as `thought for N tokens`). |
+| Ctrl+O | When no turn is running: show the full reasoning (collapsed as `thought for N tokens`) and the commands with their output from the last turn. |
 
 With `--confirm`, each command asks `run this command? [y/N]`: `y` runs it, Enter or `n` refuses (the model is told `[refused by user]`), Esc stops the turn.
 
@@ -226,6 +226,8 @@ Every error is one line starting with `error:`. Paths under your home folder may
 | `--model needs a model name` | Give a name after `--model`. |
 | `unknown flag: <x>` | `-p` runs only. See the flag table above. |
 | `/model needs a model name, ...` | Type `/model <name>`. |
+
+If the terminal is left in a strange state (no echo, odd characters, hidden cursor) after a crash or a kill -9, type `reset` and press Enter (the keys may not echo). `stty sane` also works. mizero itself restores the terminal on Ctrl+C, `/exit`, SIGTERM and when the terminal closes.
 
 The message `transcript.json is invalid; resuming from transcript.last_good.json` on resume is a warning, not an error: the session continues from the last accepted transcript.
 
