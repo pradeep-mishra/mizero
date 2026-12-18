@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -42,7 +43,6 @@ async function runCase(c: Case, bin: string) {
       chmodSync(wrapped, 0o755);
     }
     const args = c.args;
-    for (const step of h.server.script ?? []) void step;
     let out: { stdout: string; stderr: string; status: number | null; signal: string | null };
     let pipeCode = "";
     if (c.reader) {
@@ -62,6 +62,8 @@ async function runCase(c: Case, bin: string) {
     const ids = existsSync(sessions) ? readdirSync(sessions) : [];
     const dir = join(sessions, ids[0] ?? "none");
     const text = (name: string) => (existsSync(join(dir, name)) ? mask(readFileSync(join(dir, name), "utf8"), h) : null);
+    const ownHash = existsSync(join(dir, "transcript.json")) ? createHash("sha256").update(readFileSync(join(dir, "transcript.json"))).digest("hex") : "";
+    const meta = text("meta.json")?.replace(/("transcriptHash": ")([0-9a-f]+)(")/, (_all, a, hash, z) => `${a}${hash === ownHash ? "<sha256 of its own transcript.json>" : hash}${z}`) ?? null;
     const outputs = Object.fromEntries(files(join(dir, "outputs")).map((name) => [name, readFileSync(join(dir, "outputs", name), "utf8")]));
     const result = {
       stdout: mask(out.stdout, h),
@@ -80,7 +82,7 @@ async function runCase(c: Case, bin: string) {
       files: files(dir),
       transcript: text("transcript.json"),
       lastGood: text("transcript.last_good.json"),
-      meta: text("meta.json"),
+      meta,
       journal: (text("journal.jsonl") ?? "").split("\n").filter((l) => l),
       outputs,
     };
