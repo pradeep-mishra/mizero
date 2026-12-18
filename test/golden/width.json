@@ -1,0 +1,1357 @@
+{
+  "cases": [
+    {
+      "group": "ascii",
+      "text": "",
+      "width": 0,
+      "graphemes": [],
+      "graphemeWidths": []
+    },
+    {
+      "group": "ascii",
+      "text": "a",
+      "width": 1,
+      "graphemes": [
+        "a"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ascii",
+      "text": " ",
+      "width": 1,
+      "graphemes": [
+        " "
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ascii",
+      "text": "hello world",
+      "width": 11,
+      "graphemes": [
+        "h",
+        "e",
+        "l",
+        "l",
+        "o",
+        " ",
+        "w",
+        "o",
+        "r",
+        "l",
+        "d"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "ascii",
+      "text": "~!@#$%^&*()_+{}|:<>?",
+      "width": 20,
+      "graphemes": [
+        "~",
+        "!",
+        "@",
+        "#",
+        "$",
+        "%",
+        "^",
+        "&",
+        "*",
+        "(",
+        ")",
+        "_",
+        "+",
+        "{",
+        "}",
+        "|",
+        ":",
+        "<",
+        ">",
+        "?"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "ascii",
+      "text": "tab\there",
+      "width": 7,
+      "graphemes": [
+        "t",
+        "a",
+        "b",
+        "\t",
+        "h",
+        "e",
+        "r",
+        "e"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "字",
+      "width": 2,
+      "graphemes": [
+        "字"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "日本語",
+      "width": 6,
+      "graphemes": [
+        "日",
+        "本",
+        "語"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "한국어",
+      "width": 6,
+      "graphemes": [
+        "한",
+        "국",
+        "어"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "ｱｲｳ",
+      "width": 3,
+      "graphemes": [
+        "ｱ",
+        "ｲ",
+        "ｳ"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "ＡＢＣ",
+      "width": 6,
+      "graphemes": [
+        "Ａ",
+        "Ｂ",
+        "Ｃ"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "中文 and English",
+      "width": 16,
+      "graphemes": [
+        "中",
+        "文",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "E",
+        "n",
+        "g",
+        "l",
+        "i",
+        "s",
+        "h"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "cjk",
+      "text": "你好世界",
+      "width": 8,
+      "graphemes": [
+        "你",
+        "好",
+        "世",
+        "界"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "é",
+      "width": 1,
+      "graphemes": [
+        "é"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "à́",
+      "width": 1,
+      "graphemes": [
+        "à́"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "́",
+      "width": 0,
+      "graphemes": [
+        "́"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "ño",
+      "width": 2,
+      "graphemes": [
+        "ñ",
+        "o"
+      ],
+      "graphemeWidths": [
+        1,
+        1
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "ก้",
+      "width": 1,
+      "graphemes": [
+        "ก้"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "क्षि",
+      "width": 3,
+      "graphemes": [
+        "क्षि"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "combining",
+      "text": "각",
+      "width": 2,
+      "graphemes": [
+        "각"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "👍",
+      "width": 2,
+      "graphemes": [
+        "👍"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "👍🏽",
+      "width": 2,
+      "graphemes": [
+        "👍🏽"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "🏽",
+      "width": 2,
+      "graphemes": [
+        "🏽"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "👨‍👩‍👧",
+      "width": 2,
+      "graphemes": [
+        "👨‍👩‍👧"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "🧑🏽‍💻",
+      "width": 2,
+      "graphemes": [
+        "🧑🏽‍💻"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "😀😃😄",
+      "width": 6,
+      "graphemes": [
+        "😀",
+        "😃",
+        "😄"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "a🙂b",
+      "width": 4,
+      "graphemes": [
+        "a",
+        "🙂",
+        "b"
+      ],
+      "graphemeWidths": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "group": "emoji",
+      "text": "👩‍❤️‍👨",
+      "width": 2,
+      "graphemes": [
+        "👩‍❤️‍👨"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "❤",
+      "width": 1,
+      "graphemes": [
+        "❤"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "❤️",
+      "width": 2,
+      "graphemes": [
+        "❤️"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "❤︎",
+      "width": 1,
+      "graphemes": [
+        "❤︎"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "☺️",
+      "width": 2,
+      "graphemes": [
+        "☺️"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "✌️",
+      "width": 2,
+      "graphemes": [
+        "✌️"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "#️⃣",
+      "width": 2,
+      "graphemes": [
+        "#️⃣"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "1️⃣",
+      "width": 2,
+      "graphemes": [
+        "1️⃣"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "©",
+      "width": 1,
+      "graphemes": [
+        "©"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "©️",
+      "width": 2,
+      "graphemes": [
+        "©️"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "™️",
+      "width": 2,
+      "graphemes": [
+        "™️"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "vs16",
+      "text": "↔️",
+      "width": 2,
+      "graphemes": [
+        "↔️"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "flags",
+      "text": "🇯🇵",
+      "width": 2,
+      "graphemes": [
+        "🇯🇵"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "flags",
+      "text": "🇺🇸🇬🇧",
+      "width": 4,
+      "graphemes": [
+        "🇺🇸",
+        "🇬🇧"
+      ],
+      "graphemeWidths": [
+        2,
+        2
+      ]
+    },
+    {
+      "group": "flags",
+      "text": "🇯",
+      "width": 2,
+      "graphemes": [
+        "🇯"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "flags",
+      "text": "🇮🇳",
+      "width": 2,
+      "graphemes": [
+        "🇮🇳"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "flags",
+      "text": "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+      "width": 2,
+      "graphemes": [
+        "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
+      ],
+      "graphemeWidths": [
+        2
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "±",
+      "width": 1,
+      "graphemes": [
+        "±"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "→",
+      "width": 1,
+      "graphemes": [
+        "→"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "…",
+      "width": 1,
+      "graphemes": [
+        "…"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "─",
+      "width": 1,
+      "graphemes": [
+        "─"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "│",
+      "width": 1,
+      "graphemes": [
+        "│"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "●",
+      "width": 1,
+      "graphemes": [
+        "●"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "❯",
+      "width": 1,
+      "graphemes": [
+        "❯"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "◦",
+      "width": 1,
+      "graphemes": [
+        "◦"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "⠋",
+      "width": 1,
+      "graphemes": [
+        "⠋"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "Ω",
+      "width": 1,
+      "graphemes": [
+        "Ω"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "α",
+      "width": 1,
+      "graphemes": [
+        "α"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "й",
+      "width": 1,
+      "graphemes": [
+        "й"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "°",
+      "width": 1,
+      "graphemes": [
+        "°"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "×",
+      "width": 1,
+      "graphemes": [
+        "×"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "※",
+      "width": 1,
+      "graphemes": [
+        "※"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "☆",
+      "width": 1,
+      "graphemes": [
+        "☆"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "ambiguous",
+      "text": "①",
+      "width": 1,
+      "graphemes": [
+        "①"
+      ],
+      "graphemeWidths": [
+        1
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\u0000",
+      "width": 0,
+      "graphemes": [
+        "\u0000"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\u0007",
+      "width": 0,
+      "graphemes": [
+        "\u0007"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\b",
+      "width": 0,
+      "graphemes": [
+        "\b"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\t",
+      "width": 0,
+      "graphemes": [
+        "\t"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\n",
+      "width": 0,
+      "graphemes": [
+        "\n"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\r",
+      "width": 0,
+      "graphemes": [
+        "\r"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "\u001b",
+      "width": 0,
+      "graphemes": [
+        "\u001b"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "",
+      "width": 0,
+      "graphemes": [
+        ""
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "",
+      "width": 0,
+      "graphemes": [
+        ""
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "a\u0001b",
+      "width": 2,
+      "graphemes": [
+        "a",
+        "\u0001",
+        "b"
+      ],
+      "graphemeWidths": [
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "^[",
+      "width": 2,
+      "graphemes": [
+        "^",
+        "["
+      ],
+      "graphemeWidths": [
+        1,
+        1
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "^A",
+      "width": 2,
+      "graphemes": [
+        "^",
+        "A"
+      ],
+      "graphemeWidths": [
+        1,
+        1
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "^?",
+      "width": 2,
+      "graphemes": [
+        "^",
+        "?"
+      ],
+      "graphemeWidths": [
+        1,
+        1
+      ]
+    },
+    {
+      "group": "controls",
+      "text": "a^[[7mb",
+      "width": 7,
+      "graphemes": [
+        "a",
+        "^",
+        "[",
+        "[",
+        "7",
+        "m",
+        "b"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "escapes",
+      "text": "\u001b[1mab\u001b[22m",
+      "width": 2,
+      "graphemes": [
+        "\u001b",
+        "[",
+        "1",
+        "m",
+        "a",
+        "b",
+        "\u001b",
+        "[",
+        "2",
+        "2",
+        "m"
+      ],
+      "graphemeWidths": [
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "escapes",
+      "text": "\u001b[38;5;63mx\u001b[39m",
+      "width": 1,
+      "graphemes": [
+        "\u001b",
+        "[",
+        "3",
+        "8",
+        ";",
+        "5",
+        ";",
+        "6",
+        "3",
+        "m",
+        "x",
+        "\u001b",
+        "[",
+        "3",
+        "9",
+        "m"
+      ],
+      "graphemeWidths": [
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "escapes",
+      "text": "\u001b[2m│ \u001b[22m",
+      "width": 2,
+      "graphemes": [
+        "\u001b",
+        "[",
+        "2",
+        "m",
+        "│",
+        " ",
+        "\u001b",
+        "[",
+        "2",
+        "2",
+        "m"
+      ],
+      "graphemeWidths": [
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "escapes",
+      "text": "\u001b[100m\u001b[97m❯ hi\u001b[49m\u001b[39m",
+      "width": 4,
+      "graphemes": [
+        "\u001b",
+        "[",
+        "1",
+        "0",
+        "0",
+        "m",
+        "\u001b",
+        "[",
+        "9",
+        "7",
+        "m",
+        "❯",
+        " ",
+        "h",
+        "i",
+        "\u001b",
+        "[",
+        "4",
+        "9",
+        "m",
+        "\u001b",
+        "[",
+        "3",
+        "9",
+        "m"
+      ],
+      "graphemeWidths": [
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "invisible",
+      "text": "​",
+      "width": 0,
+      "graphemes": [
+        "​"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "invisible",
+      "text": "a‍b",
+      "width": 2,
+      "graphemes": [
+        "a‍",
+        "b"
+      ],
+      "graphemeWidths": [
+        1,
+        1
+      ]
+    },
+    {
+      "group": "invisible",
+      "text": "﻿",
+      "width": 0,
+      "graphemes": [
+        "﻿"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "invisible",
+      "text": "­",
+      "width": 0,
+      "graphemes": [
+        "­"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "invisible",
+      "text": "a⁠b",
+      "width": 2,
+      "graphemes": [
+        "a",
+        "⁠",
+        "b"
+      ],
+      "graphemeWidths": [
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "group": "invisible",
+      "text": "‎",
+      "width": 0,
+      "graphemes": [
+        "‎"
+      ],
+      "graphemeWidths": [
+        0
+      ]
+    },
+    {
+      "group": "mixed",
+      "text": "a字👍🏽é🇯🇵",
+      "width": 8,
+      "graphemes": [
+        "a",
+        "字",
+        "👍🏽",
+        "é",
+        "🇯🇵"
+      ],
+      "graphemeWidths": [
+        1,
+        2,
+        2,
+        1,
+        2
+      ]
+    },
+    {
+      "group": "mixed",
+      "text": "thanks, that looks great 👍🏽 please",
+      "width": 34,
+      "graphemes": [
+        "t",
+        "h",
+        "a",
+        "n",
+        "k",
+        "s",
+        ",",
+        " ",
+        "t",
+        "h",
+        "a",
+        "t",
+        " ",
+        "l",
+        "o",
+        "o",
+        "k",
+        "s",
+        " ",
+        "g",
+        "r",
+        "e",
+        "a",
+        "t",
+        " ",
+        "👍🏽",
+        " ",
+        "p",
+        "l",
+        "e",
+        "a",
+        "s",
+        "e"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "group": "mixed",
+      "text": "字漢語日本文你好世界",
+      "width": 20,
+      "graphemes": [
+        "字",
+        "漢",
+        "語",
+        "日",
+        "本",
+        "文",
+        "你",
+        "好",
+        "世",
+        "界"
+      ],
+      "graphemeWidths": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "group": "mixed",
+      "text": "x👨‍👩‍👧y❤️z🇮🇳",
+      "width": 9,
+      "graphemes": [
+        "x",
+        "👨‍👩‍👧",
+        "y",
+        "❤️",
+        "z",
+        "🇮🇳"
+      ],
+      "graphemeWidths": [
+        1,
+        2,
+        1,
+        2,
+        1,
+        2
+      ]
+    }
+  ]
+}

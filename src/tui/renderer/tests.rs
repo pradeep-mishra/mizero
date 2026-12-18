@@ -1,0 +1,265 @@
+use super::*;
+use serde_json::Value;
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex};
+
+const RENDERER: &str = include_str!("../../../test/golden/renderer.json");
+
+fn golden() -> Value {
+    serde_json::from_str(RENDERER).unwrap()
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap().to_string())
+        .collect()
+}
+
+fn number(value: &Value) -> u16 {
+    value.as_u64().unwrap() as u16
+}
+
+struct Window {
+    size: (u16, u16),
+    narrow_on_next_write: Option<u16>,
+}
+
+struct Screen {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    window: Arc<Mutex<Window>>,
+}
+
+impl Write for Screen {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut window = self.window.lock().unwrap();
+        if let Some(columns) = window.narrow_on_next_write.take() {
+            window.size.0 = columns;
+        }
+        self.bytes.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn cursor_of(step: &Value) -> Option<Cursor> {
+    step.get("cursor").map(|cursor| Cursor {
+        row: cursor["row"].as_u64().unwrap() as usize,
+        col: cursor["col"].as_u64().unwrap() as usize,
+        hidden: cursor["hidden"].as_bool().unwrap_or(false),
+    })
+}
+
+fn play(script: &Value) -> Vec<String> {
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let window = Arc::new(Mutex::new(Window {
+        size: (number(&script["cols"]), number(&script["rows"])),
+        narrow_on_next_write: None,
+    }));
+    let screen = Screen {
+        bytes: bytes.clone(),
+        window: window.clone(),
+    };
+    let reader = window.clone();
+    let mut renderer = Renderer::new(screen, move || reader.lock().unwrap().size);
+    let mut outputs = Vec::new();
+    for step in script["steps"].as_array().unwrap() {
+        let start = bytes.lock().unwrap().len();
+        match step["op"].as_str().unwrap() {
+            "live" => renderer.set_live(&strings(&step["lines"]), cursor_of(step)),
+            "commit" => renderer.commit(
+                &strings(&step["lines"]),
+                &strings(&step["live"]),
+                cursor_of(step),
+            ),
+            "clear" => renderer.clear(),
+            "size" => window.lock().unwrap().size = (number(&step["cols"]), number(&step["rows"])),
+            "resizeOnWrite" => {
+                window.lock().unwrap().narrow_on_next_write = Some(number(&step["cols"]))
+            }
+            other => panic!("unknown op {other}"),
+        }
+        let written = bytes.lock().unwrap()[start..].to_vec();
+        outputs.push(String::from_utf8(written).unwrap());
+    }
+    outputs
+}
+
+fn script(name: &str) -> Value {
+    golden()["scripts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|script| script["name"] == name)
+        .unwrap_or_else(|| panic!("no script {name}"))
+        .clone()
+}
+
+fn has_csi_ending(text: &str, last: u8) -> bool {
+    let bytes = text.as_bytes();
+    (0..bytes.len()).any(|start| {
+        if !bytes[start..].starts_with(b"\x1b[") {
+            return false;
+        }
+        let rest = &bytes[start + 2..];
+        let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+        rest.get(digits) == Some(&last)
+    })
+}
+
+#[test]
+fn wrap_equals_the_golden_rows_for_every_case() {
+    let golden = golden();
+    for case in golden["wrap"].as_array().unwrap() {
+        let line = case["line"].as_str().unwrap();
+        let cols = case["cols"].as_u64().unwrap() as usize;
+        assert_eq!(
+            wrap(line, cols),
+            strings(&case["rows"]),
+            "{line:?} at {cols}"
+        );
+    }
+}
+
+#[test]
+fn wrap_words_equals_the_golden_rows_for_every_case() {
+    let golden = golden();
+    for case in golden["wrapWords"].as_array().unwrap() {
+        let text = case["text"].as_str().unwrap();
+        let width = case["width"].as_u64().unwrap() as usize;
+        let keep_paths = case["keepPaths"].as_bool().unwrap();
+        assert_eq!(
+            wrap_words(text, width, keep_paths),
+            strings(&case["rows"]),
+            "{text:?} at {width} keep_paths {keep_paths}"
+        );
+    }
+}
+
+#[test]
+fn settle_equals_the_golden_rows_for_every_case() {
+    let golden = golden();
+    for case in golden["settle"].as_array().unwrap() {
+        let rows = strings(&case["rows"]);
+        assert_eq!(settle(&rows), strings(&case["settled"]), "{rows:?}");
+    }
+}
+
+#[test]
+fn every_captured_call_sequence_writes_the_ts_bytes_for_each_call() {
+    let golden = golden();
+    let scripts = golden["scripts"].as_array().unwrap();
+    assert!(scripts.len() >= 190);
+    for script in scripts {
+        let name = script["name"].as_str().unwrap();
+        let outputs = play(script);
+        for (index, (output, step)) in outputs
+            .iter()
+            .zip(script["steps"].as_array().unwrap())
+            .enumerate()
+        {
+            assert_eq!(
+                output,
+                step["out"].as_str().unwrap(),
+                "{name} step {index} {}",
+                step["op"]
+            );
+        }
+    }
+}
+
+#[test]
+fn every_call_writes_nothing_or_one_synchronized_frame_with_no_screen_clear_and_no_style_reset() {
+    let golden = golden();
+    let markers = &golden["markers"];
+    let begin = markers["syncBegin"].as_str().unwrap();
+    let end = markers["syncEnd"].as_str().unwrap();
+    let forbidden = strings(&markers["forbidden"]);
+    let mut frames = 0;
+    for script in golden["scripts"].as_array().unwrap() {
+        let name = script["name"].as_str().unwrap();
+        for output in play(script).iter().filter(|output| !output.is_empty()) {
+            assert!(
+                output.starts_with(begin) && output.ends_with(end),
+                "{name}: {output:?}"
+            );
+            assert_eq!(output.matches(begin).count(), 1, "{name}: {output:?}");
+            assert_eq!(output.matches(end).count(), 1, "{name}: {output:?}");
+            for code in &forbidden {
+                assert!(!output.contains(code.as_str()), "{name}: {output:?}");
+            }
+            frames += 1;
+        }
+    }
+    assert!(frames >= 450);
+}
+
+#[test]
+fn a_narrower_size_answer_between_two_frames_with_no_resize_call_draws_the_next_frame_at_the_new_width()
+ {
+    let script = script("width-change-rewraps");
+    let outputs = play(&script);
+    let last = outputs.last().unwrap();
+    assert_eq!(last, script["steps"][3]["out"].as_str().unwrap());
+    assert!(last.contains(&"a".repeat(10)));
+    assert!(!last.contains(&"a".repeat(11)));
+    assert!(!last.contains(&"b".repeat(11)));
+}
+
+#[test]
+fn a_commit_frame_written_while_the_window_narrows_is_followed_by_a_redraw_at_the_new_width() {
+    let script = script("narrowing-during-commit-write");
+    let outputs = play(&script);
+    for (index, step) in script["steps"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(
+            outputs[index],
+            step["out"].as_str().unwrap(),
+            "step {index}"
+        );
+    }
+}
+
+#[test]
+fn a_block_taller_than_the_window_is_rewritten_from_the_first_changed_row() {
+    let outputs = play(&script("taller-block-rewrites-from-first-change"));
+    let last = outputs.last().unwrap();
+    assert!(!has_csi_ending(last, b'L'), "{last:?}");
+    assert!(!last.contains("r0"), "{last:?}");
+    assert!(last.contains("new"));
+}
+
+#[test]
+fn growing_with_the_rows_below_unchanged_inserts_lines_and_shrinking_deletes_them() {
+    let grown = play(&script("grow-inserts"));
+    assert!(has_csi_ending(grown.last().unwrap(), b'L'));
+    for below in ["rule", "input", "status"] {
+        assert!(!grown.last().unwrap().contains(below));
+    }
+    let shrunk = play(&script("shrink-deletes"));
+    assert!(has_csi_ending(shrunk.last().unwrap(), b'M'));
+    for below in ["rule", "input", "status"] {
+        assert!(!shrunk.last().unwrap().contains(below));
+    }
+}
+
+#[test]
+fn an_exactly_window_wide_row_is_erased_before_it_is_written() {
+    let outputs = play(&script("window-wide-row-rewritten"));
+    let row = "y".repeat(10);
+    assert!(
+        outputs[1].contains(&format!("\r\x1b[2K{row}")),
+        "{:?}",
+        outputs[1]
+    );
+}
+
+#[test]
+fn a_commit_with_no_rows_and_nothing_changed_writes_nothing() {
+    let outputs = play(&script("commit-nothing"));
+    assert_eq!(outputs[1], "");
+}

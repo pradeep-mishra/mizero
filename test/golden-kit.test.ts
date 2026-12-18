@@ -10,7 +10,10 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const goldenDir = join(repo, "test", "golden");
 const buildScript = join(goldenDir, "build-ts.mjs");
 const captureRunner = join(goldenDir, "capture", "run.mjs");
-const GOLDEN_FILES = ["bash", "chat-completions", "compact", "config", "date", "error-message", "jsnum", "prompt", "reload", "retry", "session", "sse", "status", "transcript"];
+const GOLDEN_FILES = readdirSync(join(goldenDir, "capture"))
+  .filter((name) => name.endsWith(".capture.mjs"))
+  .map((name) => name.slice(0, -".capture.mjs".length))
+  .sort();
 
 const git = (...args: string[]) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
 const loadModule = async (name: string) => (await import(`./golden/${name}.ts`)) as Record<string, (...args: any[]) => any>;
