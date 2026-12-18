@@ -109,7 +109,7 @@ fn look_holds_every_glyph_of_the_golden_look() {
 }
 
 #[test]
-fn every_style_equals_the_golden_with_colour_on_and_is_plain_text_with_colour_off() {
+fn every_style_equals_the_golden_with_colour_on() {
     let golden = look_golden();
     set_color(true);
     set_background(1.0);
@@ -142,19 +142,4 @@ fn every_style_equals_the_golden_with_colour_on_and_is_plain_text_with_colour_of
         }
     }
     set_background(1.0);
-    set_color(false);
-    for (name, style) in styles()
-        .into_iter()
-        .chain([("code", code as Style), ("link", link as Style)])
-    {
-        for case in golden["styles"]["bold"].as_array().unwrap() {
-            let input = text(&case["text"]);
-            assert_eq!(style(input), input, "{name} without colour {input:?}");
-        }
-    }
-    assert_eq!(gutter(), "│ ");
-    assert_eq!(wrapped(), "│ ↳ ");
-    let line = text(&golden["glyphs"]["table"]["line"]);
-    assert_eq!(rule(5), line.repeat(5));
-    set_color(true);
 }

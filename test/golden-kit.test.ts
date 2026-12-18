@@ -153,10 +153,13 @@ describe("normalise", () => {
     expect(await norm("/tmp/run-1/work", {})).toBe("/tmp/run-1/work");
   });
 
-  test("named process ids become a marker and other numbers stay", async () => {
+  test("a named process id becomes a marker only in a temp file name and every other number stays", async () => {
     const context = { pids: [4242] };
-    expect(await norm("pid 4242 and 4243, 14242 and 42420, out.4242.tmp", context)).toBe("pid <pid> and 4243, 14242 and 42420, out.<pid>.tmp");
-    expect(await norm("pid 4242", {})).toBe("pid 4242");
+    expect(await norm("open 'transcript.json.4242.tmp' and out.4242.tmp, pid 4242, 4243, 14242, 42420, x.4242.tmpl, x.14242.tmp", context)).toBe(
+      "open 'transcript.json.<pid>.tmp' and out.<pid>.tmp, pid 4242, 4243, 14242, 42420, x.4242.tmpl, x.14242.tmp",
+    );
+    expect(await norm("context 900/400k · in 900 out 900", { pids: [900] })).toBe("context 900/400k · in 900 out 900");
+    expect(await norm("out.4242.tmp", {})).toBe("out.4242.tmp");
   });
 
   test("every other digit, path, word and byte is left alone", async () => {
@@ -221,8 +224,9 @@ describe("compare", () => {
     const rust = { s: "in /tmp/rust-9/work" };
     expect(await compareOf(ts, rust, { cwd: "/tmp/ts-1/work" }, { cwd: "/tmp/rust-9/work" })).toEqual({ equal: true });
     expect((await compareOf(ts, rust, { cwd: "/tmp/ts-1/work" })).equal).toBe(false);
-    expect(await compareOf({ s: "pid 11" }, { s: "pid 22" }, { pids: [11] }, { pids: [22] })).toEqual({ equal: true });
-    expect((await compareOf({ s: "pid 11" }, { s: "pid 22" })).equal).toBe(false);
+    expect(await compareOf({ s: "open 'a.11.tmp'" }, { s: "open 'a.22.tmp'" }, { pids: [11] }, { pids: [22] })).toEqual({ equal: true });
+    expect((await compareOf({ s: "open 'a.11.tmp'" }, { s: "open 'a.22.tmp'" })).equal).toBe(false);
+    expect((await compareOf({ s: "context 900/400k" }, { s: "context 901/400k" }, { pids: [900] }, { pids: [901] })).equal).toBe(false);
   });
 });
 

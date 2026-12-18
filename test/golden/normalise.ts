@@ -21,6 +21,6 @@ export function normalise(text: string, context: NormaliseContext = {}): string 
     .replace(STATUS_NOTE, "$1<elapsed>")
     .replace(RETRY_LINE, "$1<wait>$2");
   if (context.cwd) out = out.replace(new RegExp(`(?<![\\w.-])${escape(context.cwd)}(?![\\w-]|\\.\\w)`, "g"), "<cwd>");
-  for (const pid of context.pids ?? []) out = out.replace(new RegExp(`(?<![\\w])${pid}(?![\\w])`, "g"), "<pid>");
+  for (const pid of context.pids ?? []) out = out.replace(new RegExp(`(?<=\\.)${pid}(?=\\.tmp(?!\\w))`, "g"), "<pid>");
   return out;
 }
