@@ -56,7 +56,7 @@ fn backoff_numbers_equal_the_golden_at_each_jitter() {
         let jitter = entry["random"].as_f64().unwrap();
         assert_eq!(
             backoff_ms(attempt, jitter),
-            entry["waitMs"].as_u64().unwrap(),
+            entry["waitMs"].as_f64().unwrap(),
             "attempt {attempt} jitter {jitter}"
         );
     }
@@ -102,7 +102,7 @@ fn every_golden_run_behaves_like_typescript() {
             &|| abort == Some("before"),
             &mut || jitter,
             &mut |ms| {
-                waits.push(ms as f64);
+                waits.push(ms);
                 abort != Some("during")
             },
             &mut |info| infos.push(info.clone()),
@@ -120,9 +120,9 @@ fn every_golden_run_behaves_like_typescript() {
             assert_eq!(got.wait_ms, want["waitMs"].as_f64().unwrap(), "{name}");
             assert_eq!(got.status.map(u64::from), want["status"].as_u64(), "{name}");
         }
-        let expected_waits: Vec<u64> = expected_infos
+        let expected_waits: Vec<f64> = expected_infos
             .iter()
-            .map(|i| i["waitMs"].as_u64().unwrap())
+            .map(|i| i["waitMs"].as_f64().unwrap())
             .collect();
         assert_eq!(waits, expected_waits, "{name} waits");
         match run["outcome"].as_str().unwrap() {
@@ -178,7 +178,7 @@ fn a_retry_after_up_to_thirty_seconds_is_honoured_and_more_falls_back() {
             .iter()
             .find(|r| r["name"] == name)
             .unwrap()["infos"][0]["waitMs"]
-            .as_u64()
+            .as_f64()
             .unwrap()
     };
     assert_eq!(wait("retry-after-0"), 0.0);

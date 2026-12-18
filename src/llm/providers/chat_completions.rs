@@ -208,9 +208,11 @@ impl ChunkMerger {
         }
     }
 
-    pub fn push_payload(&mut self, payload: &str) -> Result<Vec<StreamEvent>, ProviderError> {
+    pub fn push_payload(&mut self, payload: &str) -> (Vec<StreamEvent>, Option<ProviderError>) {
         let json: Value = match serde_json::from_str(payload) {
-            Ok(Value::Null) | Err(_) => return Err(stream_failure("stream interrupted", None)),
+            Ok(Value::Null) | Err(_) => {
+                return (Vec::new(), Some(stream_failure("stream interrupted", None)));
+            }
             Ok(json) => json,
         };
         let mut events = Vec::new();
@@ -220,7 +222,7 @@ impl ChunkMerger {
                 Some(Value::String(text)) => text.clone(),
                 Some(other) => other.to_string(),
             };
-            return Err(stream_failure("stream error", Some(text)));
+            return (events, Some(stream_failure("stream error", Some(text))));
         }
         if let Some(usage) = json.get("usage").filter(|usage| truthy(usage)) {
             events.push(StreamEvent::Usage {
@@ -243,7 +245,7 @@ impl ChunkMerger {
             .and_then(|choices| choices.get(0))
             .filter(|choice| !choice.is_null())
         else {
-            return Ok(events);
+            return (events, None);
         };
         let delta = choice.get("delta").unwrap_or(&Value::Null);
         if let Some(text) = delta
@@ -277,10 +279,8 @@ impl ChunkMerger {
         }
         match choice.get("finish_reason").and_then(Value::as_str) {
             Some("error") => {
-                return Err(stream_failure(
-                    "stream error",
-                    Some("finish_reason error".to_string()),
-                ));
+                let error = stream_failure("stream error", Some("finish_reason error".to_string()));
+                return (events, Some(error));
             }
             Some("stop") => self.finish = Finish::Stop,
             Some("tool_calls") => self.finish = Finish::ToolCalls,
@@ -288,7 +288,7 @@ impl ChunkMerger {
             Some(other) if !other.is_empty() => self.finish = Finish::Other,
             _ => {}
         }
-        Ok(events)
+        (events, None)
     }
 
     fn merge_tool_delta(&mut self, tool_delta: &Value) {
@@ -331,24 +331,25 @@ impl ChunkMerger {
         }
     }
 
-    pub fn finish(self) -> Result<Vec<StreamEvent>, ProviderError> {
+    pub fn finish(self) -> (Vec<StreamEvent>, Option<ProviderError>) {
         let mut events = Vec::new();
         for (_, call) in self.calls {
             if call.id.is_empty() || call.name.is_empty() {
-                return Err(ProviderError {
+                let error = ProviderError {
                     kind: ErrorKind::RejectedInput,
                     status: None,
                     retry_after_ms: None,
                     body: None,
                     message: "tool call without id or name".to_string(),
-                });
+                };
+                return (events, Some(error));
             }
             events.push(StreamEvent::ToolCall { call });
         }
         events.push(StreamEvent::Done {
             finish: self.finish,
         });
-        Ok(events)
+        (events, None)
     }
 }
 
@@ -384,32 +385,32 @@ fn read_stream(
             return;
         }
         for payload in parser.feed(&chunk[..count]) {
-            match merger.push_payload(&payload) {
-                Ok(events) => {
-                    for event in events {
-                        if sender.send(Ok(event)).is_err() {
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    let _ = sender.send(Err(error));
-                    return;
-                }
+            let (events, error) = merger.push_payload(&payload);
+            if !deliver(sender, events, error) {
+                return;
             }
         }
     }
-    match merger.finish() {
-        Ok(events) => {
-            for event in events {
-                if sender.send(Ok(event)).is_err() {
-                    return;
-                }
-            }
+    let (events, error) = merger.finish();
+    deliver(sender, events, error);
+}
+
+fn deliver(
+    sender: &Sender<Result<StreamEvent, ProviderError>>,
+    events: Vec<StreamEvent>,
+    error: Option<ProviderError>,
+) -> bool {
+    for event in events {
+        if sender.send(Ok(event)).is_err() {
+            return false;
         }
-        Err(error) => {
+    }
+    match error {
+        Some(error) => {
             let _ = sender.send(Err(error));
+            false
         }
+        None => true,
     }
 }
 
@@ -424,7 +425,6 @@ fn call_model(
         .http_status_as_error(false)
         .proxy(None)
         .timeout_recv_response(Some(READ_TIMEOUT))
-        .timeout_recv_body(Some(READ_TIMEOUT))
         .build();
     let agent: ureq::Agent = config.into();
     let response = agent
