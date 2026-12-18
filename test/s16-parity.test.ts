@@ -220,7 +220,7 @@ describe("headless parity with the TypeScript build", () => {
         const tool = s.journal().find((x) => x.type === "tool");
         expect(tool).toMatchObject({ exit: "SIGKILL", killed: true });
         expect(tool.seconds).toBeGreaterThanOrEqual(0.5);
-        expect(tool.seconds).toBeLessThan(3);
+        expect(tool.seconds).toBeLessThan(1);
         expect(String(tool.seconds)).toMatch(/^\d+(\.\d)?$/);
         expect(s.transcript()[2]).toEqual({ role: "tool", toolCallId: "c1", content: "[killed after 0.5s timeout]" });
       },
