@@ -55,3 +55,71 @@ export const cases: Case[] = [
   { name: "422 after a tool call restores the last good transcript as --json", steps: [bash("call_ls", "ls | wc -l"), rejected(422), { text: "Recovered fine." }], args: [...prompt, "--json"] },
   { name: "stream split mid-line", steps: [{ text: "Split reply across chunks.", split: Array.from({ length: 80 }, (_, i) => (i + 1) * 3) }], args: prompt },
 ];
+
+export type Mutation = "break transcript.json" | "break both transcripts" | "unreadable meta.json" | "config.json is a folder";
+
+export type FileRun = { args: string[]; env?: Record<string, string>; unsetKey?: boolean; before?: Mutation };
+
+export type FileCase = { name: string; steps: Step[]; runs: FileRun[]; config?: Record<string, unknown> | string; dirs?: string[] };
+
+const usage = (prompt_tokens: number, completion_tokens: number) => ({ prompt_tokens, completion_tokens });
+const calls = (...list: [string, string, number?][]): Step => ({
+  toolCalls: list.map(([id, command, timeout]) => ({ id, name: "bash", arguments: JSON.stringify({ command, description: "Run a shell command", ...(timeout ? { timeout_s: timeout } : {}) }) })),
+  usage: usage(1200, 40),
+});
+const go = ["-p", "go"];
+const standard = { baseURL: "__URL__", apiKey: "__KEY__", cacheControl: false };
+const answered: Step[] = [{ text: "first answer", usage: usage(900, 12) }, { text: "second answer", usage: usage(1500, 9) }];
+const editLastMessage = `python3 -c "import json,os;p=os.environ['MIZERO_SESSION']+'/transcript.json';m=json.load(open(p));m[0]['content']='go, edited';json.dump(m,open(p,'w'),indent=2)"`;
+
+export const fileCases: FileCase[] = [
+  {
+    name: "session files: two calls in one step, cd, a non-zero exit, a timeout kill, usage",
+    steps: [calls(["call_a", "mkdir -p sub && cd sub && printf 'one\\ntwo\\n'"], ["call_b", "echo err >&2; exit 3"]), calls(["call_c", "sleep 5", 1]), { text: "All done.", usage: usage(2600, 30) }],
+    runs: [{ args: go }],
+  },
+  {
+    name: "session files as --json",
+    steps: [calls(["call_a", "ls -a"]), { text: "Listed.", usage: usage(1300, 5) }],
+    runs: [{ args: [...go, "--json"] }],
+  },
+  {
+    name: "session files: a retry with retry-after 1 then an answer",
+    steps: [{ status: 503, headers: { "retry-after": "1" }, body: '{"error":{"message":"busy"}}' }, { text: "Back.", usage: usage(800, 3) }],
+    runs: [{ args: go }],
+  },
+  {
+    name: "session files: the model edits transcript.json",
+    steps: [calls(["call_e", editLastMessage]), { text: "Edited.", usage: usage(1000, 4) }],
+    runs: [{ args: go }],
+  },
+  { name: "config: invalid JSON", steps: [], config: "{bad", runs: [{ args: go }] },
+  { name: "config: a JSON array", steps: [], config: "[1]", runs: [{ args: go }] },
+  { name: "config: JSON null", steps: [], config: "null", runs: [{ args: go }] },
+  { name: "config: config.json is a folder", steps: [], runs: [{ args: go, before: "config.json is a folder" }] },
+  { name: "config: unknown provider in the file", steps: [], config: { ...standard, provider: "x" }, runs: [{ args: go }] },
+  { name: "config: unknown provider in MIZERO_PROVIDER", steps: [], runs: [{ args: go, env: { MIZERO_PROVIDER: "x" } }] },
+  { name: "config: cacheControl a string", steps: [], config: { ...standard, cacheControl: "yes" }, runs: [{ args: go }] },
+  { name: "config: invalid JSON as --json", steps: [], config: "{bad", runs: [{ args: [...go, "--json"] }] },
+  { name: "config: no key anywhere", steps: [], config: { baseURL: "__URL__", cacheControl: false }, runs: [{ args: go, unsetKey: true }] },
+  { name: "config: a $NAME key whose variable is unset", steps: [], config: { ...standard, apiKey: "$MY_KEY" }, runs: [{ args: go, unsetKey: true }] },
+  { name: "config: a bare $ key", steps: [], config: { ...standard, apiKey: "$" }, runs: [{ args: go, unsetKey: true }] },
+  { name: "config: a $NAME key whose variable is set", steps: [{ text: "ok" }], config: { ...standard, apiKey: "$MY_KEY" }, runs: [{ args: go, unsetKey: true, env: { MY_KEY: "__KEY__" } }] },
+  { name: "config: a literal key in the file", steps: [{ text: "ok" }], config: standard, runs: [{ args: go, unsetKey: true }] },
+  { name: "precedence: MIZERO_API_KEY beats the file's key", steps: [{ text: "ok" }], config: { ...standard, apiKey: "file-key-not-used" }, runs: [{ args: go }] },
+  { name: "precedence: --model beats MIZERO_MODEL beats the file", steps: [{ text: "ok" }], config: { ...standard, model: "m-file" }, runs: [{ args: [...go, "--model", "m-flag"], env: { MIZERO_MODEL: "m-env" } }] },
+  { name: "precedence: MIZERO_MODEL beats the file", steps: [{ text: "ok" }], config: { ...standard, model: "m-file" }, runs: [{ args: go, env: { MIZERO_MODEL: "m-env" } }] },
+  { name: "precedence: the file's model beats the default", steps: [{ text: "ok" }], config: { ...standard, model: "m-file" }, runs: [{ args: go }] },
+  { name: "precedence: the default model", steps: [{ text: "ok" }], config: standard, runs: [{ args: go }] },
+  { name: "precedence: MIZERO_BASE_URL beats the file's baseURL", steps: [{ text: "ok" }], config: { ...standard, baseURL: "http://127.0.0.1:9/v1" }, runs: [{ args: go, env: { MIZERO_BASE_URL: "__URL__" } }] },
+  { name: "precedence: file settings reach the request", steps: [{ text: "ok" }], config: { ...standard, cacheControl: true, maxOutputTokens: 1234, contextWindow: 50000 }, runs: [{ args: go }] },
+  { name: "resume: --resume takes the latest", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"] }] },
+  { name: "resume: --resume <id>", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "__ID__", "-p", "again"] }] },
+  { name: "resume: nothing to resume", steps: [], runs: [{ args: ["--resume", "-p", "x"] }] },
+  { name: "resume: an unknown id", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "20000101-000000-dead", "-p", "x"] }] },
+  { name: "resume: an unreadable meta.json", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "__ID__", "-p", "x"], before: "unreadable meta.json" }] },
+  { name: "resume: neither transcript valid", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "x"], before: "break both transcripts" }] },
+  { name: "resume: neither transcript valid as --json", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "x", "--json"], before: "break both transcripts" }] },
+  { name: "resume: an invalid transcript.json falls back to transcript.last_good.json", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"], before: "break transcript.json" }] },
+  { name: "resume: a tool call, then --resume with a new model", steps: [calls(["call_r", "cd sub && pwd"]), ...answered], dirs: ["sub"], runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"], env: { MIZERO_MODEL: "m-resumed" } }] },
+];
