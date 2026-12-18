@@ -21,15 +21,12 @@ pub struct Meta {
     pub output_tokens: f64,
     pub transcript_hash: String,
     pub tracked_cwd: String,
+    pub as_read: Map<String, Value>,
 }
 
 impl Meta {
     pub fn to_text(&self) -> String {
-        self.text_over(&Map::new())
-    }
-
-    pub fn text_over(&self, as_read: &Map<String, Value>) -> String {
-        let mut map = as_read.clone();
+        let mut map = self.as_read.clone();
         map.insert("id".into(), self.id.clone().into());
         map.insert("cwd".into(), self.cwd.clone().into());
         map.insert("model".into(), normalize_numbers(&self.model));
@@ -55,6 +52,7 @@ impl Meta {
             output_tokens: number("outputTokens")?,
             transcript_hash: text("transcriptHash")?,
             tracked_cwd: text("trackedCwd")?,
+            as_read: value.as_object()?.clone(),
         })
     }
 }
@@ -92,7 +90,6 @@ impl std::error::Error for SessionError {}
 pub struct LoadedSession {
     pub dir: PathBuf,
     pub meta: Meta,
-    pub meta_as_read: Map<String, Value>,
     pub messages: Vec<Message>,
     pub notice: String,
 }
@@ -134,10 +131,6 @@ pub fn save_meta(dir: &Path, meta: &Meta) -> io::Result<()> {
     write_atomic(&dir.join("meta.json"), meta.to_text().as_bytes())
 }
 
-pub fn save_meta_over(dir: &Path, meta: &Meta, as_read: &Map<String, Value>) -> io::Result<()> {
-    write_atomic(&dir.join("meta.json"), meta.text_over(as_read).as_bytes())
-}
-
 pub fn create_session(home: &Path, model: &Value) -> io::Result<(PathBuf, Meta)> {
     let cwd = current_dir()?.display().to_string();
     let id = new_session_id();
@@ -153,6 +146,7 @@ pub fn create_session(home: &Path, model: &Value) -> io::Result<(PathBuf, Meta)>
         output_tokens: 0.0,
         transcript_hash: String::new(),
         tracked_cwd: cwd,
+        as_read: Map::new(),
     };
     save_meta(&dir, &meta)?;
     Ok((dir, meta))
@@ -177,10 +171,10 @@ pub fn load_session(home: &Path, id: Option<&str>) -> Result<LoadedSession, Sess
         return Err(SessionError::UnknownName { id: name, root });
     }
     let dir = root.join(&name);
-    let (meta, meta_as_read) = fs::read(dir.join("meta.json"))
+    let meta = fs::read(dir.join("meta.json"))
         .ok()
         .and_then(|bytes| serde_json::from_str(&String::from_utf8_lossy(&bytes)).ok())
-        .and_then(|value: Value| Some((Meta::from_json(&value)?, value.as_object()?.clone())))
+        .and_then(|value: Value| Meta::from_json(&value))
         .ok_or_else(|| SessionError::UnreadableMeta(name.clone()))?;
     let (messages, notice) = match read_message_list(&dir.join("transcript.json")) {
         Some(messages) => (messages, String::new()),
@@ -193,7 +187,6 @@ pub fn load_session(home: &Path, id: Option<&str>) -> Result<LoadedSession, Sess
     Ok(LoadedSession {
         dir,
         meta,
-        meta_as_read,
         messages,
         notice,
     })

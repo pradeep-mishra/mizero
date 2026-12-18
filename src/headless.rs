@@ -4,7 +4,7 @@ use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
 use crate::config::{Flags, env_text, home_dir, load_config};
 use crate::llm::providers::chat_completions::ChatCompletions;
 use crate::session::journal::journal;
-use crate::session::store::{LoadedSession, create_session, load_session, save_meta_over};
+use crate::session::store::{LoadedSession, create_session, load_session, save_meta};
 use crate::session::transcript::save_transcript;
 use crate::sys;
 use serde_json::{Map, Value, json};
@@ -66,7 +66,6 @@ fn setup(
             LoadedSession {
                 dir,
                 meta,
-                meta_as_read: Map::new(),
                 messages: Vec::new(),
                 notice: String::new(),
             }
@@ -80,7 +79,6 @@ fn setup(
     let LoadedSession {
         dir,
         mut meta,
-        meta_as_read,
         messages,
         ..
     } = session;
@@ -91,7 +89,7 @@ fn setup(
         meta.model = config.model_value.clone();
         meta.transcript_hash =
             save_transcript(&dir.join("transcript.json"), &messages).map_err(io)?;
-        save_meta_over(&dir, &meta, &meta_as_read).map_err(io)?;
+        save_meta(&dir, &meta).map_err(io)?;
     }
     journal(
         &dir,
@@ -124,7 +122,6 @@ fn setup(
         key_var: loaded.key_var,
         last_input_tokens: 0.0,
         meta,
-        meta_as_read,
     })
 }
 
