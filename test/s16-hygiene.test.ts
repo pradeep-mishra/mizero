@@ -26,7 +26,7 @@ async function toolResult(command: string, wrap?: (bin: string) => string) {
   expect(r.status).toBe(0);
   const messages = JSON.parse(h.server.requests[1].body).messages;
   const tool = messages.find((m: { role: string }) => m.role === "tool");
-  return String(tool.content).replace(/(\[exit [^,\]\s]+, )[\d.]+(s\])/, "$1<s>$2").replace(/line 1: \d+ /, "line 1: <pid> ");
+  return String(tool.content).replace(/(\[exit [^,\]\s]+, )[\d.]+(s\])/, "$1<s>$2").replace(/line 1: +\d+ /, "line 1: <pid> ");
 }
 
 test("a bash child sees only descriptors 0, 1 and 2 besides the ones its own listing opens", async () => {

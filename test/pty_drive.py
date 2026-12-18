@@ -76,15 +76,17 @@ if hung_up:
         else:
             time.sleep(0.02)
 exited = status is not None
+attr = None if hung_up else termios.tcgetattr(fd)
 if not exited:
     try:
         os.killpg(pid, signal.SIGKILL)
     except OSError:
         pass
+    if not hung_up:
+        os.close(fd)
     status = os.waitpid(pid, 0)[1]
 result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False}
-if not hung_up:
-    attr = termios.tcgetattr(fd)
+if attr:
     result["icanon"] = bool(attr[3] & termios.ICANON)
     result["echo"] = bool(attr[3] & termios.ECHO)
 sys.stderr.write(json.dumps(result) + "\n")
