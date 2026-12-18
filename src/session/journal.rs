@@ -58,3 +58,6 @@ pub fn journal(dir: &Path, kind: &str, fields: Value) {
         let _ = file.write_all(text.as_bytes());
     }
 }
+
+#[cfg(test)]
+mod tests;
