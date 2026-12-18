@@ -22,7 +22,7 @@ fn plain(row: &str) -> String {
     let mut out = String::new();
     let mut chars = row.chars().peekable();
     while let Some(character) = chars.next() {
-        if character == '\x1b' && chars.peek() == Some(&'[') {
+        if character == char::from(27u8) && chars.peek() == Some(&'[') {
             for next in chars.by_ref() {
                 if next == 'm' {
                     break;
@@ -35,12 +35,17 @@ fn plain(row: &str) -> String {
     out
 }
 
+fn marked(text: &str) -> String {
+    format!("{}{text}", look::ASSISTANT)
+}
+
 fn plains(rows: &[String]) -> Vec<String> {
     rows.iter().map(|row| plain(row)).collect()
 }
 
 fn is_gutter_row(plain_row: &str) -> bool {
-    plain_row.starts_with("\u{25cf} \u{2502} ") || plain_row.starts_with("  \u{2502} ")
+    plain_row.starts_with(&format!("{}{} ", look::ASSISTANT, look::TABLE_BAR))
+        || plain_row.starts_with(&format!("  {} ", look::TABLE_BAR))
 }
 
 fn pieces(text: &str, cuts: &[usize]) -> Vec<String> {
@@ -335,7 +340,7 @@ fn a_400_character_word_at_20_columns_breaks_18_per_row_and_loses_nothing() {
     assert!(live.is_empty());
     let shown = plains(&rows);
     assert_eq!(shown.len(), 23);
-    assert_eq!(shown[0], format!("\u{25cf} {}", "x".repeat(18)));
+    assert_eq!(shown[0], format!("{}{}", look::ASSISTANT, "x".repeat(18)));
     for row in &shown[1..22] {
         assert_eq!(*row, format!("  {}", "x".repeat(18)));
     }
@@ -356,18 +361,18 @@ fn a_fence_left_open_keeps_the_gutter_live_and_then_committed() {
         .chain(plains(&out.live))
         .collect();
     assert!(
-        shown.contains(&"  \u{2502} last bit".to_string()),
+        shown.contains(&format!("  {} last bit", look::TABLE_BAR)),
         "{shown:?}"
     );
     let end = markdown.end();
-    assert!(plains(&end.commit).contains(&"  \u{2502} last bit".to_string()));
+    assert!(plains(&end.commit).contains(&format!("  {} last bit", look::TABLE_BAR)));
     assert!(end.live.is_empty());
 }
 
 #[test]
 fn a_pipe_in_a_paragraph_line_is_plain_text_not_a_table() {
     let (rows, _) = whole("a | b | c\nnext\n", 40);
-    assert_eq!(plains(&rows), ["\u{25cf} a | b | c", "  next"]);
+    assert_eq!(plains(&rows), [marked("a | b | c"), "  next".to_string()]);
 }
 
 #[test]
@@ -381,11 +386,23 @@ fn a_table_whose_last_row_is_half_sent_lexes_as_a_row() {
     let out = markdown.push("| 1 | 2 |\n| 3 | ", 40);
     committed.extend(out.commit);
     let live = plains(&out.live).join("\n");
-    assert!(live.contains('\u{250c}'), "{live}");
+    assert!(live.contains(look::TABLE_TL), "{live}");
     assert!(live.contains('1'));
     let boxed = |text: &str| {
         text.chars().any(|c| {
-            "\u{250c}\u{252c}\u{2510}\u{251c}\u{253c}\u{2524}\u{2514}\u{2534}\u{2518}".contains(c)
+            [
+                look::TABLE_TL,
+                look::TABLE_TM,
+                look::TABLE_TR,
+                look::TABLE_ML,
+                look::TABLE_MM,
+                look::TABLE_MR,
+                look::TABLE_BL,
+                look::TABLE_BM,
+                look::TABLE_BR,
+            ]
+            .iter()
+            .any(|glyph| glyph.contains(c))
         })
     };
     assert!(!boxed(&plains(&committed).join("\n")));
@@ -399,9 +416,12 @@ fn a_table_that_ends_before_its_delimiter_row_commits_as_paragraph_text() {
     assert!(first.commit.is_empty());
     assert!(plains(&first.live).join("\n").contains("| a | b |"));
     let next = markdown.push("next", 40);
-    assert_eq!(plains(&next.commit), ["\u{25cf} | a | b |", "  | c | d |"]);
+    assert_eq!(
+        plains(&next.commit),
+        [marked("| a | b |"), "  | c | d |".to_string()]
+    );
     let (rows, live) = whole("| a | b |\n", 40);
-    assert_eq!(plains(&rows), ["\u{25cf} | a | b |"]);
+    assert_eq!(plains(&rows), [marked("| a | b |")]);
     assert!(live.is_empty());
 }
 
@@ -409,11 +429,15 @@ fn a_table_that_ends_before_its_delimiter_row_commits_as_paragraph_text() {
 fn a_source_line_commits_only_after_the_next_line_has_begun() {
     look::set_color(true);
     let mut markdown = Markdown::new();
-    let steps: [(&str, Vec<&str>, Vec<&str>); 4] = [
-        ("one", vec![], vec!["\u{25cf} one"]),
-        ("\n", vec![], vec!["\u{25cf} one"]),
-        ("tw", vec!["\u{25cf} one"], vec!["  tw"]),
-        ("o\nthree", vec!["  two"], vec!["  three"]),
+    let steps: [(&str, Vec<String>, Vec<String>); 4] = [
+        ("one", vec![], vec![marked("one")]),
+        ("\n", vec![], vec![marked("one")]),
+        ("tw", vec![marked("one")], vec!["  tw".to_string()]),
+        (
+            "o\nthree",
+            vec!["  two".to_string()],
+            vec!["  three".to_string()],
+        ),
     ];
     for (delta, commit, live) in steps {
         let out = markdown.push(delta, 40);
@@ -438,10 +462,17 @@ fn escape_controls_equals_the_ts_text_for_every_golden_text() {
 }
 
 #[test]
-fn escape_controls_of_esc_lone_cr_bel_and_tab() {
-    assert_eq!(escape_controls("a\tb"), "a  b");
-    assert_eq!(escape_controls("\x1b[31mred\x1b[0m"), "^[[31mred^[[0m");
-    assert_eq!(escape_controls("\x07\r"), "^G^M");
+fn the_golden_controls_include_esc_lone_cr_bel_and_tab() {
+    let golden = golden();
+    let texts: Vec<&str> = golden["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| case["text"].as_str().unwrap())
+        .collect();
+    for text in ["\x1b", "\r", "\x07", "\t"] {
+        assert!(texts.contains(&text), "{text:?}");
+    }
 }
 
 #[test]
@@ -499,7 +530,7 @@ fn gen_wrap_replays_the_ts_inputs_and_agrees_with_the_ts_rows() {
         let tokens: Vec<String> = plains(&rows)
             .iter()
             .flat_map(|row| row.split_whitespace().map(String::from).collect::<Vec<_>>())
-            .filter(|token| token != "\u{25cf}")
+            .filter(|token| token != look::ASSISTANT.trim())
             .collect();
         assert_eq!(tokens.concat(), words.concat(), "case {index}");
     }
