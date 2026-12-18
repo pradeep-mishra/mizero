@@ -32,6 +32,9 @@ fn print_event(event: &AgentEvent, json: bool) {
             };
             let _ = writeln!(std::io::stderr(), "retry {attempt} in {wait}s");
         }
+        AgentEvent::Notice { text } => {
+            let _ = writeln!(std::io::stderr(), "{text}");
+        }
         _ => {}
     }
 }

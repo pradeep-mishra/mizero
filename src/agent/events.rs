@@ -37,6 +37,9 @@ pub enum AgentEvent {
     Done {
         reply: String,
     },
+    Notice {
+        text: String,
+    },
 }
 
 pub fn exit_value(exit: &Option<String>) -> Value {
@@ -104,6 +107,10 @@ impl AgentEvent {
                 if let Some(status) = status {
                     put("status", (*status).into());
                 }
+            }
+            AgentEvent::Notice { text } => {
+                put("type", "notice".into());
+                put("text", text.clone().into());
             }
             AgentEvent::Error { kind, message } => {
                 put("type", "error".into());

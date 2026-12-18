@@ -282,9 +282,11 @@ fn submit_turns(
         content: text.to_string(),
     });
     let mut reply = String::new();
+    let mut last_good: Option<Vec<Message>> = None;
+    let mut can_revert = false;
     loop {
         session.turn += 1;
-        let answer = {
+        let answer = loop {
             let on_retry = |info: &RetryInfo| {
                 let mut fields = Map::new();
                 fields.insert("kind".into(), info.kind.as_str().into());
@@ -308,18 +310,44 @@ fn submit_turns(
                 &mut |wait_ms| sleep_unless_aborted(wait_ms, abort),
                 &mut { on_retry },
             );
-            match outcome {
-                Ok(answer) => answer,
+            let error = match outcome {
+                Ok(answer) => break answer,
                 Err(RetryError::Aborted) => return Err(AgentError::Aborted),
-                Err(RetryError::Failed(error)) => {
-                    return Err(if abort.load(Ordering::SeqCst) {
-                        AgentError::Aborted
-                    } else {
-                        AgentError::Provider(error)
-                    });
-                }
+                Err(RetryError::Failed(error)) => error,
+            };
+            if abort.load(Ordering::SeqCst) {
+                return Err(AgentError::Aborted);
             }
+            let (Some(good), ErrorKind::RejectedInput, Some(status), true) =
+                (&last_good, error.kind, error.status, can_revert)
+            else {
+                return Err(AgentError::Provider(error));
+            };
+            let mut fields = Map::new();
+            fields.insert("kind".into(), error.kind.as_str().into());
+            fields.insert("status".into(), status.into());
+            fields.insert("message".into(), error.message.clone().into());
+            journal(&session.dir, "error", Value::Object(fields));
+            session.messages = good.clone();
+            session.messages.push(Message::User {
+                content: format!(
+                    "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
+                ),
+            });
+            save_transcript_and_meta(session)?;
+            journal(
+                &session.dir,
+                "revert",
+                json!({ "reason": "rejected_input" }),
+            );
+            emit(AgentEvent::Notice {
+                text: "the provider rejected the request; restored the last good transcript"
+                    .to_string(),
+            });
+            can_revert = false;
         };
+        can_revert = true;
+        last_good = Some(session.messages.clone());
         session.meta.turns = session.turn;
         session.meta.input_tokens += answer.input;
         session.meta.output_tokens += answer.output;
