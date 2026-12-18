@@ -2,8 +2,6 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { estimate } from "../src-ts/agent/compact";
-import { formatTokens } from "../src-ts/agent/status";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
 
@@ -108,10 +106,16 @@ test("a wide character straddling the cut edge ends the row there and adds no la
   }
 }, 40000);
 
+type Message = { role: string; content: string; toolCalls?: { arguments: string }[] };
+const goldenTokens: { count: number; text: string }[] = JSON.parse(readFileSync(new URL("./golden/status.json", import.meta.url), "utf8")).formatTokens;
+const messageEstimate = (m: Message) => (m.content.length + (m.role === "assistant" ? (m.toolCalls ?? []).reduce((total, call) => total + call.arguments.length, 0) : 0)) / 4;
 const stored = () => {
-  const system = (JSON.parse(h.server.requests[0]!.body).messages as { role: string; content: string }[]).find((m) => m.role === "system")!.content;
-  const messages = JSON.parse(readFileSync(join(h.home, ".mizero", "sessions", id, "transcript.json"), "utf8"));
-  return formatTokens(Math.round(estimate(system, messages)));
+  const system = (JSON.parse(h.server.requests[0]!.body).messages as Message[]).find((m) => m.role === "system")!.content;
+  const messages: Message[] = JSON.parse(readFileSync(join(h.home, ".mizero", "sessions", id, "transcript.json"), "utf8"));
+  const count = Math.round(system.length / 4 + messages.reduce((total, m) => total + messageEstimate(m), 0));
+  expect(count).toBeLessThan(1000);
+  expect(goldenTokens.filter((c) => c.count < 1000).every((c) => c.text === String(c.count))).toBe(true);
+  return String(count);
 };
 
 test("--resume shows the context figure of the stored session's system prompt and messages, above 0 and not 0/400k", () => {

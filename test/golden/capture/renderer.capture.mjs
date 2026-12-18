@@ -286,7 +286,22 @@ test("capture renderer", async () => {
     keys: Object.keys(look),
   };
 
-  const scripts = buildScripts(createInput).map((script) => play(createRenderer, script));
+  const reproStrip = (cols) => ["─".repeat(cols), "❯ ", "─".repeat(cols), "0/400k · model · in 0 out 0 · cwd"];
+  const reproPinned = (rows, onScreen, cols) => [...Array.from({ length: Math.max(0, rows - onScreen - 4) }, () => ""), ...reproStrip(cols)];
+  const shownAfter = (cols, rows, steps, next) => {
+    const out = { columns: cols, rows, write() {} };
+    const renderer = createRenderer(out);
+    for (const step of steps) step.op === "live" ? renderer.setLive(step.lines) : renderer.commit(step.lines, step.live);
+    Object.assign(out, next);
+    return renderer.shown();
+  };
+  const reproA = [live(reproPinned(46, 0, 40)), commit(Array.from({ length: 10 }, (_, i) => `c${i}`), reproPinned(46, 10, 40))];
+  const reproB = [live(reproPinned(12, 0, 100)), commit(["a".repeat(100), "b".repeat(100)], reproPinned(12, 2, 100))];
+  const repros = [
+    { name: "repro-a-resize-to-fewer-rows-with-committed-lines", cols: 40, rows: 46, steps: [...reproA, size(40, 40), live(reproPinned(40, shownAfter(40, 46, reproA, { rows: 40 }), 40))] },
+    { name: "repro-b-narrow-with-committed-window-wide-lines", cols: 100, rows: 12, steps: [...reproB, size(50, 12), live(reproPinned(12, shownAfter(100, 12, reproB, { columns: 50 }), 50))] },
+  ];
+  const scripts = [...buildScripts(createInput), ...repros].map((script) => play(createRenderer, script));
   for (const s of scripts.filter((s) => s.name.startsWith("paragraph-tokens"))) expect(Math.max(...s.steps.slice(1).map((step) => Buffer.byteLength(step.out)))).toBeLessThan(1024);
   expect(scripts.find((s) => s.name === "commit-nothing").steps[1].out).toBe("");
   expect(scripts.find((s) => s.name === "window-wide-row-rewritten").steps[1].out).toContain("\r\x1b[2K" + "y".repeat(10));

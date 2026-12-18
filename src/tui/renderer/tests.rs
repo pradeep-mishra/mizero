@@ -263,3 +263,25 @@ fn a_commit_with_no_rows_and_nothing_changed_writes_nothing() {
     let outputs = play(&script("commit-nothing"));
     assert_eq!(outputs[1], "");
 }
+
+fn assert_script_matches(name: &str) {
+    let script = script(name);
+    let outputs = play(&script);
+    for (index, step) in script["steps"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(
+            outputs[index],
+            step["out"].as_str().unwrap(),
+            "{name} step {index}"
+        );
+    }
+}
+
+#[test]
+fn renderer_repro_a_a_resize_to_fewer_rows_with_committed_lines_writes_the_ts_frames() {
+    assert_script_matches("repro-a-resize-to-fewer-rows-with-committed-lines");
+}
+
+#[test]
+fn renderer_repro_b_a_narrowing_with_committed_window_wide_lines_writes_the_ts_frames() {
+    assert_script_matches("repro-b-narrow-with-committed-window-wide-lines");
+}
