@@ -279,19 +279,19 @@ pub fn stop(out: &mut impl Write) -> io::Result<()> {
 
 pub fn fatal_exit(
     message: &str,
-    session_dir: Option<&Path>,
+    session_dir: &Path,
     restore: impl FnOnce(),
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> i32 {
-    if let Some(dir) = session_dir {
-        journal(dir, "error", json!({ "kind": "fatal", "message": message }));
-    }
+    journal(
+        session_dir,
+        "error",
+        json!({ "kind": "fatal", "message": message }),
+    );
     restore();
     let _ = stop(out);
     let _ = writeln!(err, "error: {message}");
-    if let Some(dir) = session_dir {
-        journal(dir, "end", json!({ "reason": "error" }));
-    }
+    journal(session_dir, "end", json!({ "reason": "error" }));
     1
 }

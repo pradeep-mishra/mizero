@@ -444,13 +444,7 @@ fn fatal(message: &str, dir: &Path, renderer: &Mutex<Drawer>) -> ! {
             renderer.clear();
         }
     };
-    let code = terminal::fatal_exit(
-        message,
-        Some(dir),
-        restore,
-        &mut io::stdout(),
-        &mut io::stderr(),
-    );
+    let code = terminal::fatal_exit(message, dir, restore, &mut io::stdout(), &mut io::stderr());
     std::process::exit(code)
 }
 
