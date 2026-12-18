@@ -14,7 +14,11 @@ fn golden() -> Value {
 }
 
 fn scratch() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mizero-config-test-{}-{}", std::process::id(), NEXT_SCRATCH.fetch_add(1, Ordering::SeqCst)));
+    let dir = std::env::temp_dir().join(format!(
+        "mizero-config-test-{}-{}",
+        std::process::id(),
+        NEXT_SCRATCH.fetch_add(1, Ordering::SeqCst)
+    ));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -38,29 +42,71 @@ fn write_file(root: &Path, golden_path: &str, content: &Value) {
 
 fn flags_of(case: &Value) -> Flags {
     let text = |key: &str| case["flags"][key].as_str().map(str::to_string);
-    Flags { provider: text("provider"), base_url: text("baseURL"), model: text("model") }
+    Flags {
+        provider: text("provider"),
+        base_url: text("baseURL"),
+        model: text("model"),
+    }
 }
 
 fn str_field<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_else(|| panic!("{key} missing in {value}"))
+    value[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} missing in {value}"))
 }
 
 fn assert_config(config: &Config, expected: &Value, name: &str) {
-    assert_eq!(config.provider, str_field(expected, "provider"), "{name} provider");
-    assert_eq!(config.base_url, str_field(expected, "baseURL"), "{name} baseURL");
+    assert_eq!(
+        config.provider,
+        str_field(expected, "provider"),
+        "{name} provider"
+    );
+    assert_eq!(
+        config.base_url,
+        str_field(expected, "baseURL"),
+        "{name} baseURL"
+    );
     assert_eq!(config.model, str_field(expected, "model"), "{name} model");
-    assert_eq!(config.context_window, expected["contextWindow"].as_u64().unwrap(), "{name} contextWindow");
-    assert_eq!(config.max_output_tokens, expected["maxOutputTokens"].as_u64().unwrap(), "{name} maxOutputTokens");
-    assert_eq!(config.bash_timeout_s, expected["bashTimeoutS"].as_u64().unwrap(), "{name} bashTimeoutS");
-    assert_eq!(config.tool_output_max_chars, expected["toolOutputMaxChars"].as_u64().unwrap(), "{name} toolOutputMaxChars");
-    assert_eq!(config.cache_control, expected["cacheControl"].as_bool().unwrap(), "{name} cacheControl");
+    assert_eq!(
+        config.context_window,
+        expected["contextWindow"].as_u64().unwrap(),
+        "{name} contextWindow"
+    );
+    assert_eq!(
+        config.max_output_tokens,
+        expected["maxOutputTokens"].as_u64().unwrap(),
+        "{name} maxOutputTokens"
+    );
+    assert_eq!(
+        config.bash_timeout_s,
+        expected["bashTimeoutS"].as_u64().unwrap(),
+        "{name} bashTimeoutS"
+    );
+    assert_eq!(
+        config.tool_output_max_chars,
+        expected["toolOutputMaxChars"].as_u64().unwrap(),
+        "{name} toolOutputMaxChars"
+    );
+    assert_eq!(
+        config.cache_control,
+        expected["cacheControl"].as_bool().unwrap(),
+        "{name} cacheControl"
+    );
 }
 
 fn run_case(case: &Value) {
     let name = str_field(case, "name");
     let root = scratch();
-    let env_values: Vec<(String, String)> = case["env"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
-    let home_value = env_values.iter().find(|(k, _)| k == "HOME").map(|(_, v)| localise(v, &root));
+    let env_values: Vec<(String, String)> = case["env"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+        .collect();
+    let home_value = env_values
+        .iter()
+        .find(|(k, _)| k == "HOME")
+        .map(|(_, v)| localise(v, &root));
     let home: PathBuf = match &home_value {
         Some(value) if !value.is_empty() => PathBuf::from(value),
         _ => PathBuf::from(localise(str_field(case, "passwdHome"), &root)),
@@ -83,7 +129,13 @@ fn run_case(case: &Value) {
         fs::set_permissions(&config_path, fs::Permissions::from_mode(0o000)).unwrap();
     }
     let env = |key: &str| -> Option<String> {
-        env_values.iter().find(|(k, _)| k == key).map(|(k, v)| if k == "HOME" { localise(v, &root) } else { v.clone() })
+        env_values.iter().find(|(k, _)| k == key).map(|(k, v)| {
+            if k == "HOME" {
+                localise(v, &root)
+            } else {
+                v.clone()
+            }
+        })
     };
     let outcome = load_config(flags_of(case), &env, &home);
     if case.get("failure").is_some() {
@@ -91,20 +143,37 @@ fn run_case(case: &Value) {
     }
     match case.get("error").and_then(Value::as_str) {
         Some(expected) => {
-            let error = outcome.err().unwrap_or_else(|| panic!("{name}: expected an error"));
+            let error = outcome
+                .err()
+                .unwrap_or_else(|| panic!("{name}: expected an error"));
             assert_eq!(error.to_string(), localise(expected, &root), "{name}");
         }
         None => {
             let loaded = outcome.unwrap_or_else(|error| panic!("{name}: unexpected error {error}"));
             assert_config(&loaded.config, &case["config"], name);
-            assert_eq!(loaded.key_var.as_deref(), case["keyVar"].as_str(), "{name} keyVar");
+            assert_eq!(
+                loaded.key_var.as_deref(),
+                case["keyVar"].as_str(),
+                "{name} keyVar"
+            );
             match case.get("authError").and_then(Value::as_str) {
-                Some(expected) => assert_eq!((loaded.auth)().unwrap_err().to_string(), expected, "{name} authError"),
-                None => assert_eq!((loaded.auth)().unwrap(), case["auth"]["authorization"].as_str().unwrap(), "{name} auth"),
+                Some(expected) => assert_eq!(
+                    (loaded.auth)().unwrap_err().to_string(),
+                    expected,
+                    "{name} authError"
+                ),
+                None => assert_eq!(
+                    (loaded.auth)().unwrap(),
+                    case["auth"]["authorization"].as_str().unwrap(),
+                    "{name} auth"
+                ),
             }
             let debug = format!("{:?}", loaded.config);
             for secret in ["k-env", "k-file", "k-ref", "canary"] {
-                assert!(!debug.contains(secret), "{name}: the key shows in the config's Debug text");
+                assert!(
+                    !debug.contains(secret),
+                    "{name}: the key shows in the config's Debug text"
+                );
             }
         }
     }
@@ -113,7 +182,14 @@ fn run_case(case: &Value) {
 
 fn cases_named<'a>(golden: &'a Value, wanted: &[&str]) -> Vec<&'a Value> {
     let all = golden["cases"].as_array().unwrap();
-    wanted.iter().map(|name| all.iter().find(|c| c["name"] == *name).unwrap_or_else(|| panic!("golden has no case {name}"))).collect()
+    wanted
+        .iter()
+        .map(|name| {
+            all.iter()
+                .find(|c| c["name"] == *name)
+                .unwrap_or_else(|| panic!("golden has no case {name}"))
+        })
+        .collect()
 }
 
 #[test]
@@ -162,7 +238,12 @@ fn precedence_is_flag_over_env_over_file_over_default_for_each_field() {
     for case in cases_named(&golden, &wanted) {
         run_case(case);
     }
-    let model = |name: &str| cases_named(&golden, &[name])[0]["config"]["model"].as_str().unwrap().to_string();
+    let model = |name: &str| {
+        cases_named(&golden, &[name])[0]["config"]["model"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
     assert_eq!(model("model-file-over-default"), "file-model");
     assert_eq!(model("model-env-over-file"), "env-model");
     assert_eq!(model("model-flag-over-env"), "flag-model");
@@ -172,9 +253,22 @@ fn precedence_is_flag_over_env_over_file_over_default_for_each_field() {
 #[test]
 fn every_config_error_text_equals_the_golden() {
     let golden = golden();
-    let errors: Vec<&Value> = golden["cases"].as_array().unwrap().iter().filter(|c| c.get("error").is_some()).collect();
-    let texts: Vec<&str> = errors.iter().map(|c| c["error"].as_str().unwrap()).collect();
-    for expected in ["cannot read <ROOT>/home/.mizero/config.json", "invalid JSON in <ROOT>/home/.mizero/config.json", "unknown provider: x", "cacheControl must be true or false"] {
+    let errors: Vec<&Value> = golden["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c.get("error").is_some())
+        .collect();
+    let texts: Vec<&str> = errors
+        .iter()
+        .map(|c| c["error"].as_str().unwrap())
+        .collect();
+    for expected in [
+        "cannot read <ROOT>/home/.mizero/config.json",
+        "invalid JSON in <ROOT>/home/.mizero/config.json",
+        "unknown provider: x",
+        "cacheControl must be true or false",
+    ] {
         assert!(texts.contains(&expected), "golden lacks {expected}");
     }
     for case in errors {
@@ -185,18 +279,43 @@ fn every_config_error_text_equals_the_golden() {
 #[test]
 fn no_key_text_with_and_without_a_variable_name() {
     let golden = golden();
-    let texts: Vec<&str> = golden["cases"].as_array().unwrap().iter().filter_map(|c| c["authError"].as_str()).collect();
+    let texts: Vec<&str> = golden["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["authError"].as_str())
+        .collect();
     assert!(texts.contains(&"no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY"));
-    assert!(texts.contains(&"no API key: set $MY_KEY_VAR, apiKey in ~/.mizero/config.json or MIZERO_API_KEY"));
-    assert_eq!(ConfigError::NoApiKey { env_name: None }.to_string(), "no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY");
+    assert!(texts.contains(
+        &"no API key: set $MY_KEY_VAR, apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    ));
     assert_eq!(
-        ConfigError::NoApiKey { env_name: Some("MY_KEY_VAR".to_string()) }.to_string(),
+        ConfigError::NoApiKey { env_name: None }.to_string(),
+        "no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    );
+    assert_eq!(
+        ConfigError::NoApiKey {
+            env_name: Some("MY_KEY_VAR".to_string())
+        }
+        .to_string(),
         "no API key: set $MY_KEY_VAR, apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
     );
-    assert_eq!(ConfigError::UnknownProvider("x".to_string()).to_string(), "unknown provider: x");
-    assert_eq!(ConfigError::CacheControlNotBool.to_string(), "cacheControl must be true or false");
-    assert_eq!(ConfigError::CannotRead("/a/b".into()).to_string(), "cannot read /a/b");
-    assert_eq!(ConfigError::InvalidJson("/a/b".into()).to_string(), "invalid JSON in /a/b");
+    assert_eq!(
+        ConfigError::UnknownProvider("x".to_string()).to_string(),
+        "unknown provider: x"
+    );
+    assert_eq!(
+        ConfigError::CacheControlNotBool.to_string(),
+        "cacheControl must be true or false"
+    );
+    assert_eq!(
+        ConfigError::CannotRead("/a/b".into()).to_string(),
+        "cannot read /a/b"
+    );
+    assert_eq!(
+        ConfigError::InvalidJson("/a/b".into()).to_string(),
+        "invalid JSON in /a/b"
+    );
 }
 
 #[test]
@@ -209,7 +328,11 @@ fn a_missing_file_is_fine() {
 fn the_dollar_name_is_read_from_that_variable() {
     let root = scratch();
     fs::create_dir_all(root.join(".mizero")).unwrap();
-    fs::write(root.join(".mizero/config.json"), r#"{"apiKey":"$SOME_NAME"}"#).unwrap();
+    fs::write(
+        root.join(".mizero/config.json"),
+        r#"{"apiKey":"$SOME_NAME"}"#,
+    )
+    .unwrap();
     let env = |key: &str| (key == "SOME_NAME").then(|| "from-that-var".to_string());
     let loaded = load_config(Flags::default(), &env, &root).unwrap();
     assert_eq!(loaded.key_var.as_deref(), Some("SOME_NAME"));
@@ -223,8 +346,17 @@ fn the_home_folder_follows_home_first_then_the_passwd_entry() {
     let passwd = std::env::home_dir().expect("the test machine has a passwd home");
     for entry in golden["homedir"].as_array().unwrap() {
         let name = entry["name"].as_str().unwrap();
-        let env_home = entry["env"].get("HOME").and_then(Value::as_str).map(str::to_string);
-        let env = move |key: &str| if key == "HOME" { env_home.clone() } else { None };
+        let env_home = entry["env"]
+            .get("HOME")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let env = move |key: &str| {
+            if key == "HOME" {
+                env_home.clone()
+            } else {
+                None
+            }
+        };
         let resolved = home_dir(&env);
         match name {
             "home-unset" => {
@@ -233,12 +365,24 @@ fn the_home_folder_follows_home_first_then_the_passwd_entry() {
             }
             "home-empty" => {
                 assert_eq!(entry["homedir"], "");
-                assert_eq!(resolved, passwd, "{name}: load_config treats an empty HOME as unset");
+                assert_eq!(
+                    resolved, passwd,
+                    "{name}: load_config treats an empty HOME as unset"
+                );
             }
-            _ => assert_eq!(resolved, PathBuf::from(entry["homedir"].as_str().unwrap()), "{name}"),
+            _ => assert_eq!(
+                resolved,
+                PathBuf::from(entry["homedir"].as_str().unwrap()),
+                "{name}"
+            ),
         }
     }
-    for name in ["home-set", "home-unset", "home-empty", "home-trailing-slash"] {
+    for name in [
+        "home-set",
+        "home-unset",
+        "home-empty",
+        "home-trailing-slash",
+    ] {
         run_case(cases_named(&golden, &[name])[0]);
     }
 }

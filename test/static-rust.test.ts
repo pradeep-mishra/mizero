@@ -1,0 +1,642 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { afterAll, describe, expect, test } from "vitest";
+import setupInstall from "./install";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SYS_IMPORTERS = ["src/tools/bash.rs", "src/tui/terminal.rs", "src/session/store.rs", "src/agent/prompt.rs", "src/headless.rs", "src/cli.rs", "src/main.rs"];
+const ENTROPY_IMPORTERS = ["src/session/store.rs", "src/llm/retry.rs"];
+const JSNUM_IMPORTERS = ["src/tools/bash.rs", "src/session/journal.rs", "src/agent/status.rs", "src/agent/turn_loop.rs", "src/agent/events.rs"];
+const ESCAPE_HOMES = ["src/tui/terminal.rs", "src/tui/renderer.rs"];
+const EXIT_HOMES = ["src/main.rs", "src/tui/app.rs"];
+const ENV_NAME_HOMES = ["src/tools/bash.rs", "src/agent/prompt.rs", "src/tui/look.rs"];
+const FOUR_CRATES = ["serde_json", "ureq", "unicode-segmentation", "unicode-width"];
+const ALLOWED_USES: Record<string, string[]> = {
+  llm: ["llm", "entropy"],
+  tools: ["tools", "sys", "jsnum"],
+  session: ["session", "sys", "entropy", "jsnum", "llm"],
+  config: ["config", "llm"],
+  agent: ["agent", "llm", "session", "tools", "config", "jsnum", "sys"],
+  headless: ["headless", "agent", "session", "llm", "config", "sys"],
+  sys: ["sys"],
+  entropy: ["entropy"],
+  jsnum: ["jsnum"],
+};
+const GLYPH_POINTS = new Set<number>([0x25cf, 0x276f, 0x25e6, 0x2500, 0x2502, 0x280b, 0x2819, 0x2839, 0x2838, 0x283c, 0x2834, 0x2826, 0x2827, 0x2807, 0x280f]);
+const GLYPH_TEXT = ["●", "❯", "◦", "─", "│", "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const ESC = String.raw`(?:\\x1[bB]|\\u\{0*1[bB]\})`;
+const SGR = new RegExp(`${ESC}\\[[0-9;:]*m`);
+const MOVE_ERASE_SYNC = new RegExp(`${ESC}\\[[?0-9;]*[A-HJKSTfhl]`);
+
+type Lexed = { comments: number; code: string };
+
+function lexRust(text: string): Lexed {
+  let comments = 0;
+  let code = "";
+  const blank = (piece: string) => piece.replace(/[^\n]/g, " ");
+  let i = 0;
+  while (i < text.length) {
+    const rest = text.slice(i);
+    if (rest.startsWith("//")) {
+      const end = text.indexOf("\n", i);
+      const stop = end < 0 ? text.length : end;
+      code += blank(text.slice(i, stop));
+      i = stop;
+      comments++;
+      continue;
+    }
+    if (rest.startsWith("/*")) {
+      let depth = 1;
+      let j = i + 2;
+      while (j < text.length && depth > 0) {
+        if (text.startsWith("/*", j)) {
+          depth++;
+          j += 2;
+        } else if (text.startsWith("*/", j)) {
+          depth--;
+          j += 2;
+        } else j++;
+      }
+      code += blank(text.slice(i, j));
+      i = j;
+      comments++;
+      continue;
+    }
+    const raw = /^(?:br|rb|r)(#*)"/.exec(rest);
+    if (raw && !/[A-Za-z0-9_]/.test(text[i - 1] ?? "")) {
+      const close = `"${raw[1]}`;
+      const end = text.indexOf(close, i + raw[0].length);
+      const stop = end < 0 ? text.length : end + close.length;
+      code += blank(text.slice(i, stop));
+      i = stop;
+      continue;
+    }
+    if (rest.startsWith('"') || (rest.startsWith('b"') && !/[A-Za-z0-9_]/.test(text[i - 1] ?? ""))) {
+      let j = i + (rest.startsWith("b") ? 2 : 1);
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      code += blank(text.slice(i, j + 1));
+      i = j + 1;
+      continue;
+    }
+    if (rest.startsWith("'") || rest.startsWith("b'")) {
+      const start = rest.startsWith("b") ? i + 1 : i;
+      const after = text.slice(start + 1);
+      const escaped = /^\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)'/u.exec(after);
+      const plain = /^[^\\'\n]'/u.exec(after);
+      const match = escaped ?? plain;
+      if (match) {
+        const stop = start + 1 + match[0].length;
+        code += blank(text.slice(i, stop));
+        i = stop;
+        continue;
+      }
+    }
+    code += text[i];
+    i++;
+  }
+  return { comments, code };
+}
+
+function walkFiles(dir: string, keep: (file: string) => boolean): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "node_modules" || entry.name === "target" ? [] : walkFiles(path, keep);
+    return keep(path) ? [path] : [];
+  });
+}
+
+const rustFiles = (root: string) => [...walkFiles(join(root, "src"), (f) => f.endsWith(".rs")), ...(existsSync(join(root, "build.rs")) ? [join(root, "build.rs")] : [])];
+const rel = (root: string, file: string) => relative(root, file).split("\\").join("/");
+const homeModule = (path: string) => (basename(path) === "tests.rs" ? `${dirname(path)}.rs` : path);
+const folderOf = (path: string) => {
+  const parts = path.replace(/^src\//, "").split("/");
+  return parts.length === 1 ? parts[0]!.replace(/\.rs$/, "") : parts[0]!;
+};
+
+function cargoMetadata(root: string) {
+  const r = spawnSync("cargo", ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", join(root, "Cargo.toml")], { encoding: "utf8", maxBuffer: 1 << 26 });
+  return { ok: r.status === 0, text: r.stdout, error: r.stderr };
+}
+
+function checkDeps(root: string): string[] {
+  const out: string[] = [];
+  if (!existsSync(join(root, "Cargo.lock"))) out.push("Cargo.lock is missing");
+  const meta = cargoMetadata(root);
+  if (!meta.ok) return [`cargo metadata failed: ${meta.error.trim()}`];
+  const pkg = JSON.parse(meta.text).packages.find((p: { name: string }) => p.name === "mizero");
+  if (!pkg) return ["no package named mizero"];
+  const deps: { name: string; req: string; kind: string | null; uses_default_features: boolean }[] = pkg.dependencies;
+  const names = deps.map((d) => d.name).sort();
+  if (JSON.stringify(names) !== JSON.stringify([...FOUR_CRATES].sort())) out.push(`dependencies are ${names.join(", ")}, not exactly ${FOUR_CRATES.join(", ")}`);
+  for (const d of deps) {
+    if (d.kind !== null) out.push(`${d.name} is a ${d.kind}-dependency`);
+    if (!d.req.startsWith("=")) out.push(`${d.name} requirement ${d.req} is not pinned with =`);
+    if (d.name === "ureq" && d.uses_default_features) out.push("ureq uses default features");
+  }
+  const manifest = readFileSync(join(root, "Cargo.toml"), "utf8");
+  if (/^\s*\[(dev-dependencies|build-dependencies)\]/m.test(manifest)) out.push("Cargo.toml has a dev- or build-dependencies table");
+  return out;
+}
+
+function checkImports(root: string): string[] {
+  const out: string[] = [];
+  for (const file of rustFiles(root)) {
+    const path = rel(root, file);
+    const isTest = basename(path) === "tests.rs";
+    const home = homeModule(path);
+    const text = readFileSync(file, "utf8");
+    const { code } = lexRust(text);
+    const folder = folderOf(path);
+    if (/\bureq\b/.test(code) && path !== "src/llm/providers/chat_completions.rs" && !path.startsWith("src/llm/providers/chat_completions/")) out.push(`${path}: names ureq`);
+    if (/\b(unicode_width|unicode_segmentation)\b/.test(code) && !path.startsWith("src/tui/width")) out.push(`${path}: names a unicode crate outside tui/width`);
+    if (/\b(unsafe|extern)\b/.test(code) && path !== "src/sys.rs") out.push(`${path}: unsafe or extern outside sys.rs`);
+    if (/\basync\s+fn\b/.test(code) || /\b(tokio|anyhow|thiserror)\b/.test(code)) out.push(`${path}: async fn or a banned crate`);
+    if (/\bprocess::exit\b/.test(code) && !EXIT_HOMES.includes(home)) out.push(`${path}: process::exit outside main.rs and tui/app.rs`);
+    if (MOVE_ERASE_SYNC.test(text) && !ESCAPE_HOMES.includes(home)) out.push(`${path}: cursor, erase or sync escape outside terminal.rs and renderer.rs`);
+    if (isTest) continue;
+    const used: { name: string; second?: string }[] = [];
+    for (const m of code.matchAll(/\bcrate::(\w+)(?:::(\w+))?/g)) used.push({ name: m[1]!, second: m[2] });
+    for (const m of code.matchAll(/\bcrate::\{([^}]*)\}/g)) for (const piece of m[1]!.split(",")) used.push({ name: piece.trim().split("::")[0]!, second: piece.trim().split("::")[1] });
+    for (const { name, second } of used) {
+      if (name === "tui" && folder !== "tui" && path !== "src/cli.rs") out.push(`${path}: names tui outside tui and cli.rs`);
+      const allowed = ALLOWED_USES[folder];
+      if (allowed && Object.keys(ALLOWED_USES).includes(name) && !allowed.includes(name)) out.push(`${path}: ${folder} may not use crate::${name}`);
+      if (folder === "session" && name === "llm" && second !== "types") out.push(`${path}: session may use only llm::types`);
+      if (folder === "agent" && name === "sys" && path !== "src/agent/prompt.rs") out.push(`${path}: only agent::prompt may use sys`);
+      if (name === "sys" && !SYS_IMPORTERS.includes(path)) out.push(`${path}: names sys outside its importers`);
+      if (name === "entropy" && !ENTROPY_IMPORTERS.includes(path)) out.push(`${path}: names entropy outside its importers`);
+      if (name === "jsnum" && !JSNUM_IMPORTERS.includes(path)) out.push(`${path}: names jsnum outside its importers`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+function codePoints(text: string): number[] {
+  const points = [...text].map((c) => c.codePointAt(0)!);
+  for (const m of text.matchAll(/\\u\{([0-9a-fA-F_]+)\}/g)) points.push(parseInt(m[1]!.replace(/_/g, ""), 16));
+  return points;
+}
+
+function checkGlyphs(root: string): string[] {
+  const out: string[] = [];
+  for (const file of rustFiles(root)) {
+    const path = rel(root, file);
+    if (path === "src/tui/look.rs") continue;
+    const text = readFileSync(file, "utf8");
+    const literal = text;
+    const hit = codePoints(literal).find((p) => GLYPH_POINTS.has(p) || (p >= 0x2500 && p <= 0x257f));
+    if (hit !== undefined || GLYPH_TEXT.some((g) => literal.includes(g))) out.push(`${path}: a glyph outside look.rs`);
+    if (SGR.test(literal)) out.push(`${path}: an SGR escape outside look.rs`);
+  }
+  return out;
+}
+
+type CommentReport = { rust: number; suite: number; python: string[] };
+
+function suiteCommentTokens(text: string): number {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text);
+  const stack: ("brace" | "template")[] = [];
+  const endsValue = new Set<ts.SyntaxKind>([
+    ts.SyntaxKind.Identifier,
+    ts.SyntaxKind.NumericLiteral,
+    ts.SyntaxKind.StringLiteral,
+    ts.SyntaxKind.RegularExpressionLiteral,
+    ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+    ts.SyntaxKind.TemplateTail,
+    ts.SyntaxKind.CloseParenToken,
+    ts.SyntaxKind.CloseBracketToken,
+    ts.SyntaxKind.CloseBraceToken,
+    ts.SyntaxKind.ThisKeyword,
+    ts.SyntaxKind.TrueKeyword,
+    ts.SyntaxKind.FalseKeyword,
+    ts.SyntaxKind.NullKeyword,
+    ts.SyntaxKind.SuperKeyword,
+  ]);
+  let count = 0;
+  let previous: ts.SyntaxKind = ts.SyntaxKind.Unknown;
+  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+    if (kind === ts.SyntaxKind.SingleLineCommentTrivia || kind === ts.SyntaxKind.MultiLineCommentTrivia) {
+      count++;
+      continue;
+    }
+    if (kind === ts.SyntaxKind.WhitespaceTrivia || kind === ts.SyntaxKind.NewLineTrivia) continue;
+    if (kind === ts.SyntaxKind.OpenBraceToken) stack.push("brace");
+    else if (kind === ts.SyntaxKind.TemplateHead) stack.push("template");
+    else if (kind === ts.SyntaxKind.CloseBraceToken) {
+      if (stack.pop() === "template") {
+        kind = scanner.reScanTemplateToken(false);
+        if (kind === ts.SyntaxKind.TemplateMiddle) stack.push("template");
+      }
+    } else if ((kind === ts.SyntaxKind.SlashToken || kind === ts.SyntaxKind.SlashEqualsToken) && !endsValue.has(previous)) kind = scanner.reScanSlashToken();
+    previous = kind;
+  }
+  return count;
+}
+
+function checkComments(root: string): CommentReport {
+  let rust = 0;
+  for (const file of rustFiles(root)) rust += lexRust(readFileSync(file, "utf8")).comments;
+  let suite = 0;
+  const suiteFiles = [...walkFiles(join(root, "test"), (f) => /\.(ts|mts|mjs)$/.test(f)), ...(existsSync(join(root, "vitest.config.ts")) ? [join(root, "vitest.config.ts")] : [])];
+  for (const file of suiteFiles) suite += suiteCommentTokens(readFileSync(file, "utf8"));
+  const python: string[] = [];
+  const py = join(root, "test", "pty_drive.py");
+  if (existsSync(py))
+    readFileSync(py, "utf8")
+      .split("\n")
+      .forEach((line, i) => {
+        if (/^\s*#/.test(line) || / #/.test(line)) python.push(`test/pty_drive.py:${i + 1}`);
+      });
+  return { rust, suite, python };
+}
+
+function checkFmt(root: string): string[] {
+  const r = spawnSync("cargo", ["fmt", "--check", "--manifest-path", join(root, "Cargo.toml")], { encoding: "utf8" });
+  return r.status === 0 ? [] : [`cargo fmt --check exits ${r.status}: ${(r.stdout + r.stderr).slice(0, 400)}`];
+}
+
+function checkLint(root: string): string[] {
+  const r = spawnSync("cargo", ["clippy", "--all-targets", "--manifest-path", join(root, "Cargo.toml"), "--", "-D", "warnings"], {
+    encoding: "utf8",
+    env: { ...process.env, CARGO_TARGET_DIR: join(repo, "target", "static-rust-lint") },
+    timeout: 540_000,
+  });
+  return r.status === 0 ? [] : [`cargo clippy exits ${r.status}: ${(r.stdout + r.stderr).slice(0, 3000)}`];
+}
+
+function checkEnvNames(root: string): string[] {
+  const out: string[] = [];
+  for (const file of rustFiles(root)) {
+    const path = rel(root, file);
+    if (ENV_NAME_HOMES.includes(homeModule(path))) continue;
+    if (/NO_COLOR|FORCE_COLOR|\bTERM\b/.test(readFileSync(file, "utf8"))) out.push(`${path}: names NO_COLOR, FORCE_COLOR or TERM`);
+  }
+  return out;
+}
+
+const throwaways: string[] = [];
+
+function copyTree(): string {
+  const root = mkdtempSync(join(tmpdir(), "mizero-static-"));
+  throwaways.push(root);
+  for (const name of ["Cargo.toml", "Cargo.lock", "vitest.config.ts"]) if (existsSync(join(repo, name))) copyFileSync(join(repo, name), join(root, name));
+  cpSync(join(repo, "src"), join(root, "src"), { recursive: true });
+  mkdirSync(join(root, "test"));
+  for (const file of walkFiles(join(repo, "test"), (f) => /\.(ts|mts|mjs|py|json)$/.test(f))) {
+    const target = join(root, "test", relative(join(repo, "test"), file));
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(file, target);
+  }
+  return root;
+}
+
+function planted(files: Record<string, string> = {}, edit?: (root: string) => void): string {
+  const root = copyTree();
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  edit?.(root);
+  return root;
+}
+
+const append = (path: string, text: string) => (root: string) => writeFileSync(join(root, path), readFileSync(join(root, path), "utf8") + text);
+const replaceIn = (path: string, from: string | RegExp, to: string) => (root: string) => writeFileSync(join(root, path), readFileSync(join(root, path), "utf8").replace(from, to));
+
+afterAll(() => throwaways.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+const baseline = new Map<string, string[]>();
+const baselineOf = (name: string, check: (root: string) => string[]) => {
+  if (!baseline.has(name)) baseline.set(name, check(repo));
+  return baseline.get(name)!;
+};
+const fresh = (name: string, check: (root: string) => string[], root: string) => check(root).filter((v) => !baselineOf(name, check).includes(v));
+
+describe("the seven static checks on the tree as built", () => {
+  test("deps", () => expect(checkDeps(repo)).toEqual([]));
+  test("imports", () => expect(checkImports(repo)).toEqual([]));
+  test("glyphs", () => expect(checkGlyphs(repo)).toEqual([]));
+  test("comments", () => {
+    const report = checkComments(repo);
+    console.log(`comment tokens: ${report.rust + report.suite + report.python.length}`);
+    expect(report).toEqual({ rust: 0, suite: 0, python: [] });
+  });
+  test("fmt", () => expect(checkFmt(repo)).toEqual([]));
+  test("lint", () => expect(checkLint(repo)).toEqual([]), 600_000);
+  test("env-names", () => expect(checkEnvNames(repo)).toEqual([]));
+});
+
+describe("deps fails on its planted violations", () => {
+  test("a fifth crate", () => {
+    const root = planted({}, replaceIn("Cargo.toml", "[dependencies]\n", '[dependencies]\nrand = "=0.8.5"\n'));
+    expect(fresh("deps", checkDeps, root).join("\n")).toContain("not exactly");
+  });
+  test("an unpinned version", () => {
+    const root = planted({}, replaceIn("Cargo.toml", /unicode-width = "=0\.2\.3"/, 'unicode-width = "0.2.3"'));
+    expect(fresh("deps", checkDeps, root).join("\n")).toContain("unicode-width requirement ^0.2.3 is not pinned");
+  });
+  test("a dev-dependencies table", () => {
+    const root = planted({}, append("Cargo.toml", '\n[dev-dependencies]\ntempfile = "=3.0.0"\n'));
+    const found = fresh("deps", checkDeps, root).join("\n");
+    expect(found).toMatch(/dev-dependencies|dev-dependency/);
+  });
+  test("a build-dependencies table", () => {
+    const root = planted({}, append("Cargo.toml", '\n[build-dependencies]\ncc = "=1.0.0"\n'));
+    expect(fresh("deps", checkDeps, root).join("\n")).toMatch(/build-dependenc/);
+  });
+  test("ureq with default features", () => {
+    const root = planted({}, replaceIn("Cargo.toml", /default-features = false, /, ""));
+    expect(fresh("deps", checkDeps, root).join("\n")).toContain("ureq uses default features");
+  });
+  test("a missing Cargo.lock", () => {
+    const root = planted({}, (r) => rmSync(join(r, "Cargo.lock")));
+    expect(fresh("deps", checkDeps, root).join("\n")).toContain("Cargo.lock is missing");
+  });
+});
+
+describe("imports fails on its planted violations and leaves the allowed homes alone", () => {
+  const cases: [string, Record<string, string>, string][] = [
+    ["use ureq in another file", { "src/llm/planted.rs": "use ureq::Agent;\n" }, "src/llm/planted.rs: names ureq"],
+    ["unsafe outside sys.rs", { "src/planted.rs": "fn f() { unsafe { } }\n" }, "src/planted.rs: unsafe or extern outside sys.rs"],
+    ["extern outside sys.rs", { "src/planted.rs": 'unsafe extern "C" { fn getpid() -> i32; }\n' }, "src/planted.rs: unsafe or extern outside sys.rs"],
+    ["use crate::tui inside agent", { "src/agent/planted.rs": "use crate::tui::app;\n" }, "src/agent/planted.rs: names tui outside tui and cli.rs"],
+    ["a grouped crate::tui import outside tui", { "src/session/planted.rs": "use crate::{tui::app, llm::types};\n" }, "src/session/planted.rs: names tui outside tui and cli.rs"],
+    ["use crate::session inside llm", { "src/llm/planted.rs": "use crate::session::store;\n" }, "src/llm/planted.rs: llm may not use crate::session"],
+    ["session using more than llm::types", { "src/session/planted.rs": "use crate::llm::retry;\n" }, "src/session/planted.rs: session may use only llm::types"],
+    ["sys named outside its seven importers", { "src/tui/planted.rs": "use crate::sys;\n" }, "src/tui/planted.rs: names sys outside its importers"],
+    ["sys named in agent outside prompt", { "src/agent/planted.rs": "use crate::sys;\n" }, "src/agent/planted.rs: only agent::prompt may use sys"],
+    ["entropy named outside its two importers", { "src/tui/planted.rs": "use crate::entropy;\n" }, "src/tui/planted.rs: names entropy outside its importers"],
+    ["jsnum named outside its five importers", { "src/tui/markdown.rs": "use crate::jsnum;\n" }, "src/tui/markdown.rs: names jsnum outside its importers"],
+    ["async fn", { "src/planted.rs": "async fn planted() {}\n" }, "src/planted.rs: async fn or a banned crate"],
+    ["a banned crate", { "src/planted.rs": "use anyhow::Result;\n" }, "src/planted.rs: async fn or a banned crate"],
+    ["a cursor escape outside terminal and renderer", { "src/agent/planted.rs": 'const A: &str = "\\x1b[2J";\n' }, "src/agent/planted.rs: cursor, erase or sync escape"],
+    ["a sync escape written as a unicode escape", { "src/tools/planted.rs": 'const A: &str = "\\u{1b}[?2026h";\n' }, "src/tools/planted.rs: cursor, erase or sync escape"],
+    ["process::exit outside main and the app", { "src/agent/planted.rs": "fn f() { std::process::exit(1); }\n" }, "src/agent/planted.rs: process::exit outside"],
+    ["unicode_width outside tui/width", { "src/tui/planted.rs": "use unicode_width::UnicodeWidthStr;\n" }, "src/tui/planted.rs: names a unicode crate outside tui/width"],
+  ];
+  test.each(cases)("%s", (_name, files, message) => {
+    const root = planted(files);
+    expect(fresh("imports", checkImports, root).join("\n")).toContain(message);
+  });
+
+  test("the allowed homes are not flagged", () => {
+    const root = planted({
+      "src/tui/terminal.rs": 'const A: &str = "\\x1b[2J\\x1b[>4;1m"; use crate::sys;\n',
+      "src/tui/renderer.rs": 'const A: &str = "\\x1b[?2026h";\n',
+      "src/main.rs": "fn main() { std::process::exit(0); }\nuse crate::sys;\n",
+      "src/tui/app.rs": "use crate::agent::status;\nfn f() { std::process::exit(1); }\n",
+      "src/llm/providers/chat_completions.rs": "use ureq::Agent;\n",
+      "src/tui/width.rs": "use unicode_width::UnicodeWidthStr;\nuse unicode_segmentation::UnicodeSegmentation;\n",
+      "src/sys.rs": 'unsafe extern "C" { fn getpid() -> i32; }\n',
+      "src/cli.rs": "use crate::tui::app;\nuse crate::sys;\n",
+      "src/llm/retry.rs": "use crate::entropy;\n",
+      "src/agent/status.rs": "use crate::jsnum;\n",
+      "src/session/planted_ok.rs": "use crate::llm::types::Message;\n",
+    });
+    expect(fresh("imports", checkImports, root)).toEqual([]);
+  });
+
+  test("a test file beside its module is judged as that module", () => {
+    const root = planted({ "src/tools/bash/tests.rs": 'use crate::sys::signal_name;\nconst X: &str = "TERM";\n', "src/jsnum/tests.rs": "use super::*;\n" });
+    expect(fresh("imports", checkImports, root)).toEqual([]);
+    expect(fresh("env-names", checkEnvNames, root)).toEqual([]);
+  });
+
+  test("strings and comments do not count as code", () => {
+    const root = planted({ "src/tui/planted.rs": 'fn f() -> &\'static str { "use ureq; unsafe async fn crate::sys" }\nconst R: &str = r#"crate::tui process::exit"#;\n' });
+    expect(fresh("imports", checkImports, root)).toEqual([]);
+  });
+});
+
+describe("glyphs fails on its planted violations", () => {
+  const cases: [string, string][] = [
+    ["a bullet glyph", 'const A: &str = "●";\n'],
+    ["a bullet written as a unicode escape", 'const A: &str = "\\u{25cf}";\n'],
+    ["a bullet written as an upper-case unicode escape", 'const A: &str = "\\u{25CF}";\n'],
+    ["the prompt chevron", 'const A: &str = "❯";\n'],
+    ["a box-drawing line", 'const A: &str = "─";\n'],
+    ["a box-drawing bar escape", 'const A: &str = "\\u{2502}";\n'],
+    ["a spinner frame", 'const A: &str = "⠋";\n'],
+    ["a spinner frame escape", 'const A: &str = "\\u{280b}";\n'],
+    ["a bold escape", 'const A: &str = "\\x1b[1m";\n'],
+    ["a colour escape in unicode form", 'const A: &str = "\\u{1b}[38;5;63m";\n'],
+    ["a reset escape", 'const A: &str = "\\x1b[0m";\n'],
+  ];
+  test.each(cases)("%s", (_name, text) => {
+    const root = planted({ "src/agent/planted.rs": text });
+    expect(fresh("glyphs", checkGlyphs, root).join("\n")).toContain("src/agent/planted.rs");
+  });
+
+  test("look.rs may hold them all and the modifyOtherKeys codes in terminal.rs are not flagged", () => {
+    const root = planted({
+      "src/tui/look.rs": 'const A: &str = "●❯─│⠋ \\x1b[1m \\u{25cf}";\n',
+      "src/tui/terminal.rs": 'const ON: &str = "\\x1b[>4;1m"; const OFF: &str = "\\x1b[>4;0m";\n',
+    });
+    expect(fresh("glyphs", checkGlyphs, root)).toEqual([]);
+  });
+});
+
+describe("comments counts comment tokens by a Rust lexer and the TS scanner", () => {
+  const tokens = (text: string, name = "planted.rs") => {
+    const root = planted({ [`src/${name}`]: text });
+    const before = checkComments(repo).rust;
+    return checkComments(root).rust - before;
+  };
+
+  test("a line comment, a block comment and a doc comment each count 1", () => {
+    expect(tokens("fn a() {} // x\n")).toBe(1);
+    expect(tokens("fn a() {} /* x */\n")).toBe(1);
+    expect(tokens("/// doc\nfn a() {}\n")).toBe(1);
+    expect(tokens("//! inner\nfn a() {}\n")).toBe(1);
+    expect(tokens("/** doc */\nfn a() {}\n")).toBe(1);
+    expect(tokens("/* a /* nested */ b */\nfn a() {}\n")).toBe(1);
+    expect(tokens("// one\n// two\nfn a() {}\n")).toBe(2);
+  });
+
+  test("a // inside a string, a raw string, a byte string or a char literal counts 0", () => {
+    expect(tokens('const A: &str = "// not";\n')).toBe(0);
+    expect(tokens('const A: &str = "a \\" // still a string";\n')).toBe(0);
+    expect(tokens('const A: &str = r#"// raw "quoted" /* too */"#;\n')).toBe(0);
+    expect(tokens('const A: &[u8] = b"// bytes";\n')).toBe(0);
+    expect(tokens("const A: char = '/';\nconst B: char = '\\'';\nconst C: char = '\"';\n")).toBe(0);
+    expect(tokens("fn f<'a>(x: &'a str) -> &'a str { x }\n")).toBe(0);
+    expect(tokens('const A: &str = "/*";\nconst B: &str = "*/";\n')).toBe(0);
+  });
+
+  test("a lifetime does not hide a real comment after it", () => {
+    expect(tokens("fn f<'a>(x: &'a str) -> &'a str { x } // why\n")).toBe(1);
+  });
+
+  test("a build.rs counts too", () => {
+    const root = planted({}, (r) => writeFileSync(join(r, "build.rs"), "fn main() {} // x\n"));
+    expect(checkComments(root).rust - checkComments(repo).rust).toBe(1);
+  });
+
+  test("the suite's own files are scanned with the TypeScript scanner", () => {
+    const before = checkComments(repo).suite;
+    const cases: [string, string, number][] = [
+      ["test/planted.ts", "export const a = 1; // x\n", 1],
+      ["test/planted.ts", "/* x */ export const a = 1;\n", 1],
+      ["test/planted.mjs", "export const a = 1; // x\n", 1],
+      ["test/planted.ts", 'export const a = "// in a string";\n', 0],
+      ["test/planted.ts", "export const a = `http://x ${1} //y`;\n", 0],
+      ["test/planted.ts", "export const a = /\\/\\//.test(`${1}`);\n", 0],
+      ["test/planted.ts", "export const a = x / 2; // d\n", 1],
+    ];
+    for (const [path, text, count] of cases) expect(checkComments(planted({ [path]: text })).suite - before, text).toBe(count);
+    expect(checkComments(planted({}, replaceIn("vitest.config.ts", /^/, "// x\n"))).suite - before).toBe(1);
+  });
+
+  test("a comment line in pty_drive.py is found, and so is one after code", () => {
+    expect(checkComments(planted({}, append("test/pty_drive.py", "\n    # note\n"))).python).toHaveLength(1);
+    expect(checkComments(planted({}, append("test/pty_drive.py", "\nx = 1 # note\n"))).python).toHaveLength(1);
+    expect(checkComments(planted({}, append("test/pty_drive.py", '\nx = "a#b"\n'))).python).toEqual([]);
+  });
+});
+
+describe("fmt and lint fail on their planted violations", () => {
+  test("fmt: an unformatted file", () => {
+    const root = planted({}, append("src/main.rs", "\nfn   planted_unformatted ( )  { }\n"));
+    expect(fresh("fmt", checkFmt, root).join("\n")).toContain("cargo fmt --check exits 1");
+  });
+
+  test("lint: a clippy warning", () => {
+    const root = planted({}, append("src/main.rs", "\n#[allow(dead_code)]\nfn planted_lint() -> bool {\n    let v: Vec<u8> = Vec::new();\n    v.len() == 0\n}\n"));
+    expect(fresh("lint", checkLint, root).join("\n")).toContain("len_zero");
+  }, 600_000);
+});
+
+describe("env-names fails on its planted violations", () => {
+  test.each([
+    ["NO_COLOR in app.rs", "src/tui/app.rs", 'const A: &str = "NO_COLOR";\n'],
+    ["FORCE_COLOR in the agent", "src/agent/planted.rs", 'const A: &str = "FORCE_COLOR";\n'],
+    ["TERM in config.rs", "src/config.rs", 'fn t() -> &\'static str { "TERM" }\n'],
+  ])("%s", (_name, path, text) => {
+    const root = planted({ [path]: text });
+    expect(fresh("env-names", checkEnvNames, root).join("\n")).toContain(`${path}: names NO_COLOR, FORCE_COLOR or TERM`);
+  });
+
+  test("bash, prompt and look may name them, and SIGTERM is not TERM", () => {
+    const root = planted({
+      "src/tools/bash.rs": 'const A: &str = "TERM NO_COLOR";\n',
+      "src/agent/prompt.rs": 'const A: &str = "NO_COLOR";\n',
+      "src/tui/look.rs": 'const A: &str = "FORCE_COLOR TERM";\n',
+      "src/sys.rs": 'const A: &str = "SIGTERM";\n',
+    });
+    expect(fresh("env-names", checkEnvNames, root)).toEqual([]);
+  });
+});
+
+describe("verify:rust scan rule", () => {
+  const listed = (dir?: string) => {
+    const env = { ...process.env, MIZERO_IMPL: "rust" } as Record<string, string | undefined>;
+    if (dir) env.MIZERO_TEST_DIR = dir;
+    const r = spawnSync("node", [join(repo, "test", "verify.mjs"), "--list"], { cwd: repo, encoding: "utf8", env, timeout: 60_000 });
+    return { status: r.status, files: r.stdout.split("\n").filter(Boolean), stderr: r.stderr };
+  };
+
+  test("package.json has a verify:rust script that does not name the TS-only static test", () => {
+    const scripts = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).scripts as Record<string, string>;
+    expect(scripts["verify:rust"]).toBeDefined();
+    expect(scripts["verify:rust"]).toMatch(/rust/i);
+    expect(scripts["verify:rust"]).not.toContain("static.test");
+    expect(scripts.verify).toBeDefined();
+  });
+
+  test("a temp test file importing ../src-ts is excluded, one without the import is included, static.test.ts is excluded", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mizero-scan-"));
+    throwaways.push(dir);
+    const put = (name: string, text: string) => writeFileSync(join(dir, name), text);
+    put("with-import.test.ts", 'import { x } from "../src-ts/x";\n');
+    put("with-old-import.test.ts", 'import { x } from "../src/x";\n');
+    put("with-dynamic-import.test.ts", 'const m = await import("../src-ts/y");\n');
+    put("without-import.test.ts", 'import { expect } from "vitest";\n');
+    put("static.test.ts", 'import { expect } from "vitest";\n');
+    put("helper.ts", "export const a = 1;\n");
+    const { status, files, stderr } = listed(dir);
+    expect(status, stderr).toBe(0);
+    const names = files.map((f) => basename(f)).sort();
+    expect(names).toEqual(["without-import.test.ts"]);
+  });
+
+  test("on the real test folder it lists exactly the test files that do not import the moved source", () => {
+    const testDir = join(repo, "test");
+    const imports = /from\s+["']\.\.\/src(?:-ts)?["'/]|import\(\s*["']\.\.\/src(?:-ts)?["'/]/;
+    const expected = readdirSync(testDir)
+      .filter((f) => f.endsWith(".test.ts") && f !== "static.test.ts" && !imports.test(readFileSync(join(testDir, f), "utf8")))
+      .sort();
+    const { status, files, stderr } = listed();
+    expect(status, stderr).toBe(0);
+    expect(files.map((f) => basename(f)).sort()).toEqual(expected);
+    expect(expected).toContain("static-rust.test.ts");
+    expect(expected).toContain("golden-kit.test.ts");
+    expect(expected).toContain("s14-cli.test.ts");
+  });
+});
+
+describe("the Rust-only guard in install.ts", () => {
+  const saved = { ...process.env };
+  const attempt = async () => {
+    try {
+      const result = await setupInstall();
+      if (typeof result === "function") result();
+      return undefined;
+    } catch (error) {
+      return error as Error;
+    }
+  };
+  const under = async (bin: string | undefined) => {
+    process.env.MIZERO_IMPL = "rust";
+    if (bin === undefined) delete process.env.MIZERO_BIN;
+    else process.env.MIZERO_BIN = bin;
+    try {
+      return await attempt();
+    } finally {
+      for (const key of Object.keys(process.env)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
+  };
+  const targetScratch = join(repo, "target", `guard-${process.pid}`);
+  afterAll(() => rmSync(targetScratch, { recursive: true, force: true }));
+
+  test("refuses the TS launcher bin/mizero", async () => {
+    expect(await under(join(repo, "bin", "mizero"))).toBeInstanceOf(Error);
+  });
+
+  test("refuses a binary outside <repo>/target/", async () => {
+    const outside = mkdtempSync(join(tmpdir(), "mizero-guard-"));
+    throwaways.push(outside);
+    copyFileSync("/bin/echo", join(outside, "mizero"));
+    expect(await under(join(outside, "mizero"))).toBeInstanceOf(Error);
+    expect(await under(process.execPath)).toBeInstanceOf(Error);
+  });
+
+  test("refuses a script starting with #! even under target/", async () => {
+    mkdirSync(targetScratch, { recursive: true });
+    const script = join(targetScratch, "mizero");
+    writeFileSync(script, '#!/bin/sh\necho 0.1.0\n', { mode: 0o755 });
+    expect(await under(script)).toBeInstanceOf(Error);
+  });
+
+  test("refuses a binary under target/ whose --version is not 0.1.0", async () => {
+    mkdirSync(targetScratch, { recursive: true });
+    const other = join(targetScratch, "echo");
+    copyFileSync("/bin/echo", other);
+    expect(await under(other)).toBeInstanceOf(Error);
+  });
+
+  test("refuses a path that does not exist and an unset MIZERO_BIN with no release build named", async () => {
+    expect(await under(join(repo, "target", "release", "no-such-binary"))).toBeInstanceOf(Error);
+  });
+
+  test("passes with the real release binary", async () => {
+    const real = join(repo, "target", "release", "mizero");
+    expect(existsSync(real), "run cargo build --release first").toBe(true);
+    expect(await under(real)).toBeUndefined();
+  }, 600_000);
+});
