@@ -1,7 +1,9 @@
 use crate::jsnum::normalize_numbers;
 use crate::llm::types::Message;
+use crate::nodecompat::node_error;
+use crate::session::journal::journal;
 use crate::session::store::write_atomic;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -147,6 +149,63 @@ pub fn save_transcript(path: &Path, messages: &[Message]) -> io::Result<String> 
     let text = transcript_text(messages);
     write_atomic(path, text.as_bytes())?;
     Ok(sha256_hex(text.as_bytes()))
+}
+
+pub struct Reloaded {
+    pub messages: Vec<Message>,
+    pub note: String,
+}
+
+fn read_edited(path: &Path, hash: &str) -> Result<Option<Vec<Message>>, String> {
+    let bytes = fs::read(path).map_err(|error| node_error(error, "open", &[path]).to_string())?;
+    let text = String::from_utf8_lossy(&bytes);
+    if sha256_hex(text.as_bytes()) == hash {
+        return Ok(None);
+    }
+    let file: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    if !is_message_list(&file) {
+        return Err("not a valid message list".to_string());
+    }
+    Ok(Some(
+        file.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Message::from_json)
+            .collect(),
+    ))
+}
+
+pub fn reload(dir: &Path, hash: &str, messages: &[Message], saved: usize) -> Option<Reloaded> {
+    if hash.is_empty() {
+        return None;
+    }
+    match read_edited(&dir.join("transcript.json"), hash) {
+        Ok(None) => None,
+        Ok(Some(file)) => {
+            journal(
+                dir,
+                "transcript_edit",
+                json!({ "before": saved, "after": file.len() }),
+            );
+            let note = format!(
+                "[harness] transcript.json was edited: {saved} messages before, {} after",
+                file.len()
+            );
+            let mut reloaded = file;
+            reloaded.extend_from_slice(messages.get(saved..).unwrap_or_default());
+            Some(Reloaded {
+                messages: reloaded,
+                note,
+            })
+        }
+        Err(error) => {
+            journal(dir, "transcript_edit", json!({ "error": error }));
+            Some(Reloaded {
+                messages: messages.to_vec(),
+                note: format!("[harness] transcript.json could not be loaded ({error})"),
+            })
+        }
+    }
 }
 
 pub fn insert_tool_result(messages: &mut Vec<Message>, result: Message) {

@@ -8,7 +8,7 @@ use crate::llm::types::{
 };
 use crate::session::journal::{journal, now_ms};
 use crate::session::store::{Meta, save_meta};
-use crate::session::transcript::{insert_tool_result, last_good, save_transcript};
+use crate::session::transcript::{insert_tool_result, last_good, reload, save_transcript};
 use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash};
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -190,11 +190,28 @@ fn ask(
     Ok(answer)
 }
 
-fn save_transcript_and_meta(session: &mut Session) -> Result<(), AgentError> {
+fn save_transcript_and_meta(session: &mut Session, saved: &mut usize) -> Result<(), AgentError> {
     let io = |error: std::io::Error| AgentError::Io(error.to_string());
     session.meta.transcript_hash =
         save_transcript(&session.dir.join("transcript.json"), &session.messages).map_err(io)?;
+    *saved = session.messages.len();
     save_meta(&session.dir, &session.meta).map_err(io)
+}
+
+fn reload_edits(session: &mut Session, saved: usize, notes: &mut Vec<Message>) -> bool {
+    let Some(reloaded) = reload(
+        &session.dir,
+        &session.meta.transcript_hash,
+        &session.messages,
+        saved,
+    ) else {
+        return false;
+    };
+    session.messages = reloaded.messages;
+    notes.push(Message::User {
+        content: reloaded.note,
+    });
+    true
 }
 
 fn repair(messages: &mut Vec<Message>) -> bool {
@@ -382,6 +399,7 @@ fn shrink(
     reason: &str,
     abort: &Arc<AtomicBool>,
     emit: &dyn Fn(AgentEvent),
+    saved: &mut usize,
 ) -> Result<bool, AgentError> {
     let compacted = compact(&session.messages, session.context_window, &mut |messages| {
         summarize(session, abort, emit, messages)
@@ -390,7 +408,7 @@ fn shrink(
         return Ok(false);
     };
     session.messages = compacted.messages;
-    save_transcript_and_meta(session)?;
+    save_transcript_and_meta(session, saved)?;
     journal(
         &session.dir,
         "compact",
@@ -413,14 +431,17 @@ fn submit_turns(
     approve: Option<&dyn Fn(&str) -> bool>,
 ) -> Result<String, AgentError> {
     let started = Instant::now();
+    let mut saved = session.messages.len();
     session.messages.push(Message::User {
         content: text.to_string(),
     });
+    let mut notes: Vec<Message> = Vec::new();
     let mut reply = String::new();
     let mut can_revert = false;
     loop {
-        if repair(&mut session.messages) {
-            save_transcript_and_meta(session)?;
+        let edited = reload_edits(session, saved, &mut notes);
+        if repair(&mut session.messages) || edited {
+            save_transcript_and_meta(session, &mut saved)?;
         }
         session.turn += 1;
         let mut tried: Vec<ErrorKind> = Vec::new();
@@ -452,7 +473,8 @@ fn submit_turns(
             };
             tried.push(error.kind);
             if revert.is_none()
-                && !(error.kind == ErrorKind::Overflow && shrink(session, "overflow", abort, emit)?)
+                && !(error.kind == ErrorKind::Overflow
+                    && shrink(session, "overflow", abort, emit, &mut saved)?)
             {
                 return Err(AgentError::Provider(error));
             }
@@ -470,7 +492,8 @@ fn submit_turns(
                         "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
                     ),
                 });
-                save_transcript_and_meta(session)?;
+                notes.clear();
+                save_transcript_and_meta(session, &mut saved)?;
                 journal(
                     &session.dir,
                     "revert",
@@ -497,7 +520,8 @@ fn submit_turns(
             reasoning: (!answer.reasoning.is_empty()).then(|| answer.reasoning.clone()),
             tool_calls: (!answer.tool_calls.is_empty()).then(|| answer.tool_calls.clone()),
         });
-        save_transcript_and_meta(session)?;
+        reload_edits(session, saved, &mut notes);
+        save_transcript_and_meta(session, &mut saved)?;
         let mut call = 0;
         for tool_call in &answer.tool_calls {
             let (command, outcome) = run_tool(session, tool_call, &mut call, emit, approve, abort)?;
@@ -514,6 +538,7 @@ fn submit_turns(
                     "output": outcome.path.display().to_string(),
                 }),
             );
+            reload_edits(session, saved, &mut notes);
             insert_tool_result(
                 &mut session.messages,
                 Message::Tool {
@@ -521,7 +546,7 @@ fn submit_turns(
                     content: outcome.content.clone(),
                 },
             );
-            save_transcript_and_meta(session)?;
+            save_transcript_and_meta(session, &mut saved)?;
             emit(AgentEvent::ToolEnd {
                 id: tool_call.id.clone(),
                 output: outcome.content,
@@ -553,10 +578,12 @@ fn submit_turns(
             output: session.meta.output_tokens,
             ms: started.elapsed().as_millis() as u64,
         });
+        session.messages.append(&mut notes);
         session.messages.push(Message::User {
             content: line.clone(),
         });
-        save_transcript_and_meta(session)?;
+        reload_edits(session, saved, &mut notes);
+        save_transcript_and_meta(session, &mut saved)?;
         emit(AgentEvent::Status { line });
         if done {
             return Ok(joined);
