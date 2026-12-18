@@ -22,7 +22,25 @@
       "Bash(python3 test/*)",
       "Bash(./bin/mizero *)",
       "Bash(pgrep *)",
-      "Read(//Users/pradeep.mishra/.claude/plugins/cache/ril/ril/d47ae88d277e/**)"
+      "Read(//Users/pradeep.mishra/.claude/plugins/cache/ril/ril/d47ae88d277e/**)",
+      "Read(//Users/pradeep.mishra/.claude-sec/plugins/cache/ril/ril/ae3e869b1561/**)",
+      "Bash(npm run verify:rust)",
+      "Bash(npm run verify:rust *)",
+      "Bash(cargo build)",
+      "Bash(cargo build *)",
+      "Bash(cargo test)",
+      "Bash(cargo test *)",
+      "Bash(cargo fmt)",
+      "Bash(cargo fmt *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo check)",
+      "Bash(cargo check *)",
+      "Bash(cargo metadata *)",
+      "Bash(cargo tree *)",
+      "Bash(cargo fetch)",
+      "Bash(cargo install --path . --root *)",
+      "Bash(./target/release/mizero *)",
+      "Bash(./target/debug/mizero *)"
     ],
     "deny": [
       "Edit(.claude/**)"
