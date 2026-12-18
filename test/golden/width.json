@@ -1920,6 +1920,122 @@
       ]
     },
     {
+      "group": "review",
+      "text": "〰া",
+      "width": 3,
+      "graphemes": [
+        "〰া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "〰︎া",
+      "width": 3,
+      "graphemes": [
+        "〰︎া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "🈂︎া",
+      "width": 3,
+      "graphemes": [
+        "🈂︎া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "🈂🏻া",
+      "width": 5,
+      "graphemes": [
+        "🈂🏻া"
+      ],
+      "graphemeWidths": [
+        5
+      ]
+    },
+    {
+      "group": "review",
+      "text": "〽া",
+      "width": 3,
+      "graphemes": [
+        "〽া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "㊗া",
+      "width": 3,
+      "graphemes": [
+        "㊗া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "㊙া",
+      "width": 3,
+      "graphemes": [
+        "㊙া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "🈷া",
+      "width": 3,
+      "graphemes": [
+        "🈷া"
+      ],
+      "graphemeWidths": [
+        3
+      ]
+    },
+    {
+      "group": "review",
+      "text": "𖵣𖵤",
+      "width": 1,
+      "graphemes": [
+        "𖵣",
+        "𖵤"
+      ],
+      "graphemeWidths": [
+        1,
+        1
+      ]
+    },
+    {
+      "group": "review",
+      "text": "𖵣𖵤𖵥",
+      "width": 1,
+      "graphemes": [
+        "𖵣",
+        "𖵤",
+        "𖵥"
+      ],
+      "graphemeWidths": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
       "group": "mixed",
       "text": "a字👍🏽é🇯🇵",
       "width": 8,
