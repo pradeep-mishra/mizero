@@ -22,6 +22,7 @@ fn the_corpus_covers_every_captured_group() {
         "controls",
         "escapes",
         "invisible",
+        "review",
         "indic",
         "hangul",
         "arabic",
@@ -106,4 +107,49 @@ fn text_width_equals_string_width_for_every_single_code_point() {
         differ.len(),
         &differ[..differ.len().min(40)]
     );
+}
+
+#[test]
+fn text_width_equals_string_width_for_every_seeded_cluster() {
+    let golden: Value = serde_json::from_str(WIDTH).unwrap();
+    let groups = golden["clusters"].as_object().unwrap();
+    for group in [
+        "bengali",
+        "khmer",
+        "myanmar",
+        "balinese",
+        "hangul",
+        "emoji",
+        "prepended",
+    ] {
+        assert!(groups.contains_key(group), "group {group}");
+    }
+    let mut total = 0;
+    let mut differ = Vec::new();
+    for (group, data) in groups {
+        let texts: Vec<&str> = data["texts"].as_str().unwrap().split('\n').collect();
+        let widths: Vec<usize> = data["widths"]
+            .as_str()
+            .unwrap()
+            .bytes()
+            .map(|digit| (digit - b'0') as usize)
+            .collect();
+        assert_eq!(texts.len(), widths.len(), "{group}");
+        total += texts.len();
+        let wrong: Vec<String> = texts
+            .iter()
+            .zip(&widths)
+            .filter(|(text, width)| text_width(text) != **width)
+            .map(|(text, width)| format!("{text:?} {} vs {width}", text_width(text)))
+            .collect();
+        if !wrong.is_empty() {
+            differ.push(format!(
+                "{group}: {} differ, e.g. {:?}",
+                wrong.len(),
+                &wrong[..wrong.len().min(3)]
+            ));
+        }
+    }
+    assert!(total >= 20000);
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }

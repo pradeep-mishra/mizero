@@ -23,6 +23,8 @@ const plans = {
   fiveRows: { cols: 40, rows: 5, steps: [ready, ...exit] },
   splitChar: { cols: 40, rows: 12, steps: [ready, { sendHex: "e4b8" }, { after: 500, sendHex: "ad" }, { after: 600, send: "\x03" }, ...exit] },
   escSplitChar: { cols: 40, rows: 12, steps: [ready, { sendHex: "1be4b8" }, { after: 150, sendHex: "ad" }, { after: 600, send: "\x03" }, ...exit] },
+  bengali: { cols: 100, rows: 30, steps: [ready, { send: "র\u200d্যাব" }, { after: 500, send: "\x03" }, ...exit] },
+  khmer: { cols: 100, rows: 30, steps: [ready, { send: "ខ្មែរ" }, { after: 500, send: "\x03" }, ...exit] },
   escSplitLate: { cols: 40, rows: 12, steps: [ready, { sendHex: "1be4b8" }, { after: 400, sendHex: "ad" }, { after: 600, send: "\x03" }, ...exit] },
 };
 type Name = keyof typeof plans;
@@ -139,4 +141,13 @@ test("when the Esc timer fires while the first two bytes of a character are held
   const v = before("escSplitLate", 3);
   expect(v.lines.slice(-4)).toEqual(strip(40, "0/400k · anthropic/claude-opus-5.5").map((line) => (line === "❯" ? "❯ 中" : line)));
   expect(v.cursor).toEqual({ row: 9, col: 4 });
+});
+
+test("typing the Bengali ra-ZWJ-ya-phala word র‍্যাব at 100x30 puts the cursor at column 4, and the Khmer word ខ្មែរ at column 6, as in TS", () => {
+  for (const [name, word, col] of [["bengali", "র\u200d্যাব", 4], ["khmer", "ខ្មែរ", 6]] as const) {
+    const v = before(name, 2);
+    expect([name, v.lines.slice(-4).map((line, i) => (i === 1 ? line.startsWith("❯ ") : line))]).toEqual([name, strip(100).map((line, i) => (i === 1 ? true : line))]);
+    expect(runs[name].stdout).toContain(word);
+    expect([name, v.cursor]).toEqual([name, { row: 27, col }]);
+  }
 });
