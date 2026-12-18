@@ -46,14 +46,25 @@ unsafe extern "C" {
     fn setsid() -> i32;
     fn signal(number: i32, handler: usize) -> usize;
     fn pipe(descriptors: *mut i32) -> i32;
-    fn fcntl(descriptor: i32, command: i32, argument: i32) -> i32;
+    fn fcntl(descriptor: i32, command: i32, ...) -> i32;
     fn write(descriptor: i32, buffer: *const c_void, count: usize) -> isize;
     fn read(descriptor: i32, buffer: *mut c_void, count: usize) -> isize;
+    #[cfg(target_os = "macos")]
+    #[link_name = "__error"]
+    fn errno_location() -> *mut i32;
+    #[cfg(target_os = "linux")]
+    #[link_name = "__errno_location"]
+    fn errno_location() -> *mut i32;
     fn localtime_r(seconds: *const i64, out: *mut Tm) -> *mut Tm;
 }
 
 pub const SIGINT: i32 = 2;
 pub const SIGTERM: i32 = 15;
+pub const SIGPIPE: i32 = 13;
+const SIG_DFL: usize = 0;
+const SIGKILL: i32 = 9;
+const SIGSTOP: i32 = if cfg!(target_os = "macos") { 17 } else { 19 };
+const LAST_SIGNAL: i32 = 31;
 const F_SETFD: i32 = 2;
 const FD_CLOEXEC: i32 = 1;
 
@@ -62,18 +73,21 @@ static SIGNAL_PIPE_WRITER: AtomicI32 = AtomicI32::new(-1);
 extern "C" fn record_signal(number: i32) {
     let byte = number as u8;
     unsafe {
+        let saved = *errno_location();
         write(
             SIGNAL_PIPE_WRITER.load(Ordering::SeqCst),
             (&raw const byte).cast(),
             1,
         );
+        *errno_location() = saved;
     }
 }
 
-pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> io::Result<Arc<AtomicI32>> {
+pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> Arc<AtomicI32> {
     let mut descriptors = [0i32; 2];
+    let received = Arc::new(AtomicI32::new(0));
     if unsafe { pipe(descriptors.as_mut_ptr()) } == -1 {
-        return Err(io::Error::last_os_error());
+        return received;
     }
     for descriptor in descriptors {
         unsafe {
@@ -81,7 +95,6 @@ pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> io::Result<Arc<
         }
     }
     SIGNAL_PIPE_WRITER.store(descriptors[1], Ordering::SeqCst);
-    let received = Arc::new(AtomicI32::new(0));
     let reader_received = Arc::clone(&received);
     std::thread::spawn(move || {
         let mut byte = 0u8;
@@ -95,7 +108,7 @@ pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> io::Result<Arc<
             signal(*number, record_signal as extern "C" fn(i32) as usize);
         }
     }
-    Ok(received)
+    received
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,6 +130,11 @@ pub fn kill_process_group(process_group: u32, signal: i32) {
 pub fn spawn_in_new_session(command: &mut Command) {
     unsafe {
         command.pre_exec(|| {
+            for number in 1..=LAST_SIGNAL {
+                if number != SIGKILL && number != SIGSTOP {
+                    signal(number, SIG_DFL);
+                }
+            }
             if setsid() == -1 {
                 Err(io::Error::last_os_error())
             } else {

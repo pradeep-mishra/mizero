@@ -420,10 +420,10 @@ fn submit_turns(
             if let Some((good, status)) = revert {
                 session.messages = good;
                 session.messages.push(Message::User {
-                content: format!(
-                    "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
-                ),
-            });
+                    content: format!(
+                        "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
+                    ),
+                });
                 save_transcript_and_meta(session)?;
                 journal(
                     &session.dir,

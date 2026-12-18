@@ -13,7 +13,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const ABORTED_BASE: i32 = 128;
-const SIGPIPE: i32 = 13;
 
 fn print_event(event: &AgentEvent, json: bool) -> bool {
     if json {
@@ -124,23 +123,20 @@ fn report_failure(
 }
 
 pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
+    let abort = Arc::new(AtomicBool::new(false));
+    let signal = sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort));
     let session = match setup(model) {
         Ok(session) => session,
-        Err(message) => {
-            return report_failure(None, "fatal", None, &message, message.clone(), json);
+        Err(_) if abort.load(Ordering::SeqCst) => {
+            return ABORTED_BASE + signal.load(Ordering::SeqCst);
         }
-    };
-    let abort = Arc::new(AtomicBool::new(false));
-    let signal = match sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort)) {
-        Ok(signal) => signal,
-        Err(error) => {
-            let message = error.to_string();
+        Err(message) => {
             return report_failure(None, "fatal", None, &message, message.clone(), json);
         }
     };
     let emit = |event: AgentEvent| {
         if print_event(&event, json) {
-            signal.store(SIGPIPE, Ordering::SeqCst);
+            signal.store(sys::SIGPIPE, Ordering::SeqCst);
             abort.store(true, Ordering::SeqCst);
         }
     };
