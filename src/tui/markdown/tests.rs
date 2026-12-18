@@ -1,0 +1,506 @@
+use super::*;
+use crate::tui::look;
+use crate::tui::width::text_width;
+use serde_json::Value;
+
+const MARKDOWN: &str = include_str!("../../../test/golden/markdown.json");
+
+fn golden() -> Value {
+    serde_json::from_str(MARKDOWN).unwrap()
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap().to_string())
+        .collect()
+}
+
+fn plain(row: &str) -> String {
+    let mut out = String::new();
+    let mut chars = row.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\x1b' && chars.peek() == Some(&'[') {
+            for next in chars.by_ref() {
+                if next == 'm' {
+                    break;
+                }
+            }
+        } else {
+            out.push(character);
+        }
+    }
+    out
+}
+
+fn plains(rows: &[String]) -> Vec<String> {
+    rows.iter().map(|row| plain(row)).collect()
+}
+
+fn is_gutter_row(plain_row: &str) -> bool {
+    plain_row.starts_with("\u{25cf} \u{2502} ") || plain_row.starts_with("  \u{2502} ")
+}
+
+fn pieces(text: &str, cuts: &[usize]) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut bounds = vec![0];
+    bounds.extend_from_slice(cuts);
+    bounds.push(chars.len());
+    bounds
+        .windows(2)
+        .map(|pair| chars[pair[0]..pair[1]].iter().collect())
+        .collect()
+}
+
+fn drain(text: &str, width: usize, cuts: &[usize]) -> (Vec<String>, Vec<Out>) {
+    look::set_color(true);
+    let mut markdown = Markdown::new();
+    let mut outputs: Vec<Out> = pieces(text, cuts)
+        .iter()
+        .map(|piece| markdown.push(piece, width))
+        .collect();
+    outputs.push(markdown.end());
+    let rows = outputs.iter().flat_map(|out| out.commit.clone()).collect();
+    (rows, outputs)
+}
+
+fn assert_within(outputs: &[Out], width: usize, context: &str) {
+    for out in outputs {
+        for row in out.commit.iter().chain(out.live.iter()) {
+            assert!(
+                text_width(row) <= width,
+                "{context}: row wider than {width}: {}",
+                plain(row)
+            );
+        }
+    }
+}
+
+fn check_reply(name: &str) {
+    let golden = golden();
+    let reply = golden["replies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|reply| reply["name"] == name)
+        .unwrap_or_else(|| panic!("no golden reply {name}"));
+    let text = reply["text"].as_str().unwrap();
+    let length = text.chars().count();
+    for entry in reply["widths"].as_array().unwrap() {
+        let width = entry["width"].as_u64().unwrap() as usize;
+        let want = strings(&entry["rows"]);
+        let context = format!("{name} width {width}");
+
+        look::set_color(true);
+        let mut markdown = Markdown::new();
+        let pushed = markdown.push(text, width);
+        assert_eq!(
+            pushed.commit,
+            strings(&entry["push"]["commit"]),
+            "{context} push commit"
+        );
+        assert_eq!(
+            pushed.live,
+            strings(&entry["push"]["live"]),
+            "{context} push live"
+        );
+        let ended = markdown.end();
+        assert_eq!(
+            ended.commit,
+            strings(&entry["end"]["commit"]),
+            "{context} end commit"
+        );
+        assert!(ended.live.is_empty(), "{context} end live");
+
+        let every: Vec<usize> = (1..length).collect();
+        let (rows, outputs) = drain(text, width, &every);
+        assert_eq!(rows, want, "{context} single characters");
+        assert_within(&outputs, width, &format!("{context} single characters"));
+
+        for at in 1..length {
+            let (rows, outputs) = drain(text, width, &[at]);
+            assert_eq!(rows, want, "{context} cut at {at}");
+            assert_within(&outputs, width, &format!("{context} cut at {at}"));
+        }
+    }
+}
+
+macro_rules! replies {
+    ($($test:ident => $name:expr,)*) => {
+        $(
+            #[test]
+            fn $test() {
+                check_reply($name);
+            }
+        )*
+
+        const REPLIES: &[&str] = &[$($name),*];
+    };
+}
+
+replies! {
+    paragraph_wraps => "paragraph-wraps",
+    words_wrap_at_spaces => "words-wrap-at-spaces",
+    word_400_chars => "word-400-chars",
+    long_word_after_short_words => "long-word-after-short-words",
+    only_spaces => "only-spaces",
+    blank_row_between_blocks => "blank-row-between-blocks",
+    many_blank_lines => "many-blank-lines",
+    whitespace_blank_lines => "whitespace-blank-lines",
+    leading_and_trailing_blanks => "leading-and-trailing-blanks",
+    bold_italic_code => "bold-italic-code",
+    styled_everything => "styled-everything",
+    link_with_address => "link-with-address",
+    link_text_is_address => "link-text-is-address",
+    headings => "headings",
+    heading_mid => "heading-mid",
+    heading_tight => "heading-tight",
+    lists_nested => "lists-nested",
+    list_ordered => "list-ordered",
+    list_wrapped => "list-wrapped",
+    list_paren_ordered => "list-paren-ordered",
+    list_star_and_plus => "list-star-and-plus",
+    fence_with_language => "fence-with-language",
+    fence_wrapped => "fence-wrapped",
+    fence_open => "fence-open",
+    fence_open_with_newline => "fence-open-with-newline",
+    fence_first => "fence-first",
+    fence_only => "fence-only",
+    fence_indented_code => "fence-indented-code",
+    fence_long_word => "fence-long-word",
+    marker_open_bold => "marker-open-bold",
+    marker_open_code => "marker-open-code",
+    marker_star_arithmetic => "marker-star-arithmetic",
+    marker_orphan_closer => "marker-orphan-closer",
+    marker_open_em_orphan => "marker-open-em-orphan",
+    marker_code_across_lines => "marker-code-across-lines",
+    marker_glob => "marker-glob",
+    marker_escaped_stars => "marker-escaped-stars",
+    marker_intraword => "marker-intraword",
+    marker_three_lines => "marker-three-lines",
+    marker_bullet_with_star => "marker-bullet-with-star",
+    marker_www_autolink => "marker-www-autolink",
+    marker_u2e3a => "marker-u2e3a",
+    pipe_in_paragraph => "pipe-in-paragraph",
+    controls_esc_cr => "controls-esc-cr",
+    controls_crlf => "controls-crlf",
+    controls_tab_bel => "controls-tab-bel",
+    controls_in_fence => "controls-in-fence",
+    controls_in_heading => "controls-in-heading",
+    controls_in_list => "controls-in-list",
+    controls_in_table => "controls-in-table",
+    commit_rule_text => "commit-rule-text",
+    live_width_text => "live-width-text",
+    table_small => "table-small",
+    table_styled_cells => "table-styled-cells",
+    table_one_column => "table-one-column",
+    table_only => "table-only",
+    table_shrinks => "table-shrinks",
+    table_wrapped_cell => "table-wrapped-cell",
+    table_wide_cell => "table-wide-cell",
+    table_longest_word => "table-longest-word",
+    table_forced_narrow => "table-forced-narrow",
+    table_between_blocks => "table-between-blocks",
+    table_then_text_no_gap => "table-then-text-no-gap",
+    table_aligned_delimiters => "table-aligned-delimiters",
+    table_delimiter_no_edge_pipes => "table-delimiter-no-edge-pipes",
+    table_short_row => "table-short-row",
+    table_long_row => "table-long-row",
+    table_cjk => "table-cjk",
+    table_two_tables => "table-two-tables",
+    table_header_only => "table-header-only",
+    table_header_only_then_text => "table-header-only-then-text",
+    table_header_only_styled => "table-header-only-styled",
+    table_without_leading_pipes => "table-without-leading-pipes",
+    table_indented => "table-indented",
+    table_half_sent_last_row => "table-half-sent-last-row",
+    table_half_sent_no_trailing_pipe => "table-half-sent-no-trailing-pipe",
+    table_in_fence => "table-in-fence",
+    split_reply => "split-reply",
+    emoji_and_cjk => "emoji-and-cjk",
+    emoji_wrap => "emoji-wrap",
+    cjk_wrap => "cjk-wrap",
+    combining_and_zwj => "combining-and-zwj",
+    long_link_address => "long-link-address",
+    long_bold_run => "long-bold-run",
+    long_code_run => "long-code-run",
+    heading_wrapped => "heading-wrapped",
+    nested_three_deep_list => "nested-three-deep-list",
+    list_with_inline => "list-with-inline",
+    blank_between_list_items => "blank-between-list-items",
+    paragraph_then_list_then_paragraph => "paragraph-then-list-then-paragraph",
+    fence_then_text_tight => "fence-then-text-tight",
+    no_trailing_newline => "no-trailing-newline",
+    single_newline => "single-newline",
+    empty => "empty",
+}
+
+#[test]
+fn every_golden_reply_is_a_named_test() {
+    let golden = golden();
+    let names: Vec<&str> = golden["replies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|reply| reply["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, REPLIES);
+    assert_eq!(golden["widths"], serde_json::json!([20, 40, 100, 300]));
+}
+
+fn check_script(name: &str) {
+    let golden = golden();
+    let script = golden["scripts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|script| script["name"] == name)
+        .unwrap_or_else(|| panic!("no golden script {name}"));
+    look::set_color(true);
+    let mut markdown = Markdown::new();
+    let steps = script["steps"].as_array().unwrap();
+    let outputs = script["outputs"].as_array().unwrap();
+    assert_eq!(steps.len(), outputs.len());
+    for (index, (step, want)) in steps.iter().zip(outputs).enumerate() {
+        let out = match step[0].as_str().unwrap() {
+            "push" => markdown.push(
+                step[1].as_str().unwrap(),
+                step[2].as_u64().unwrap() as usize,
+            ),
+            "end" => markdown.end(),
+            other => panic!("unknown step {other}"),
+        };
+        assert_eq!(
+            out.commit,
+            strings(&want["commit"]),
+            "{name} step {index} commit"
+        );
+        assert_eq!(out.live, strings(&want["live"]), "{name} step {index} live");
+    }
+}
+
+macro_rules! scripts {
+    ($($test:ident => $name:expr,)*) => {
+        $(
+            #[test]
+            fn $test() {
+                check_script($name);
+            }
+        )*
+
+        const SCRIPTS: &[&str] = &[$($name),*];
+    };
+}
+
+scripts! {
+    commit_rule => "commit-rule",
+    open_fence => "open-fence",
+    narrower_window => "narrower-window",
+    table_lines_stay_live => "table-lines-stay-live",
+    header_before_delimiter => "header-before-delimiter",
+    header_only_end_first => "header-only-end-first",
+    table_fits_ending_push => "table-fits-ending-push",
+    indented_table_chunks => "indented-table-chunks",
+    orphan_closer => "orphan-closer",
+    bold_open_then_line => "bold-open-then-line",
+    fence_open_live => "fence-open-live",
+    width_change_mid_table => "width-change-mid-table",
+    blank_line_pending => "blank-line-pending",
+    end_twice => "end-twice",
+}
+
+#[test]
+fn every_golden_script_is_a_named_test() {
+    let golden = golden();
+    let names: Vec<&str> = golden["scripts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|script| script["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, SCRIPTS);
+}
+
+fn whole(text: &str, width: usize) -> (Vec<String>, Vec<String>) {
+    let (rows, outputs) = drain(text, width, &[]);
+    (rows, outputs.last().unwrap().live.clone())
+}
+
+#[test]
+fn a_400_character_word_at_20_columns_breaks_18_per_row_and_loses_nothing() {
+    let text = format!("{}\n", "x".repeat(400));
+    let (rows, live) = whole(&text, 20);
+    assert!(live.is_empty());
+    let shown = plains(&rows);
+    assert_eq!(shown.len(), 23);
+    assert_eq!(shown[0], format!("\u{25cf} {}", "x".repeat(18)));
+    for row in &shown[1..22] {
+        assert_eq!(*row, format!("  {}", "x".repeat(18)));
+    }
+    let letters: usize = shown.iter().map(|row| row.matches('x').count()).sum();
+    assert_eq!(letters, 400);
+    for row in &rows {
+        assert!(text_width(row) <= 20);
+    }
+}
+
+#[test]
+fn a_fence_left_open_keeps_the_gutter_live_and_then_committed() {
+    look::set_color(true);
+    let mut markdown = Markdown::new();
+    let out = markdown.push("intro\n\n```\nopen line\nlast bit", 40);
+    let shown: Vec<String> = plains(&out.commit)
+        .into_iter()
+        .chain(plains(&out.live))
+        .collect();
+    assert!(
+        shown.contains(&"  \u{2502} last bit".to_string()),
+        "{shown:?}"
+    );
+    let end = markdown.end();
+    assert!(plains(&end.commit).contains(&"  \u{2502} last bit".to_string()));
+    assert!(end.live.is_empty());
+}
+
+#[test]
+fn a_pipe_in_a_paragraph_line_is_plain_text_not_a_table() {
+    let (rows, _) = whole("a | b | c\nnext\n", 40);
+    assert_eq!(plains(&rows), ["\u{25cf} a | b | c", "  next"]);
+}
+
+#[test]
+fn a_table_whose_last_row_is_half_sent_lexes_as_a_row() {
+    look::set_color(true);
+    let mut markdown = Markdown::new();
+    let mut committed = Vec::new();
+    for delta in ["intro\n\n", "| a | b |\n", "|---|---|\n"] {
+        committed.extend(markdown.push(delta, 40).commit);
+    }
+    let out = markdown.push("| 1 | 2 |\n| 3 | ", 40);
+    committed.extend(out.commit);
+    let live = plains(&out.live).join("\n");
+    assert!(live.contains('\u{250c}'), "{live}");
+    assert!(live.contains('1'));
+    let boxed = |text: &str| {
+        text.chars().any(|c| {
+            "\u{250c}\u{252c}\u{2510}\u{251c}\u{253c}\u{2524}\u{2514}\u{2534}\u{2518}".contains(c)
+        })
+    };
+    assert!(!boxed(&plains(&committed).join("\n")));
+}
+
+#[test]
+fn a_table_that_ends_before_its_delimiter_row_commits_as_paragraph_text() {
+    look::set_color(true);
+    let mut markdown = Markdown::new();
+    let first = markdown.push("| a | b |\n| c | d |\n", 40);
+    assert!(first.commit.is_empty());
+    assert!(plains(&first.live).join("\n").contains("| a | b |"));
+    let next = markdown.push("next", 40);
+    assert_eq!(plains(&next.commit), ["\u{25cf} | a | b |", "  | c | d |"]);
+    let (rows, live) = whole("| a | b |\n", 40);
+    assert_eq!(plains(&rows), ["\u{25cf} | a | b |"]);
+    assert!(live.is_empty());
+}
+
+#[test]
+fn a_source_line_commits_only_after_the_next_line_has_begun() {
+    look::set_color(true);
+    let mut markdown = Markdown::new();
+    let steps: [(&str, Vec<&str>, Vec<&str>); 4] = [
+        ("one", vec![], vec!["\u{25cf} one"]),
+        ("\n", vec![], vec!["\u{25cf} one"]),
+        ("tw", vec!["\u{25cf} one"], vec!["  tw"]),
+        ("o\nthree", vec!["  two"], vec!["  three"]),
+    ];
+    for (delta, commit, live) in steps {
+        let out = markdown.push(delta, 40);
+        assert_eq!(plains(&out.commit), commit, "{delta:?}");
+        assert_eq!(plains(&out.live), live, "{delta:?}");
+    }
+    let end = markdown.end();
+    assert_eq!(plains(&end.commit), ["  three"]);
+    assert!(end.live.is_empty());
+}
+
+#[test]
+fn escape_controls_equals_the_ts_text_for_every_golden_text() {
+    for case in golden()["controls"].as_array().unwrap() {
+        let text = case["text"].as_str().unwrap();
+        assert_eq!(
+            escape_controls(text),
+            case["out"].as_str().unwrap(),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn escape_controls_of_esc_lone_cr_bel_and_tab() {
+    assert_eq!(escape_controls("a\tb"), "a  b");
+    assert_eq!(escape_controls("\x1b[31mred\x1b[0m"), "^[[31mred^[[0m");
+    assert_eq!(escape_controls("\x07\r"), "^G^M");
+}
+
+#[test]
+fn gen_split_replays_the_ts_inputs_and_agrees_with_the_ts_rows() {
+    let golden = golden();
+    let cases = golden["genSplit"].as_array().unwrap();
+    assert_eq!(cases.len(), 200);
+    for (index, case) in cases.iter().enumerate() {
+        let src = case["src"].as_str().unwrap();
+        let width = case["width"].as_u64().unwrap() as usize;
+        let cuts: Vec<usize> = case["cuts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|cut| cut.as_u64().unwrap() as usize)
+            .collect();
+        assert_eq!(
+            src.chars().count(),
+            src.encode_utf16().count(),
+            "case {index}"
+        );
+        let want = strings(&case["rows"]);
+        let (whole_rows, _) = drain(src, width, &[]);
+        assert_eq!(whole_rows, want, "case {index} width {width} whole");
+        let (split_rows, outputs) = drain(src, width, &cuts);
+        assert_eq!(split_rows, want, "case {index} width {width} cuts {cuts:?}");
+        assert!(outputs.last().unwrap().live.is_empty(), "case {index}");
+        for row in plains(&split_rows).iter().filter(|row| !is_gutter_row(row)) {
+            assert!(
+                !row.contains("**") && !row.contains('`') && !row.contains("|---|"),
+                "case {index}: {row}"
+            );
+        }
+    }
+}
+
+#[test]
+fn gen_wrap_replays_the_ts_inputs_and_agrees_with_the_ts_rows() {
+    let golden = golden();
+    let cases = golden["genWrap"].as_array().unwrap();
+    assert_eq!(cases.len(), 200);
+    for (index, case) in cases.iter().enumerate() {
+        let src = case["src"].as_str().unwrap();
+        let width = case["width"].as_u64().unwrap() as usize;
+        let cuts: Vec<usize> = case["cuts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|cut| cut.as_u64().unwrap() as usize)
+            .collect();
+        let words = strings(&case["words"]);
+        let (rows, outputs) = drain(src, width, &cuts);
+        assert_eq!(rows, strings(&case["rows"]), "case {index} width {width}");
+        assert_within(&outputs, width, &format!("case {index}"));
+        let tokens: Vec<String> = plains(&rows)
+            .iter()
+            .flat_map(|row| row.split_whitespace().map(String::from).collect::<Vec<_>>())
+            .filter(|token| token != "\u{25cf}")
+            .collect();
+        assert_eq!(tokens.concat(), words.concat(), "case {index}");
+    }
+}

@@ -2938,6 +2938,1220 @@
       ]
     },
     {
+      "name": "mark-underscore-after-combining",
+      "source": "é_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "é"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mark-underscore-before-combining",
+      "source": "_a_́",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a_́"
+        }
+      ]
+    },
+    {
+      "name": "mark-underscore-leading-combining",
+      "source": "́_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "́"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mark-underscore-combining-inside",
+      "source": "_á_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "á"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mark-underscore-combining-then-space",
+      "source": "é_ a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "é_ a_"
+        }
+      ]
+    },
+    {
+      "name": "mark-star-after-combining",
+      "source": "é*a*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "é"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mark-star-before-combining",
+      "source": "*a*́",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "́"
+        }
+      ]
+    },
+    {
+      "name": "mark-strong-underscore-after-combining",
+      "source": "é__a__",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "é"
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mark-strong-underscore-before-combining",
+      "source": "__a__́",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "__a__́"
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-after-letter",
+      "source": "क_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "क_a_"
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-before-vowel-sign",
+      "source": "_a_ा",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a_ा"
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-after-vowel-sign",
+      "source": "का_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "का"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-after-virama",
+      "source": "क्_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "क्"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-bengali-sign",
+      "source": "কা_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "কা"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-tamil-sign",
+      "source": "_a_ா",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a_ா"
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-digit",
+      "source": "०_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "०_a_"
+        }
+      ]
+    },
+    {
+      "name": "indic-underscore-inside",
+      "source": "_का_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "का"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "indic-star-after-vowel-sign",
+      "source": "का*a*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "का"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "indic-star-inside",
+      "source": "*का*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "का"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "digit-underscore-before",
+      "source": "1_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "1_a_"
+        }
+      ]
+    },
+    {
+      "name": "digit-underscore-after",
+      "source": "_a_1",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a_1"
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-star-before",
+      "source": "😀*a*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-star-after",
+      "source": "*a*😀",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-star-both",
+      "source": "😀*a*😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-underscore-before",
+      "source": "😀_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-underscore-after",
+      "source": "_a_😀",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-underscore-both",
+      "source": "😀_a_😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-inside-star",
+      "source": "*😀*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-inside-underscore",
+      "source": "_😀_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-inside-strong",
+      "source": "__😀__",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-star-strong-before",
+      "source": "😀**a**",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-inside-tilde",
+      "source": "~~😀~~",
+      "tokens": [
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-tilde-before",
+      "source": "😀~~a~~",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-tilde-after",
+      "source": "~~a~~😀",
+      "tokens": [
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-emoji-single-tilde",
+      "source": "😀~a~😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-math-underscore-before",
+      "source": "𝐀_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𝐀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-math-underscore-after",
+      "source": "_a_𝐀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a_𝐀"
+        }
+      ]
+    },
+    {
+      "name": "astral-math-underscore-both",
+      "source": "𝐀_a_𝐀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𝐀_a_𝐀"
+        }
+      ]
+    },
+    {
+      "name": "astral-math-inside-underscore",
+      "source": "_𝐀_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "𝐀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-math-star-both",
+      "source": "𝐀*a*𝐀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𝐀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "𝐀"
+        }
+      ]
+    },
+    {
+      "name": "astral-math-inside-star",
+      "source": "*𝐀𝐁*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "𝐀𝐁"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-math-digit-underscore",
+      "source": "𝟎_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𝟎"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-math-tilde",
+      "source": "𝐀~~a~~𝐀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𝐀"
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "𝐀"
+        }
+      ]
+    },
+    {
+      "name": "astral-cjk-underscore-before",
+      "source": "𠀀_a_",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𠀀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-cjk-underscore-after",
+      "source": "_a_𠀀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a_𠀀"
+        }
+      ]
+    },
+    {
+      "name": "astral-cjk-inside-underscore",
+      "source": "_𠀀_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "𠀀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-cjk-star-both",
+      "source": "𠀀*a*𠀀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𠀀"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "𠀀"
+        }
+      ]
+    },
+    {
+      "name": "astral-cjk-inside-star",
+      "source": "**𠀀**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "𠀀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-cjk-tilde",
+      "source": "𠀀~~a~~𠀀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "𠀀"
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "𠀀"
+        }
+      ]
+    },
+    {
+      "name": "astral-link-text-emoji",
+      "source": "[😀](u)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-link-text-math",
+      "source": "[𝐀](u)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "𝐀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-link-text-cjk",
+      "source": "[𠀀](u)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "𠀀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-link-destination-emoji",
+      "source": "[a](https://x.y/😀)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://x.y/😀",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-link-adjacent-emoji",
+      "source": "😀[a](u)😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-link-in-star",
+      "source": "*[𝐀](u)*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "link",
+              "href": "u",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "𝐀"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-link-in-underscore",
+      "source": "_[𠀀](u)_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "link",
+              "href": "u",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "𠀀"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-link-in-strike",
+      "source": "~~[😀](u)~~",
+      "tokens": [
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "link",
+              "href": "u",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "😀"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-image-alt-emoji",
+      "source": "![😀](u.png)",
+      "tokens": [
+        {
+          "kind": "image",
+          "href": "u.png",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-bare-url-emoji",
+      "source": "😀https://example.com/a😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "link",
+          "href": "https://example.com/a😀",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/a😀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "astral-autolink-emoji",
+      "source": "😀<https://example.com>😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "link",
+          "href": "https://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-code-span-emoji",
+      "source": "😀`😀`😀",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "😀"
+        },
+        {
+          "kind": "codespan",
+          "text": "😀"
+        },
+        {
+          "kind": "text",
+          "text": "😀"
+        }
+      ]
+    },
+    {
+      "name": "astral-star-underscore-mix",
+      "source": "*😀_𝐀_𠀀*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "😀_𝐀_𠀀"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-single-quote",
+      "source": "[a](u 'x')",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-parens",
+      "source": "[a](u (x))",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-angle-destination",
+      "source": "[a](<u v> \"t\")",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u v",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-with-emphasis-text",
+      "source": "[*a*](u \"t\")",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-empty",
+      "source": "[a](u \"\")",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-with-escaped-quote",
+      "source": "[a](u \"t\\\"x\")",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-unclosed",
+      "source": "[a](u \"t)",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "[a](u \"t)"
+        }
+      ]
+    },
+    {
+      "name": "link-title-spaces-around",
+      "source": "[a](  u  \"t\"  )",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-image-single-quote",
+      "source": "![a](u 'x')",
+      "tokens": [
+        {
+          "kind": "image",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-title-then-text",
+      "source": "[a](u \"t\") after",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " after"
+        }
+      ]
+    },
+    {
       "name": "mixed-long-delimiter-text",
       "source": "**aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa**",
       "tokens": [
