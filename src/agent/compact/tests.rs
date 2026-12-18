@@ -112,3 +112,73 @@ fn tail_start_never_splits_a_tool_call_from_its_result() {
 fn the_summary_prompt_is_the_golden_text() {
     assert_eq!(SUMMARY_PROMPT, golden()["summaryPrompt"].as_str().unwrap());
 }
+
+fn long_messages() -> Vec<Message> {
+    messages(&golden()["tailInputs"]["long"])
+}
+
+fn user_text(message: &Message) -> &str {
+    match message {
+        Message::User { content } => content,
+        _ => panic!("not a user message"),
+    }
+}
+
+#[test]
+fn compact_wraps_the_trimmed_summary_and_keeps_the_golden_tail() {
+    let golden = golden();
+    let list = long_messages();
+    let mut asked: Vec<Message> = Vec::new();
+    let compacted = compact(&list, 40000.0, &mut |older| {
+        asked = older;
+        Ok("  the summary  ".to_string())
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        user_text(asked.last().unwrap()),
+        golden["summaryPrompt"].as_str().unwrap()
+    );
+    assert_eq!(
+        user_text(&compacted.messages[0]),
+        golden["summaryWrapped"].as_str().unwrap()
+    );
+    assert_eq!(
+        compacted.messages.len() as u64 - 1,
+        golden["summaryKeptTail"].as_u64().unwrap()
+    );
+    assert_eq!(
+        compacted.before as u64,
+        golden["summaryBefore"].as_u64().unwrap()
+    );
+    assert_eq!(
+        compacted.after as u64,
+        golden["summaryAfter"].as_u64().unwrap()
+    );
+}
+
+#[test]
+fn an_empty_summary_is_the_golden_error() {
+    let golden = golden();
+    let outcome = compact(&long_messages(), 40000.0, &mut |_| Ok("   ".to_string()));
+    assert_eq!(
+        outcome.err().unwrap().to_string(),
+        golden["emptyError"].as_str().unwrap()
+    );
+}
+
+#[test]
+fn a_conversation_with_nothing_older_than_the_tail_is_not_summarised() {
+    assert!(golden()["tooShortResult"].is_null());
+    let list = vec![Message::User {
+        content: "hi".to_string(),
+    }];
+    let mut called = false;
+    let outcome = compact(&list, 40000.0, &mut |_| {
+        called = true;
+        Ok("unused".to_string())
+    })
+    .unwrap();
+    assert!(outcome.is_none());
+    assert!(!called);
+}

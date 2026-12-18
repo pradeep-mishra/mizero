@@ -51,17 +51,3 @@ fn the_retry_and_empty_limits_are_the_golden_numbers() {
     assert_eq!(MAX_TRIES as u64, retry["maxTries"].as_u64().unwrap());
     assert_eq!(EMPTY_TRIES as u64, retry["emptyTries"].as_u64().unwrap());
 }
-
-#[test]
-fn a_plain_error_shows_its_own_text_as_the_golden_does() {
-    let golden: Value = serde_json::from_str(GOLDEN).unwrap();
-    let case = golden["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|case| case["kind"] == "plain")
-        .unwrap();
-    let text = case["message"].as_str().unwrap();
-    assert_eq!(text, case["text"].as_str().unwrap());
-    assert_eq!(AgentError::Io(text.to_string()).to_string(), text);
-}

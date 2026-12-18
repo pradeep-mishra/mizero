@@ -5,9 +5,9 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, describe, expect, test, vi } from "vitest";
+import setupInstall from "./install";
 
 vi.setConfig({ testTimeout: 120_000 });
-import setupInstall from "./install";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SYS_IMPORTERS = ["src/tools/bash.rs", "src/tui/terminal.rs", "src/session/store.rs", "src/agent/prompt.rs", "src/headless.rs", "src/cli.rs", "src/main.rs"];
