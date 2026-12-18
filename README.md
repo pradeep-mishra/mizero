@@ -8,21 +8,29 @@ A micro coding-agent harness for the terminal. The model gets one tool, `bash`, 
 - Long sessions are compacted automatically, or with `/compact`.
 - Any OpenAI-compatible Chat Completions endpoint (OpenRouter by default).
 
-Runs on macOS with Node 22+ (Linux is untested).
+Written in Rust (current stable toolchain, built with cargo). Runs on macOS (Linux is untested). Node is only for the test suite (`npm run verify`); the program itself needs no Node.
+
+## Build
+
+```sh
+cargo build --release
+```
+
+The binary is `target/release/mizero`.
 
 ## Install
 
 ```sh
-npm install
-npm run build
-npm link
+cargo install --path . --root ~/.local
 ```
 
-`npm link` puts `mizero` on your PATH. Without it, run `node bin/mizero` from the repo.
+This copies `mizero` to `~/.local/bin`; put that folder on your PATH, or pick another `--root`. Then check it:
 
-```sh
-mizero --version
-```
+`mizero --version` prints the version.
+
+## Test
+
+`cargo test` runs the Rust unit tests. `npm run verify:rust` runs the black-box suite against `target/release/mizero`; it needs Node 22+ and `npm install` once.
 
 ## Configure
 
