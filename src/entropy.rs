@@ -9,3 +9,11 @@ pub fn jitter() -> f64 {
         Err(_) => 0.5,
     }
 }
+
+pub fn random_bytes(count: usize) -> Vec<u8> {
+    let mut bytes = vec![0u8; count];
+    if let Ok(mut source) = File::open("/dev/urandom") {
+        let _ = source.read_exact(&mut bytes);
+    }
+    bytes
+}

@@ -1,0 +1,248 @@
+use crate::jsnum::js_number;
+use crate::sys;
+use serde_json::Value;
+use std::cell::RefCell;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const SIGKILL: i32 = 9;
+const SIGSTOP: i32 = if cfg!(target_os = "macos") { 17 } else { 19 };
+const MAX_TIMEOUT_S: u64 = 2147483;
+
+#[derive(Debug)]
+pub struct BashArgs {
+    pub command: String,
+    pub description: String,
+    pub timeout_s: Option<u64>,
+}
+
+pub struct BashCtx {
+    pub session_dir: PathBuf,
+    pub cwd: RefCell<PathBuf>,
+    pub turn: u32,
+    pub call: u32,
+    pub timeout_s: u64,
+    pub max_chars: usize,
+    pub key_var: String,
+    pub parent_env: Vec<(String, String)>,
+    pub clock: Box<dyn Fn() -> u64>,
+}
+
+pub struct BashOutcome {
+    pub content: String,
+    pub exit: Option<String>,
+    pub seconds: f64,
+    pub killed: bool,
+    pub path: PathBuf,
+}
+
+pub fn parse_bash_args(text: &str) -> Result<BashArgs, String> {
+    let parsed: Value = match serde_json::from_str(text) {
+        Ok(parsed) => parsed,
+        Err(error) if error.to_string().starts_with("number out of range") => {
+            return Err("error: timeout_s must be a positive integer".to_string());
+        }
+        Err(_) => return Err("error: arguments are not valid JSON".to_string()),
+    };
+    let command = match parsed.get("command").and_then(Value::as_str) {
+        Some(command) if !command.trim().is_empty() => command.to_string(),
+        _ => return Err("error: command must be a non-empty string".to_string()),
+    };
+    let timeout_s = match parsed.get("timeout_s") {
+        None => None,
+        Some(Value::Number(number)) => match number.as_f64() {
+            Some(seconds) if seconds.fract() == 0.0 && seconds > 0.0 => Some(seconds as u64),
+            _ => return Err("error: timeout_s must be a positive integer".to_string()),
+        },
+        Some(_) => return Err("error: timeout_s must be a positive integer".to_string()),
+    };
+    let description = parsed
+        .get("description")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    Ok(BashArgs {
+        command,
+        description,
+        timeout_s,
+    })
+}
+
+fn nearest_existing_directory(start: &Path) -> PathBuf {
+    let mut dir = start.to_path_buf();
+    while !dir.is_dir() {
+        match dir.parent() {
+            Some(parent) => dir = parent.to_path_buf(),
+            None => break,
+        }
+    }
+    dir
+}
+
+fn read_ends(path: &Path, max: usize) -> std::io::Result<String> {
+    let mut file = File::open(path)?;
+    let size = file.metadata()?.len() as usize;
+    let half = if size > max { max / 2 } else { size };
+    let mut read_at = |position: usize| -> std::io::Result<String> {
+        let mut buffer = vec![0u8; half];
+        file.seek(SeekFrom::Start(position as u64))?;
+        let mut filled = 0;
+        while filled < half {
+            let count = file.read(&mut buffer[filled..])?;
+            if count == 0 {
+                break;
+            }
+            filled += count;
+        }
+        Ok(String::from_utf8_lossy(&buffer[..filled]).into_owned())
+    };
+    if size <= max {
+        return read_at(0);
+    }
+    let head = read_at(0)?;
+    let tail = read_at(size - half)?;
+    Ok(format!(
+        "{head}\n[{} bytes truncated; full output: {}]\n{tail}",
+        size - 2 * half,
+        path.display()
+    ))
+}
+
+fn exit_label(status: std::process::ExitStatus) -> String {
+    match (status.code(), status.signal()) {
+        (Some(code), _) => code.to_string(),
+        (None, Some(signal)) => {
+            sys::signal_name(signal).map_or_else(|| signal.to_string(), str::to_string)
+        }
+        (None, None) => String::new(),
+    }
+}
+
+fn spawn_error_text(error: &std::io::Error) -> String {
+    match error.kind() {
+        ErrorKind::NotFound => "error: spawn bash ENOENT".to_string(),
+        _ => format!("error: {error}"),
+    }
+}
+
+pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
+    let dir = nearest_existing_directory(&ctx.cwd.borrow());
+    let timeout_s = args.timeout_s.unwrap_or(ctx.timeout_s);
+    let output_path = ctx
+        .session_dir
+        .join("outputs")
+        .join(format!("t{:03}_c{}.txt", ctx.turn, ctx.call));
+    let cwd_file = ctx.session_dir.join("cwd");
+    let failed = |content: String, seconds: f64, path: &Path| BashOutcome {
+        content,
+        exit: None,
+        seconds,
+        killed: false,
+        path: path.to_path_buf(),
+    };
+    let output = match File::create(&output_path)
+        .and_then(|file| file.try_clone().map(|copy| (file, copy)))
+    {
+        Ok(files) => files,
+        Err(error) => return failed(format!("error: {error}"), 0.0, &output_path),
+    };
+    let mut command = Command::new("bash");
+    command
+        .arg("-lc")
+        .arg(format!(
+            "trap 'pwd > \"$MIZERO_CWD_FILE\"' EXIT; {}",
+            args.command
+        ))
+        .current_dir(&dir)
+        .env_clear();
+    for (name, value) in &ctx.parent_env {
+        if name != "MIZERO_API_KEY" && (ctx.key_var.is_empty() || *name != ctx.key_var) {
+            command.env(name, value);
+        }
+    }
+    command
+        .env("PAGER", "cat")
+        .env("GIT_PAGER", "cat")
+        .env("CI", "1")
+        .env("TERM", "dumb")
+        .env("NO_COLOR", "1")
+        .env("MIZERO_SESSION", &ctx.session_dir)
+        .env("MIZERO_CWD_FILE", &cwd_file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(output.0))
+        .stderr(Stdio::from(output.1));
+    sys::spawn_in_new_session(&mut command);
+    let started = (ctx.clock)();
+    let spawned = command.spawn();
+    let seconds_since =
+        |from: u64| ((ctx.clock)().saturating_sub(from) as f64 / 100.0).round() / 10.0;
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(error) => {
+            *ctx.cwd.borrow_mut() = dir;
+            return failed(
+                spawn_error_text(&error),
+                seconds_since(started),
+                &output_path,
+            );
+        }
+    };
+    let deadline = Instant::now() + Duration::from_secs(timeout_s.min(MAX_TIMEOUT_S));
+    let mut killed = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if !killed && Instant::now() >= deadline => {
+                killed = true;
+                sys::kill_process_group(child.id(), SIGSTOP);
+                sys::kill_process_group(child.id(), SIGKILL);
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(error) => {
+                return failed(
+                    spawn_error_text(&error),
+                    seconds_since(started),
+                    &output_path,
+                );
+            }
+        }
+    };
+    let seconds = seconds_since(started);
+    let tracked = if killed {
+        None
+    } else {
+        fs::read_to_string(&cwd_file)
+            .ok()
+            .map(|text| text.trim().to_string())
+            .filter(|text| !text.is_empty())
+    };
+    *ctx.cwd.borrow_mut() = tracked.map_or(dir, PathBuf::from);
+    let mut output_text = read_ends(&output_path, ctx.max_chars).unwrap_or_default();
+    if !output_text.is_empty() && !output_text.ends_with('\n') {
+        output_text.push('\n');
+    }
+    let exit = exit_label(status);
+    let tail = if killed {
+        format!("[killed after {timeout_s}s timeout]")
+    } else {
+        format!("[exit {exit}, {}s]", js_number(seconds))
+    };
+    BashOutcome {
+        content: output_text + &tail,
+        exit: Some(exit),
+        seconds,
+        killed,
+        path: output_path,
+    }
+}
+
+pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> String {
+    run_bash_detailed(args, ctx).content
+}
+
+#[cfg(test)]
+mod tests;

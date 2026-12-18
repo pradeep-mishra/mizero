@@ -171,7 +171,7 @@ fn cd_is_tracked_and_exports_are_not() {
         )
     };
     call("export MIZERO_TEST_VAR=1; cd /tmp");
-    assert_eq!(*ctx.cwd.borrow(), Path::new("/tmp").canonicalize().unwrap());
+    assert_eq!(*ctx.cwd.borrow(), Path::new("/tmp"));
     let next = call("echo \"${MIZERO_TEST_VAR-unset}\"; pwd");
     assert!(next.starts_with("unset\n"), "{next}");
 }
@@ -284,7 +284,7 @@ fn seconds_print_as_the_golden_does() {
 fn output_is_cut_by_bytes_with_replacement_characters() {
     let golden = golden();
     let cuts = golden["cuts"].as_array().unwrap();
-    assert_eq!(cuts.len(), 24);
+    assert_eq!(cuts.len(), 25);
     for case in cuts {
         let scratch = Scratch::new("cut");
         let command = case["command"].as_str().unwrap();

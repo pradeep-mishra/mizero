@@ -3,7 +3,11 @@
 mod cli;
 mod config;
 mod entropy;
+mod jsnum;
 mod llm;
+mod session;
+mod sys;
+mod tools;
 
 fn main() {
     let args: Vec<String> = std::env::args_os()
