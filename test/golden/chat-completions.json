@@ -1,0 +1,1416 @@
+{
+  "baseURL": "http://fake.test/v1",
+  "system": "SYS PROMPT",
+  "model": "anthropic/claude-opus-5.5",
+  "maxOutputTokens": 32000,
+  "conversations": {
+    "tool-call-and-result": [
+      {
+        "role": "user",
+        "content": "list files"
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{\"command\":\"ls\",\"description\":\"run ls\"}"
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "toolCallId": "call_1",
+        "content": "a.txt\n[exit 0, 0s]"
+      }
+    ],
+    "single-user-message": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "assistant-reasoning-dropped": [
+      {
+        "role": "user",
+        "content": "think"
+      },
+      {
+        "role": "assistant",
+        "content": "answer",
+        "reasoning": "secret thoughts"
+      },
+      {
+        "role": "user",
+        "content": "again"
+      }
+    ],
+    "assistant-empty-tool-calls-array": [
+      {
+        "role": "user",
+        "content": "x"
+      },
+      {
+        "role": "assistant",
+        "content": "plain",
+        "toolCalls": []
+      },
+      {
+        "role": "user",
+        "content": "y"
+      }
+    ],
+    "assistant-text-with-tool-call": [
+      {
+        "role": "user",
+        "content": "x"
+      },
+      {
+        "role": "assistant",
+        "content": "running it",
+        "toolCalls": [
+          {
+            "id": "call_9",
+            "name": "bash",
+            "arguments": "{\"command\":\"pwd\",\"description\":\"run pwd\"}"
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "toolCallId": "call_9",
+        "content": "/work\n[exit 0, 0.1s]"
+      },
+      {
+        "role": "user",
+        "content": "[mizero] turn 1 · context 10/400k · in 10 out 2 · 1s"
+      }
+    ],
+    "two-tool-calls": [
+      {
+        "role": "user",
+        "content": "x"
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "toolCalls": [
+          {
+            "id": "call_a",
+            "name": "bash",
+            "arguments": "{\"command\":\"ls\",\"description\":\"run ls\"}"
+          },
+          {
+            "id": "call_b",
+            "name": "bash",
+            "arguments": "{\"command\":\"pwd\",\"description\":\"run pwd\"}"
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "toolCallId": "call_a",
+        "content": "one"
+      },
+      {
+        "role": "tool",
+        "toolCallId": "call_b",
+        "content": "two"
+      }
+    ],
+    "empty-last-content": [
+      {
+        "role": "user",
+        "content": "first"
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{\"command\":\"true\",\"description\":\"run true\"}"
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "toolCallId": "call_1",
+        "content": ""
+      }
+    ],
+    "empty-user-content": [
+      {
+        "role": "user",
+        "content": ""
+      }
+    ],
+    "unicode-and-escapes": [
+      {
+        "role": "user",
+        "content": "é€😀 \"quoted\" back\\slash\nnewline\ttab   \u0001"
+      }
+    ]
+  },
+  "bashSpec": {
+    "name": "bash",
+    "description": "Run a bash command",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "description": "5-10 words, for the UI"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "description": "default 120"
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ]
+    }
+  },
+  "requests": [
+    {
+      "name": "tool-call-and-result",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"list files\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"run ls\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_1\",\"content\":\"a.txt\\n[exit 0, 0s]\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "tool-call-and-result",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"list files\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"run ls\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_1\",\"content\":[{\"type\":\"text\",\"text\":\"a.txt\\n[exit 0, 0s]\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "single-user-message",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"hi\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "single-user-message",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "assistant-reasoning-dropped",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"think\"},{\"role\":\"assistant\",\"content\":\"answer\"},{\"role\":\"user\",\"content\":\"again\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "assistant-reasoning-dropped",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"think\"},{\"role\":\"assistant\",\"content\":\"answer\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"again\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "assistant-empty-tool-calls-array",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"plain\"},{\"role\":\"user\",\"content\":\"y\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "assistant-empty-tool-calls-array",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"plain\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"y\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "assistant-text-with-tool-call",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"running it\",\"tool_calls\":[{\"id\":\"call_9\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"pwd\\\",\\\"description\\\":\\\"run pwd\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_9\",\"content\":\"/work\\n[exit 0, 0.1s]\"},{\"role\":\"user\",\"content\":\"[mizero] turn 1 · context 10/400k · in 10 out 2 · 1s\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "assistant-text-with-tool-call",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"running it\",\"tool_calls\":[{\"id\":\"call_9\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"pwd\\\",\\\"description\\\":\\\"run pwd\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_9\",\"content\":\"/work\\n[exit 0, 0.1s]\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[mizero] turn 1 · context 10/400k · in 10 out 2 · 1s\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "two-tool-calls",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_a\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"run ls\\\"}\"}},{\"id\":\"call_b\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"pwd\\\",\\\"description\\\":\\\"run pwd\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_a\",\"content\":\"one\"},{\"role\":\"tool\",\"tool_call_id\":\"call_b\",\"content\":\"two\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "two-tool-calls",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_a\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"run ls\\\"}\"}},{\"id\":\"call_b\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"pwd\\\",\\\"description\\\":\\\"run pwd\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_a\",\"content\":\"one\"},{\"role\":\"tool\",\"tool_call_id\":\"call_b\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "empty-last-content",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"first\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"true\\\",\\\"description\\\":\\\"run true\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_1\",\"content\":\"\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "empty-last-content",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"first\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"true\\\",\\\"description\\\":\\\"run true\\\"}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_1\",\"content\":\"\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "empty-user-content",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "empty-user-content",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "unicode-and-escapes",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"é€😀 \\\"quoted\\\" back\\\\slash\\nnewline\\ttab   \\u0001\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "unicode-and-escapes",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"é€😀 \\\"quoted\\\" back\\\\slash\\nnewline\\ttab   \\u0001\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"bash\",\"description\":\"Run a bash command\",\"parameters\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"description\":{\"type\":\"string\",\"description\":\"5-10 words, for the UI\"},\"timeout_s\":{\"type\":\"integer\",\"description\":\"default 120\"}},\"required\":[\"command\",\"description\"]}}}]}"
+    },
+    {
+      "name": "no-tools",
+      "cacheControl": false,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":\"SYS PROMPT\"},{\"role\":\"user\",\"content\":\"hi\"}]}"
+    },
+    {
+      "name": "no-tools",
+      "cacheControl": true,
+      "url": "http://fake.test/v1/chat/completions",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer sk-test",
+        "content-type": "application/json"
+      },
+      "bodyText": "{\"model\":\"anthropic/claude-opus-5.5\",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":32000,\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"SYS PROMPT\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\",\"cache_control\":{\"type\":\"ephemeral\"}}]}]}"
+    }
+  ],
+  "stream": [
+    {
+      "name": "text",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "Hel"
+        },
+        {
+          "type": "text",
+          "delta": "lo"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "reasoning-content",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"think \"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "reasoning",
+          "delta": "think "
+        },
+        {
+          "type": "text",
+          "delta": "done"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "reasoning",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"ponder\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "reasoning",
+          "delta": "ponder"
+        },
+        {
+          "type": "text",
+          "delta": "done"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "reasoning-content-wins-over-reasoning",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"A\",\"reasoning\":\"B\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "reasoning",
+          "delta": "A"
+        },
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "tool-call-by-index",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"command\\\":\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"ls\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{\"command\":\"ls\"}"
+          }
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "tool-call-by-id",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"call_1\",\"function\":{\"arguments\":\"\\\"command\\\":\\\"ls\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{\"command\":\"ls\"}"
+          }
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "tool-call-name-split",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"ba\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"sh\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{}"
+          }
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "two-tool-calls",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_a\",\"function\":{\"name\":\"bash\",\"arguments\":\"\"}},{\"index\":1,\"id\":\"call_b\",\"function\":{\"name\":\"bash\",\"arguments\":\"\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":1,\"function\":{\"arguments\":\"{\\\"command\\\":\\\"pwd\\\"}\"}},{\"index\":0,\"function\":{\"arguments\":\"{\\\"command\\\":\\\"ls\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_a",
+            "name": "bash",
+            "arguments": "{\"command\":\"ls\"}"
+          }
+        },
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_b",
+            "name": "bash",
+            "arguments": "{\"command\":\"pwd\"}"
+          }
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "tool-call-index-zero-is-a-key",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_z\",\"function\":{\"name\":\"bash\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_z",
+            "name": "bash",
+            "arguments": "{}"
+          }
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "tool-call-index-then-id-only",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"call_1\",\"function\":{\"arguments\":\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{"
+          }
+        }
+      ],
+      "error": {
+        "kind": "rejected_input",
+        "message": "tool call without id or name",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "tool-call-without-id",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"bash\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "rejected_input",
+        "message": "tool call without id or name",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "tool-call-without-name",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "rejected_input",
+        "message": "tool call without id or name",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "text-then-tool-call",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"running \"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "running "
+        },
+        {
+          "type": "tool_call",
+          "call": {
+            "id": "call_1",
+            "name": "bash",
+            "arguments": "{}"
+          }
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "usage-cached",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":64}}}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "usage",
+          "input": 100,
+          "output": 20,
+          "cachedInput": 64
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "usage-cached-zero",
+      "sse": "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":0}}}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "usage",
+          "input": 100,
+          "output": 20,
+          "cachedInput": 0
+        },
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "usage-plain",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "usage",
+          "input": 7,
+          "output": 3
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "usage-missing-fields",
+      "sse": "data: {\"choices\":[],\"usage\":{}}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "usage",
+          "input": 0,
+          "output": 0
+        },
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "usage-and-text-in-one-chunk",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"}}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1}}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "usage",
+          "input": 5,
+          "output": 1
+        },
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "other"
+        }
+      ]
+    },
+    {
+      "name": "usage-twice",
+      "sse": "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1}}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "usage",
+          "input": 1,
+          "output": 1
+        },
+        {
+          "type": "usage",
+          "input": 2,
+          "output": 2
+        },
+        {
+          "type": "done",
+          "finish": "other"
+        }
+      ]
+    },
+    {
+      "name": "finish-stop",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "finish-tool-calls",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "tool_calls"
+        }
+      ]
+    },
+    {
+      "name": "finish-length",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "length"
+        }
+      ]
+    },
+    {
+      "name": "finish-other",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"content_filter\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "other"
+        }
+      ]
+    },
+    {
+      "name": "finish-missing",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"}}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "other"
+        }
+      ]
+    },
+    {
+      "name": "finish-last-one-wins",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"length\"}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "finish-error",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"error\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        }
+      ],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "finish_reason error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "error-chunk",
+      "sse": "data: {\"error\":{\"message\":\"upstream boom\",\"code\":502}}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "upstream boom",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "error-chunk-without-message",
+      "sse": "data: {\"error\":{\"code\":500}}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "stream error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "error-chunk-after-text",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\ndata: {\"error\":{\"message\":\"later boom\"}}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "partial"
+        }
+      ],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "later boom",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "no-choices-chunk",
+      "sse": "data: {\"id\":\"x\"}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "empty-delta",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"reasoning_content\":null}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "only-done",
+      "sse": "data: [DONE]\n\n",
+      "events": [
+        {
+          "type": "done",
+          "finish": "other"
+        }
+      ]
+    },
+    {
+      "name": "empty-body",
+      "sse": "",
+      "events": [
+        {
+          "type": "done",
+          "finish": "other"
+        }
+      ]
+    },
+    {
+      "name": "bad-json",
+      "sse": "data: {not json\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream interrupted",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "bad-json-after-text",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"}}]}\n\ndata: {nope\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        }
+      ],
+      "error": {
+        "kind": "retryable",
+        "message": "stream interrupted",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "crlf-stream",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: [DONE]\r\n\r\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "x"
+        },
+        {
+          "type": "done",
+          "finish": "stop"
+        }
+      ]
+    },
+    {
+      "name": "network-error",
+      "fetch": "rejects",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "network error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "body-interrupted",
+      "fetch": "body fails after one frame",
+      "sseBeforeFailure": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream interrupted",
+        "name": "ProviderError"
+      }
+    }
+  ],
+  "classify": [
+    {
+      "status": 400,
+      "body": "bad request",
+      "header": null,
+      "kind": "rejected_input",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "bad request"
+    },
+    {
+      "status": 401,
+      "body": "unauthorized",
+      "header": null,
+      "kind": "auth",
+      "message": "HTTP 401",
+      "retryAfterMs": null,
+      "errorBody": "unauthorized"
+    },
+    {
+      "status": 403,
+      "body": "forbidden",
+      "header": null,
+      "kind": "auth",
+      "message": "HTTP 403",
+      "retryAfterMs": null,
+      "errorBody": "forbidden"
+    },
+    {
+      "status": 404,
+      "body": "not found",
+      "header": null,
+      "kind": "fatal",
+      "message": "HTTP 404",
+      "retryAfterMs": null,
+      "errorBody": "not found"
+    },
+    {
+      "status": 408,
+      "body": "timeout",
+      "header": null,
+      "kind": "fatal",
+      "message": "HTTP 408",
+      "retryAfterMs": null,
+      "errorBody": "timeout"
+    },
+    {
+      "status": 418,
+      "body": "teapot",
+      "header": null,
+      "kind": "fatal",
+      "message": "HTTP 418",
+      "retryAfterMs": null,
+      "errorBody": "teapot"
+    },
+    {
+      "status": 422,
+      "body": "unprocessable",
+      "header": null,
+      "kind": "rejected_input",
+      "message": "HTTP 422",
+      "retryAfterMs": null,
+      "errorBody": "unprocessable"
+    },
+    {
+      "status": 429,
+      "body": "slow down",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow down"
+    },
+    {
+      "status": 500,
+      "body": "oops",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 500",
+      "retryAfterMs": null,
+      "errorBody": "oops"
+    },
+    {
+      "status": 502,
+      "body": "bad gateway",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 502",
+      "retryAfterMs": null,
+      "errorBody": "bad gateway"
+    },
+    {
+      "status": 503,
+      "body": "unavailable",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 503",
+      "retryAfterMs": null,
+      "errorBody": "unavailable"
+    },
+    {
+      "status": 504,
+      "body": "gateway timeout",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 504",
+      "retryAfterMs": null,
+      "errorBody": "gateway timeout"
+    },
+    {
+      "status": 529,
+      "body": "overloaded",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 529",
+      "retryAfterMs": null,
+      "errorBody": "overloaded"
+    },
+    {
+      "status": 301,
+      "body": "moved",
+      "header": null,
+      "kind": "fatal",
+      "message": "HTTP 301",
+      "retryAfterMs": null,
+      "errorBody": "moved"
+    },
+    {
+      "status": 400,
+      "body": "This model's maximum context length is 8192 tokens",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "This model's maximum context length is 8192 tokens"
+    },
+    {
+      "status": 400,
+      "body": "context length exceeded",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "context length exceeded"
+    },
+    {
+      "status": 400,
+      "body": "context_length_exceeded",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "context_length_exceeded"
+    },
+    {
+      "status": 400,
+      "body": "CONTEXT LENGTH too big",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "CONTEXT LENGTH too big"
+    },
+    {
+      "status": 400,
+      "body": "prompt is too long",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "prompt is too long"
+    },
+    {
+      "status": 400,
+      "body": "Input Too Long",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "Input Too Long"
+    },
+    {
+      "status": 400,
+      "body": "maximum context",
+      "header": null,
+      "kind": "overflow",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "maximum context"
+    },
+    {
+      "status": 400,
+      "body": "context window",
+      "header": null,
+      "kind": "rejected_input",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "context window"
+    },
+    {
+      "status": 400,
+      "body": "contextlength",
+      "header": null,
+      "kind": "rejected_input",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": "contextlength"
+    },
+    {
+      "status": 422,
+      "body": "context length exceeded",
+      "header": null,
+      "kind": "rejected_input",
+      "message": "HTTP 422",
+      "retryAfterMs": null,
+      "errorBody": "context length exceeded"
+    },
+    {
+      "status": 429,
+      "body": "context length exceeded",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "context length exceeded"
+    },
+    {
+      "status": 500,
+      "body": "too long",
+      "header": null,
+      "kind": "retryable",
+      "message": "HTTP 500",
+      "retryAfterMs": null,
+      "errorBody": "too long"
+    },
+    {
+      "status": 401,
+      "body": "maximum context",
+      "header": null,
+      "kind": "auth",
+      "message": "HTTP 401",
+      "retryAfterMs": null,
+      "errorBody": "maximum context"
+    },
+    {
+      "status": 400,
+      "body": "",
+      "header": null,
+      "kind": "rejected_input",
+      "message": "HTTP 400",
+      "retryAfterMs": null,
+      "errorBody": ""
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "5",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": 5000,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "30",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": 30000,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "31",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "0",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": 0,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "007",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": 7000,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "abc",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "-1",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "1.5",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "1e3",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "Wed, 21 Oct 2026 07:28:00 GMT",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "99999999999999999999",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 429,
+      "body": "slow",
+      "header": "2 3",
+      "kind": "retryable",
+      "message": "HTTP 429",
+      "retryAfterMs": null,
+      "errorBody": "slow"
+    },
+    {
+      "status": 500,
+      "body": "x",
+      "header": "5",
+      "kind": "retryable",
+      "message": "HTTP 500",
+      "retryAfterMs": 5000,
+      "errorBody": "x"
+    },
+    {
+      "status": 503,
+      "body": "x",
+      "header": "30",
+      "kind": "retryable",
+      "message": "HTTP 503",
+      "retryAfterMs": 30000,
+      "errorBody": "x"
+    },
+    {
+      "status": 503,
+      "body": "x",
+      "header": "31",
+      "kind": "retryable",
+      "message": "HTTP 503",
+      "retryAfterMs": null,
+      "errorBody": "x"
+    },
+    {
+      "status": 401,
+      "body": "x",
+      "header": "5",
+      "kind": "auth",
+      "message": "HTTP 401",
+      "retryAfterMs": 5000,
+      "errorBody": "x"
+    },
+    {
+      "status": 400,
+      "body": "x",
+      "header": "5",
+      "kind": "rejected_input",
+      "message": "HTTP 400",
+      "retryAfterMs": 5000,
+      "errorBody": "x"
+    },
+    {
+      "status": 404,
+      "body": "x",
+      "header": "1",
+      "kind": "fatal",
+      "message": "HTTP 404",
+      "retryAfterMs": 1000,
+      "errorBody": "x"
+    }
+  ]
+}

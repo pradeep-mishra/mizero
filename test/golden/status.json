@@ -1,0 +1,926 @@
+{
+  "formatTokens": [
+    {
+      "count": 0,
+      "text": "0"
+    },
+    {
+      "count": 1,
+      "text": "1"
+    },
+    {
+      "count": 9,
+      "text": "9"
+    },
+    {
+      "count": 50,
+      "text": "50"
+    },
+    {
+      "count": 99,
+      "text": "99"
+    },
+    {
+      "count": 100,
+      "text": "100"
+    },
+    {
+      "count": 150,
+      "text": "150"
+    },
+    {
+      "count": 200,
+      "text": "200"
+    },
+    {
+      "count": 250,
+      "text": "250"
+    },
+    {
+      "count": 300,
+      "text": "300"
+    },
+    {
+      "count": 350,
+      "text": "350"
+    },
+    {
+      "count": 400,
+      "text": "400"
+    },
+    {
+      "count": 450,
+      "text": "450"
+    },
+    {
+      "count": 500,
+      "text": "500"
+    },
+    {
+      "count": 550,
+      "text": "550"
+    },
+    {
+      "count": 600,
+      "text": "600"
+    },
+    {
+      "count": 650,
+      "text": "650"
+    },
+    {
+      "count": 700,
+      "text": "700"
+    },
+    {
+      "count": 750,
+      "text": "750"
+    },
+    {
+      "count": 800,
+      "text": "800"
+    },
+    {
+      "count": 850,
+      "text": "850"
+    },
+    {
+      "count": 900,
+      "text": "900"
+    },
+    {
+      "count": 950,
+      "text": "950"
+    },
+    {
+      "count": 998,
+      "text": "998"
+    },
+    {
+      "count": 999,
+      "text": "999"
+    },
+    {
+      "count": 1000,
+      "text": "1k"
+    },
+    {
+      "count": 1001,
+      "text": "1k"
+    },
+    {
+      "count": 1049,
+      "text": "1k"
+    },
+    {
+      "count": 1050,
+      "text": "1.1k"
+    },
+    {
+      "count": 1099,
+      "text": "1.1k"
+    },
+    {
+      "count": 1100,
+      "text": "1.1k"
+    },
+    {
+      "count": 1150,
+      "text": "1.1k"
+    },
+    {
+      "count": 1200,
+      "text": "1.2k"
+    },
+    {
+      "count": 1249,
+      "text": "1.2k"
+    },
+    {
+      "count": 1250,
+      "text": "1.3k"
+    },
+    {
+      "count": 1251,
+      "text": "1.3k"
+    },
+    {
+      "count": 1300,
+      "text": "1.3k"
+    },
+    {
+      "count": 1350,
+      "text": "1.4k"
+    },
+    {
+      "count": 1400,
+      "text": "1.4k"
+    },
+    {
+      "count": 1450,
+      "text": "1.4k"
+    },
+    {
+      "count": 1500,
+      "text": "1.5k"
+    },
+    {
+      "count": 1550,
+      "text": "1.6k"
+    },
+    {
+      "count": 1600,
+      "text": "1.6k"
+    },
+    {
+      "count": 1650,
+      "text": "1.6k"
+    },
+    {
+      "count": 1700,
+      "text": "1.7k"
+    },
+    {
+      "count": 1749,
+      "text": "1.7k"
+    },
+    {
+      "count": 1750,
+      "text": "1.8k"
+    },
+    {
+      "count": 1800,
+      "text": "1.8k"
+    },
+    {
+      "count": 1850,
+      "text": "1.9k"
+    },
+    {
+      "count": 1900,
+      "text": "1.9k"
+    },
+    {
+      "count": 1950,
+      "text": "1.9k"
+    },
+    {
+      "count": 2000,
+      "text": "2k"
+    },
+    {
+      "count": 2050,
+      "text": "2k"
+    },
+    {
+      "count": 2100,
+      "text": "2.1k"
+    },
+    {
+      "count": 2150,
+      "text": "2.1k"
+    },
+    {
+      "count": 2200,
+      "text": "2.2k"
+    },
+    {
+      "count": 2250,
+      "text": "2.3k"
+    },
+    {
+      "count": 2300,
+      "text": "2.3k"
+    },
+    {
+      "count": 2350,
+      "text": "2.4k"
+    },
+    {
+      "count": 2400,
+      "text": "2.4k"
+    },
+    {
+      "count": 2450,
+      "text": "2.5k"
+    },
+    {
+      "count": 2500,
+      "text": "2.5k"
+    },
+    {
+      "count": 2550,
+      "text": "2.5k"
+    },
+    {
+      "count": 2600,
+      "text": "2.6k"
+    },
+    {
+      "count": 2650,
+      "text": "2.6k"
+    },
+    {
+      "count": 2700,
+      "text": "2.7k"
+    },
+    {
+      "count": 2750,
+      "text": "2.8k"
+    },
+    {
+      "count": 2800,
+      "text": "2.8k"
+    },
+    {
+      "count": 2850,
+      "text": "2.9k"
+    },
+    {
+      "count": 2900,
+      "text": "2.9k"
+    },
+    {
+      "count": 2950,
+      "text": "3k"
+    },
+    {
+      "count": 3000,
+      "text": "3k"
+    },
+    {
+      "count": 3050,
+      "text": "3k"
+    },
+    {
+      "count": 3100,
+      "text": "3.1k"
+    },
+    {
+      "count": 3150,
+      "text": "3.1k"
+    },
+    {
+      "count": 3200,
+      "text": "3.2k"
+    },
+    {
+      "count": 3250,
+      "text": "3.3k"
+    },
+    {
+      "count": 3300,
+      "text": "3.3k"
+    },
+    {
+      "count": 3350,
+      "text": "3.4k"
+    },
+    {
+      "count": 3400,
+      "text": "3.4k"
+    },
+    {
+      "count": 3450,
+      "text": "3.5k"
+    },
+    {
+      "count": 3500,
+      "text": "3.5k"
+    },
+    {
+      "count": 3550,
+      "text": "3.5k"
+    },
+    {
+      "count": 3600,
+      "text": "3.6k"
+    },
+    {
+      "count": 3650,
+      "text": "3.6k"
+    },
+    {
+      "count": 3700,
+      "text": "3.7k"
+    },
+    {
+      "count": 3750,
+      "text": "3.8k"
+    },
+    {
+      "count": 3800,
+      "text": "3.8k"
+    },
+    {
+      "count": 3850,
+      "text": "3.9k"
+    },
+    {
+      "count": 3900,
+      "text": "3.9k"
+    },
+    {
+      "count": 3950,
+      "text": "4k"
+    },
+    {
+      "count": 4000,
+      "text": "4k"
+    },
+    {
+      "count": 4050,
+      "text": "4k"
+    },
+    {
+      "count": 4100,
+      "text": "4.1k"
+    },
+    {
+      "count": 4150,
+      "text": "4.2k"
+    },
+    {
+      "count": 4200,
+      "text": "4.2k"
+    },
+    {
+      "count": 4250,
+      "text": "4.3k"
+    },
+    {
+      "count": 4300,
+      "text": "4.3k"
+    },
+    {
+      "count": 4350,
+      "text": "4.3k"
+    },
+    {
+      "count": 4400,
+      "text": "4.4k"
+    },
+    {
+      "count": 4450,
+      "text": "4.5k"
+    },
+    {
+      "count": 4500,
+      "text": "4.5k"
+    },
+    {
+      "count": 4550,
+      "text": "4.5k"
+    },
+    {
+      "count": 4600,
+      "text": "4.6k"
+    },
+    {
+      "count": 4650,
+      "text": "4.7k"
+    },
+    {
+      "count": 4700,
+      "text": "4.7k"
+    },
+    {
+      "count": 4750,
+      "text": "4.8k"
+    },
+    {
+      "count": 4800,
+      "text": "4.8k"
+    },
+    {
+      "count": 4850,
+      "text": "4.8k"
+    },
+    {
+      "count": 4900,
+      "text": "4.9k"
+    },
+    {
+      "count": 4950,
+      "text": "5k"
+    },
+    {
+      "count": 5000,
+      "text": "5k"
+    },
+    {
+      "count": 5050,
+      "text": "5k"
+    },
+    {
+      "count": 5100,
+      "text": "5.1k"
+    },
+    {
+      "count": 5150,
+      "text": "5.2k"
+    },
+    {
+      "count": 5200,
+      "text": "5.2k"
+    },
+    {
+      "count": 5250,
+      "text": "5.3k"
+    },
+    {
+      "count": 5300,
+      "text": "5.3k"
+    },
+    {
+      "count": 5350,
+      "text": "5.3k"
+    },
+    {
+      "count": 5400,
+      "text": "5.4k"
+    },
+    {
+      "count": 5450,
+      "text": "5.5k"
+    },
+    {
+      "count": 5500,
+      "text": "5.5k"
+    },
+    {
+      "count": 5550,
+      "text": "5.5k"
+    },
+    {
+      "count": 5600,
+      "text": "5.6k"
+    },
+    {
+      "count": 5650,
+      "text": "5.7k"
+    },
+    {
+      "count": 5700,
+      "text": "5.7k"
+    },
+    {
+      "count": 5750,
+      "text": "5.8k"
+    },
+    {
+      "count": 5800,
+      "text": "5.8k"
+    },
+    {
+      "count": 5850,
+      "text": "5.8k"
+    },
+    {
+      "count": 5900,
+      "text": "5.9k"
+    },
+    {
+      "count": 5950,
+      "text": "6k"
+    },
+    {
+      "count": 6000,
+      "text": "6k"
+    },
+    {
+      "count": 8750,
+      "text": "8.8k"
+    },
+    {
+      "count": 16250,
+      "text": "16.3k"
+    },
+    {
+      "count": 23750,
+      "text": "23.8k"
+    },
+    {
+      "count": 31250,
+      "text": "31.3k"
+    },
+    {
+      "count": 38750,
+      "text": "38.8k"
+    },
+    {
+      "count": 46250,
+      "text": "46.3k"
+    },
+    {
+      "count": 48200,
+      "text": "48.2k"
+    },
+    {
+      "count": 48249,
+      "text": "48.2k"
+    },
+    {
+      "count": 48250,
+      "text": "48.3k"
+    },
+    {
+      "count": 48251,
+      "text": "48.3k"
+    },
+    {
+      "count": 48749,
+      "text": "48.7k"
+    },
+    {
+      "count": 48750,
+      "text": "48.8k"
+    },
+    {
+      "count": 53750,
+      "text": "53.8k"
+    },
+    {
+      "count": 61250,
+      "text": "61.3k"
+    },
+    {
+      "count": 68750,
+      "text": "68.8k"
+    },
+    {
+      "count": 76250,
+      "text": "76.3k"
+    },
+    {
+      "count": 83750,
+      "text": "83.8k"
+    },
+    {
+      "count": 91250,
+      "text": "91.3k"
+    },
+    {
+      "count": 98750,
+      "text": "98.8k"
+    },
+    {
+      "count": 99949,
+      "text": "99.9k"
+    },
+    {
+      "count": 99950,
+      "text": "100k"
+    },
+    {
+      "count": 100000,
+      "text": "100k"
+    },
+    {
+      "count": 106250,
+      "text": "106.3k"
+    },
+    {
+      "count": 113750,
+      "text": "113.8k"
+    },
+    {
+      "count": 121250,
+      "text": "121.3k"
+    },
+    {
+      "count": 128750,
+      "text": "128.8k"
+    },
+    {
+      "count": 136250,
+      "text": "136.3k"
+    },
+    {
+      "count": 143750,
+      "text": "143.8k"
+    },
+    {
+      "count": 151250,
+      "text": "151.3k"
+    },
+    {
+      "count": 158750,
+      "text": "158.8k"
+    },
+    {
+      "count": 166250,
+      "text": "166.3k"
+    },
+    {
+      "count": 173750,
+      "text": "173.8k"
+    },
+    {
+      "count": 181250,
+      "text": "181.3k"
+    },
+    {
+      "count": 188750,
+      "text": "188.8k"
+    },
+    {
+      "count": 196250,
+      "text": "196.3k"
+    },
+    {
+      "count": 203750,
+      "text": "203.8k"
+    },
+    {
+      "count": 211250,
+      "text": "211.3k"
+    },
+    {
+      "count": 218750,
+      "text": "218.8k"
+    },
+    {
+      "count": 226250,
+      "text": "226.3k"
+    },
+    {
+      "count": 233750,
+      "text": "233.8k"
+    },
+    {
+      "count": 241250,
+      "text": "241.3k"
+    },
+    {
+      "count": 248750,
+      "text": "248.8k"
+    },
+    {
+      "count": 256250,
+      "text": "256.3k"
+    },
+    {
+      "count": 263750,
+      "text": "263.8k"
+    },
+    {
+      "count": 271250,
+      "text": "271.3k"
+    },
+    {
+      "count": 278750,
+      "text": "278.8k"
+    },
+    {
+      "count": 286250,
+      "text": "286.3k"
+    },
+    {
+      "count": 293750,
+      "text": "293.8k"
+    },
+    {
+      "count": 301250,
+      "text": "301.3k"
+    },
+    {
+      "count": 308750,
+      "text": "308.8k"
+    },
+    {
+      "count": 316250,
+      "text": "316.3k"
+    },
+    {
+      "count": 323750,
+      "text": "323.8k"
+    },
+    {
+      "count": 331250,
+      "text": "331.3k"
+    },
+    {
+      "count": 338750,
+      "text": "338.8k"
+    },
+    {
+      "count": 346250,
+      "text": "346.3k"
+    },
+    {
+      "count": 353750,
+      "text": "353.8k"
+    },
+    {
+      "count": 361250,
+      "text": "361.3k"
+    },
+    {
+      "count": 368750,
+      "text": "368.8k"
+    },
+    {
+      "count": 376250,
+      "text": "376.3k"
+    },
+    {
+      "count": 383750,
+      "text": "383.8k"
+    },
+    {
+      "count": 391250,
+      "text": "391.3k"
+    },
+    {
+      "count": 398750,
+      "text": "398.8k"
+    },
+    {
+      "count": 399999,
+      "text": "400k"
+    },
+    {
+      "count": 400000,
+      "text": "400k"
+    },
+    {
+      "count": 999499,
+      "text": "999.5k"
+    },
+    {
+      "count": 999500,
+      "text": "999.5k"
+    },
+    {
+      "count": 999999,
+      "text": "1000k"
+    },
+    {
+      "count": 1000000,
+      "text": "1000k"
+    },
+    {
+      "count": 1234567,
+      "text": "1234.6k"
+    },
+    {
+      "count": 2500000,
+      "text": "2500k"
+    },
+    {
+      "count": 123456789,
+      "text": "123456.8k"
+    }
+  ],
+  "statusLine": [
+    {
+      "turn": 3,
+      "context": 48200,
+      "window": 400000,
+      "input": 310000,
+      "output": 9000,
+      "ms": 252000,
+      "text": "[mizero] turn 3 · context 48.2k/400k · in 310k out 9k · 4m12s"
+    },
+    {
+      "turn": 1,
+      "context": 0,
+      "window": 400000,
+      "input": 0,
+      "output": 0,
+      "ms": 7000,
+      "text": "[mizero] turn 1 · context 0/400k · in 0 out 0 · 7s"
+    },
+    {
+      "turn": 1,
+      "context": 0,
+      "window": 400000,
+      "input": 0,
+      "output": 0,
+      "ms": 0,
+      "text": "[mizero] turn 1 · context 0/400k · in 0 out 0 · 0s"
+    },
+    {
+      "turn": 1,
+      "context": 0,
+      "window": 400000,
+      "input": 0,
+      "output": 0,
+      "ms": 999,
+      "text": "[mizero] turn 1 · context 0/400k · in 0 out 0 · 0s"
+    },
+    {
+      "turn": 2,
+      "context": 1250,
+      "window": 400000,
+      "input": 1250,
+      "output": 48250,
+      "ms": 59999,
+      "text": "[mizero] turn 2 · context 1.3k/400k · in 1.3k out 48.3k · 59s"
+    },
+    {
+      "turn": 2,
+      "context": 1250,
+      "window": 400000,
+      "input": 1250,
+      "output": 48250,
+      "ms": 60000,
+      "text": "[mizero] turn 2 · context 1.3k/400k · in 1.3k out 48.3k · 1m0s"
+    },
+    {
+      "turn": 5,
+      "context": 999,
+      "window": 1000,
+      "input": 1000,
+      "output": 1500,
+      "ms": 61000,
+      "text": "[mizero] turn 5 · context 999/1k · in 1k out 1.5k · 1m1s"
+    },
+    {
+      "turn": 12,
+      "context": 399999,
+      "window": 400000,
+      "input": 5000000,
+      "output": 123456,
+      "ms": 3599000,
+      "text": "[mizero] turn 12 · context 400k/400k · in 5000k out 123.5k · 59m59s"
+    },
+    {
+      "turn": 12,
+      "context": 48250,
+      "window": 200000,
+      "input": 48750,
+      "output": 750,
+      "ms": 3600000,
+      "text": "[mizero] turn 12 · context 48.3k/200k · in 48.8k out 750 · 60m0s"
+    },
+    {
+      "turn": 99,
+      "context": 1000,
+      "window": 128000,
+      "input": 1000000,
+      "output": 999999,
+      "ms": 7325000,
+      "text": "[mizero] turn 99 · context 1k/128k · in 1000k out 1000k · 122m5s"
+    },
+    {
+      "turn": 4,
+      "context": 1750,
+      "window": 32768,
+      "input": 12345,
+      "output": 2500,
+      "ms": 1500,
+      "text": "[mizero] turn 4 · context 1.8k/32.8k · in 12.3k out 2.5k · 1s"
+    },
+    {
+      "turn": 7,
+      "context": 100000,
+      "window": 400000,
+      "input": 100050,
+      "output": 99950,
+      "ms": 125999,
+      "text": "[mizero] turn 7 · context 100k/400k · in 100k out 100k · 2m5s"
+    }
+  ]
+}

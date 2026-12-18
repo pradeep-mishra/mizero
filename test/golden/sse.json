@@ -1,0 +1,227 @@
+{
+  "sample": {
+    "bytes": "3a206b6565702d616c6976650a646174613a207b2263686f69636573223a5b7b2264656c7461223a7b22636f6e74656e74223a2268c3a96c6c6f20e282ac227d7d5d7d0d0a0d0a6576656e743a2070696e670a646174613a7b2261223a317d0a646174613a207b2263686f69636573223a5b7b2264656c7461223a7b22636f6e74656e74223a22f09f9880227d7d5d7d0a0a646174613a207b2263686f69636573223a5b7b2264656c7461223a7b22746f6f6c5f63616c6c73223a5b7b22696e646578223a302c226964223a2263616c6c5f31222c2266756e6374696f6e223a7b226e616d65223a2262617368222c22617267756d656e7473223a22227d7d5d7d7d5d7d0d0a646174613a207b2263686f69636573223a5b7b2264656c7461223a7b22746f6f6c5f63616c6c73223a5b7b22696e646578223a302c2266756e6374696f6e223a7b22617267756d656e7473223a227b5c22636f6d6d616e645c223a5c226c735c227d227d7d5d7d2c2266696e6973685f726561736f6e223a22746f6f6c5f63616c6c73227d5d7d0a646174613a207b2263686f69636573223a5b5d2c227573616765223a7b2270726f6d70745f746f6b656e73223a31302c22636f6d706c6574696f6e5f746f6b656e73223a327d7d0a646174613a205b444f4e455d0a646174613a2061667465720a",
+    "payloads": [
+      "{\"choices\":[{\"delta\":{\"content\":\"héllo €\"}}]}",
+      "{\"a\":1}",
+      "{\"choices\":[{\"delta\":{\"content\":\"😀\"}}]}",
+      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"\"}}]}}]}",
+      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"command\\\":\\\"ls\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}",
+      "{\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}"
+    ],
+    "allSplitsEqual": true,
+    "splitCount": 496
+  },
+  "cases": [
+    {
+      "name": "single-chunk",
+      "chunksHex": [
+        "646174613a20610a0a"
+      ],
+      "payloads": [
+        "a"
+      ]
+    },
+    {
+      "name": "crlf",
+      "chunksHex": [
+        "646174613a20610d0a646174613a20620d0a"
+      ],
+      "payloads": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "non-data-lines",
+      "chunksHex": [
+        "6576656e743a20780a69643a20310a3a20636f6d6d656e740a72657472793a20350a646174613a20790a0a"
+      ],
+      "payloads": [
+        "y"
+      ]
+    },
+    {
+      "name": "data-prefix-not-at-line-start",
+      "chunksHex": [
+        "7820646174613a20610a646174613a20620a"
+      ],
+      "payloads": [
+        "b"
+      ]
+    },
+    {
+      "name": "no-space-after-colon",
+      "chunksHex": [
+        "646174613a7a0a"
+      ],
+      "payloads": [
+        "z"
+      ]
+    },
+    {
+      "name": "two-spaces-after-colon",
+      "chunksHex": [
+        "646174613a202074776f0a"
+      ],
+      "payloads": [
+        " two"
+      ]
+    },
+    {
+      "name": "empty-data",
+      "chunksHex": [
+        "646174613a0a"
+      ],
+      "payloads": [
+        ""
+      ]
+    },
+    {
+      "name": "space-only-data",
+      "chunksHex": [
+        "646174613a200a"
+      ],
+      "payloads": [
+        ""
+      ]
+    },
+    {
+      "name": "after-done",
+      "chunksHex": [
+        "646174613a20610a646174613a205b444f4e455d0a646174613a20620a"
+      ],
+      "payloads": [
+        "a"
+      ]
+    },
+    {
+      "name": "done-without-space",
+      "chunksHex": [
+        "646174613a5b444f4e455d0a646174613a20620a"
+      ],
+      "payloads": []
+    },
+    {
+      "name": "done-then-more-chunks",
+      "chunksHex": [
+        "646174613a20610a646174613a205b444f4e455d0a",
+        "646174613a20620a"
+      ],
+      "payloads": [
+        "a"
+      ]
+    },
+    {
+      "name": "no-trailing-newline",
+      "chunksHex": [
+        "646174613a20610a646174613a2062"
+      ],
+      "payloads": [
+        "a"
+      ]
+    },
+    {
+      "name": "lone-carriage-return",
+      "chunksHex": [
+        "646174613a20610d646174613a20620a"
+      ],
+      "payloads": [
+        "a\rdata: b"
+      ]
+    },
+    {
+      "name": "prefix-split-across-chunks",
+      "chunksHex": [
+        "6461",
+        "74613a2071",
+        "0a"
+      ],
+      "payloads": [
+        "q"
+      ]
+    },
+    {
+      "name": "newline-alone-in-a-chunk",
+      "chunksHex": [
+        "646174613a2071",
+        "0a",
+        "646174613a2072",
+        "0a"
+      ],
+      "payloads": [
+        "q",
+        "r"
+      ]
+    },
+    {
+      "name": "crlf-split-between-cr-and-lf",
+      "chunksHex": [
+        "646174613a20710d",
+        "0a646174613a20720d0a"
+      ],
+      "payloads": [
+        "q",
+        "r"
+      ]
+    },
+    {
+      "name": "empty-chunks",
+      "chunksHex": [
+        "",
+        "646174613a20710a",
+        ""
+      ],
+      "payloads": [
+        "q"
+      ]
+    },
+    {
+      "name": "no-chunks",
+      "chunksHex": [],
+      "payloads": []
+    },
+    {
+      "name": "multibyte-split-across-chunks",
+      "chunksHex": [
+        "64",
+        "61",
+        "74",
+        "61",
+        "3a",
+        "20",
+        "c3",
+        "a9",
+        "e2",
+        "82",
+        "ac",
+        "f0",
+        "9f",
+        "98",
+        "80",
+        "0a"
+      ],
+      "payloads": [
+        "é€😀"
+      ]
+    },
+    {
+      "name": "invalid-utf8",
+      "chunksHex": [
+        "646174613a20fffe206f6b0a"
+      ],
+      "payloads": [
+        "�� ok"
+      ]
+    },
+    {
+      "name": "json-payload",
+      "chunksHex": [
+        "646174613a207b2261223a22622063222c2264223a5b312c325d7d0a0a"
+      ],
+      "payloads": [
+        "{\"a\":\"b c\",\"d\":[1,2]}"
+      ]
+    }
+  ]
+}

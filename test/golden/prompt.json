@@ -1,0 +1,224 @@
+{
+  "cases": [
+    {
+      "name": "plain",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {}
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where."
+    },
+    {
+      "name": "agents-in-cwd",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/work/project/AGENTS.md": "Use tabs.\n"
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/work/project/AGENTS.md\n\nUse tabs."
+    },
+    {
+      "name": "agents-in-home",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/home/.mizero/AGENTS.md": "Be brief.\n"
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/home/.mizero/AGENTS.md\n\nBe brief."
+    },
+    {
+      "name": "agents-both",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/work/project/AGENTS.md": "Project rule.",
+          "<ROOT>/home/.mizero/AGENTS.md": "Global rule."
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/work/project/AGENTS.md\n\nProject rule.\n\n# <ROOT>/home/.mizero/AGENTS.md\n\nGlobal rule."
+    },
+    {
+      "name": "agents-same-file-once",
+      "inputs": {
+        "cwd": "<ROOT>/home/.mizero",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/home/.mizero/AGENTS.md": "Only once."
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/home/.mizero\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/home/.mizero/AGENTS.md\n\nOnly once."
+    },
+    {
+      "name": "agents-blank-ignored",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/work/project/AGENTS.md": " \n\t\n  ",
+          "<ROOT>/home/.mizero/AGENTS.md": ""
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where."
+    },
+    {
+      "name": "agents-trimmed",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/work/project/AGENTS.md": "\n\n  first line\n\nsecond paragraph\n  \n"
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/work/project/AGENTS.md\n\nfirst line\n\nsecond paragraph"
+    },
+    {
+      "name": "agents-multibyte",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/work/project/AGENTS.md": "é€😀 done\n"
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/work/project/AGENTS.md\n\né€😀 done"
+    },
+    {
+      "name": "home-unset-uses-passwd",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": null,
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/passwd-home/.mizero/AGENTS.md": "From the passwd home.",
+          "<ROOT>/home/.mizero/AGENTS.md": "From HOME."
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/passwd-home/.mizero/AGENTS.md\n\nFrom the passwd home."
+    },
+    {
+      "name": "home-empty-uses-passwd",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/passwd-home/.mizero/AGENTS.md": "From the passwd home.",
+          "<ROOT>/home/.mizero/AGENTS.md": "From HOME."
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/passwd-home/.mizero/AGENTS.md\n\nFrom the passwd home."
+    },
+    {
+      "name": "home-set-wins-over-passwd",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {
+          "<ROOT>/passwd-home/.mizero/AGENTS.md": "From the passwd home.",
+          "<ROOT>/home/.mizero/AGENTS.md": "From HOME."
+        }
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where.\n\n# <ROOT>/home/.mizero/AGENTS.md\n\nFrom HOME."
+    },
+    {
+      "name": "linux-os-line",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "anthropic/claude-opus-5.5",
+        "transcriptPath": "<ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json",
+        "platform": "linux",
+        "release": "6.8.0-45-generic",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {}
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: linux 6.8.0-45-generic\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: anthropic/claude-opus-5.5\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/home/.mizero/sessions/20261218-120000-ab12/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where."
+    },
+    {
+      "name": "other-model-and-transcript",
+      "inputs": {
+        "cwd": "<ROOT>/work/project",
+        "model": "openai/gpt-x",
+        "transcriptPath": "<ROOT>/elsewhere/transcript.json",
+        "platform": "darwin",
+        "release": "27.2.0",
+        "date": "2026-12-18",
+        "HOME": "<ROOT>/home",
+        "passwdHome": "<ROOT>/passwd-home",
+        "files": {}
+      },
+      "output": "You are mizero, a coding agent with one tool: bash. The approach is yours.\n\nEnvironment:\n- OS: darwin 27.2.0\n- Shell: bash\n- cwd: <ROOT>/work/project\n- Date: 2026-12-18\n- Model: openai/gpt-x\n\nCommands:\n- Each call runs in a fresh non-interactive `bash -lc` with stdin closed. The cwd carries over between calls; env vars do not.\n- Env: PAGER=cat, GIT_PAGER=cat, CI=1, TERM=dumb, NO_COLOR=1, MIZERO_SESSION=<session folder>.\n- Each call has a timeout, `timeout_s` (default 120). On timeout the whole process group is killed.\n- Run long jobs in the background: `nohup CMD > LOG 2>&1 &`. They outlive the call; poll LOG later.\n- stdout and stderr go to one file under the session `outputs/` folder. Long output is truncated in the middle; the full output file path is given.\n- Each result ends with `[exit N, Ts]` or `[killed after Ns timeout]`.\n\nContext:\n- Your context is in <ROOT>/elsewhere/transcript.json: a JSON array of messages (user, assistant with toolCalls, tool with toolCallId). Each tool call keeps its result. It does not hold this system prompt.\n- You may edit it to remove noise; it is reloaded before your next call. If it no longer parses as an array of messages, your edit is ignored and a [harness] note says why.\n- A status line follows each turn: `[mizero] turn N · context used/window · in X out Y · elapsed`. Context is the prompt tokens of the last call; in and out are the session's total tokens.\n\nCheck your work before the final reply. A reply without a tool call ends the task: say what was done and where."
+    }
+  ]
+}

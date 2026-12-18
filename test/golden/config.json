@@ -1,0 +1,1104 @@
+{
+  "defaults": {
+    "provider": "chat-completions",
+    "baseURL": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-opus-5.5",
+    "contextWindow": 400000,
+    "maxOutputTokens": 32000,
+    "bashTimeoutS": 120,
+    "toolOutputMaxChars": 30000,
+    "cacheControl": true
+  },
+  "cases": [
+    {
+      "name": "missing-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k-env"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-env"
+      }
+    },
+    {
+      "name": "file-overrides-everything-it-can",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": {
+        "model": "file-model",
+        "baseURL": "http://file.test",
+        "contextWindow": 1000,
+        "maxOutputTokens": 10,
+        "bashTimeoutS": 5,
+        "toolOutputMaxChars": 100,
+        "cacheControl": false,
+        "apiKey": "k-file"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "http://file.test",
+        "model": "file-model",
+        "contextWindow": 1000,
+        "maxOutputTokens": 10,
+        "bashTimeoutS": 5,
+        "toolOutputMaxChars": 100,
+        "cacheControl": false
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-file"
+      }
+    },
+    {
+      "name": "empty-object-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k-env"
+      },
+      "file": {},
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-env"
+      }
+    },
+    {
+      "name": "model-file-over-default",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "model": "file-model"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "file-model",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "model-env-over-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_MODEL": "env-model"
+      },
+      "file": {
+        "model": "file-model"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "env-model",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "model-flag-over-env",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_MODEL": "env-model"
+      },
+      "flags": {
+        "model": "flag-model"
+      },
+      "file": {
+        "model": "file-model"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "flag-model",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "model-empty-env-ignored",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_MODEL": ""
+      },
+      "file": {
+        "model": "file-model"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "file-model",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "model-undefined-flag-ignored",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "flags": {},
+      "file": {
+        "model": "file-model"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "file-model",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "baseurl-file-over-default",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "baseURL": "http://file.test"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "http://file.test",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "baseurl-env-over-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_BASE_URL": "http://env.test"
+      },
+      "file": {
+        "baseURL": "http://file.test"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "http://env.test",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "baseurl-flag-over-env",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_BASE_URL": "http://env.test"
+      },
+      "flags": {
+        "baseURL": "http://flag.test"
+      },
+      "file": {
+        "baseURL": "http://file.test"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "http://flag.test",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "provider-env-over-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_PROVIDER": "chat-completions"
+      },
+      "file": {
+        "provider": "x"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "provider-flag-over-env",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_PROVIDER": "x"
+      },
+      "flags": {
+        "provider": "chat-completions"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "provider-file-unknown",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "provider": "x"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "unknown provider: x"
+    },
+    {
+      "name": "provider-env-unknown",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_PROVIDER": "x"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "unknown provider: x"
+    },
+    {
+      "name": "provider-flag-unknown",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "flags": {
+        "provider": "x"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "unknown provider: x"
+    },
+    {
+      "name": "provider-empty-env-ignored",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k",
+        "MIZERO_PROVIDER": ""
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "key-env-over-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k-env"
+      },
+      "file": {
+        "apiKey": "k-file"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-env"
+      }
+    },
+    {
+      "name": "key-from-file",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": {
+        "apiKey": "k-file"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-file"
+      }
+    },
+    {
+      "name": "key-from-reference",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MY_KEY_VAR": "k-ref"
+      },
+      "file": {
+        "apiKey": "$MY_KEY_VAR"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": "MY_KEY_VAR",
+      "auth": {
+        "authorization": "Bearer k-ref"
+      }
+    },
+    {
+      "name": "key-reference-unset",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": {
+        "apiKey": "$MY_KEY_VAR"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": "MY_KEY_VAR",
+      "authError": "no API key: set $MY_KEY_VAR, apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    },
+    {
+      "name": "key-reference-empty-value",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MY_KEY_VAR": ""
+      },
+      "file": {
+        "apiKey": "$MY_KEY_VAR"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": "MY_KEY_VAR",
+      "authError": "no API key: set $MY_KEY_VAR, apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    },
+    {
+      "name": "key-reference-empty-name",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": {
+        "apiKey": "$"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "authError": "no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    },
+    {
+      "name": "key-env-over-reference",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k-env",
+        "MY_KEY_VAR": "k-ref"
+      },
+      "file": {
+        "apiKey": "$MY_KEY_VAR"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": "MY_KEY_VAR",
+      "auth": {
+        "authorization": "Bearer k-env"
+      }
+    },
+    {
+      "name": "key-reference-is-not-the-file-text",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MY_KEY_VAR": "k-ref"
+      },
+      "file": {
+        "apiKey": "$MY_KEY_VAR",
+        "model": "m"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "m",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": "MY_KEY_VAR",
+      "auth": {
+        "authorization": "Bearer k-ref"
+      }
+    },
+    {
+      "name": "key-absent",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "authError": "no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    },
+    {
+      "name": "key-empty-string-in-file",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": {
+        "apiKey": ""
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "authError": "no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    },
+    {
+      "name": "key-not-a-string",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": {
+        "apiKey": 5
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "authError": "no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY"
+    },
+    {
+      "name": "key-empty-env-ignored",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": ""
+      },
+      "file": {
+        "apiKey": "k-file"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-file"
+      }
+    },
+    {
+      "name": "key-never-in-config-object",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k-env"
+      },
+      "file": {
+        "apiKey": "k-file",
+        "model": "m"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "m",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k-env"
+      }
+    },
+    {
+      "name": "cannot-read-directory",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "directory": "<ROOT>/home/.mizero/config.json",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "cannot read <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "cannot-read-permission",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "failure": "EACCES",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "cannot read <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-malformed",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "{oops",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-empty-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-array",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "[]",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-null",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "null",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-number",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "5",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-string",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "\"text\"",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "invalid-json-true",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": "true",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "cache-control-false",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "cacheControl": false
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": false
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "cache-control-true",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "cacheControl": true
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "cache-control-string",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "cacheControl": "yes"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "cacheControl must be true or false"
+    },
+    {
+      "name": "cache-control-number",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "cacheControl": 1
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "cacheControl must be true or false"
+    },
+    {
+      "name": "cache-control-null",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "cacheControl": null
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "cacheControl must be true or false"
+    },
+    {
+      "name": "error-order-invalid-json-before-key",
+      "env": {
+        "HOME": "<ROOT>/home"
+      },
+      "file": "{",
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "invalid JSON in <ROOT>/home/.mizero/config.json"
+    },
+    {
+      "name": "error-order-provider-before-cache-control",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "provider": "x",
+        "cacheControl": "no"
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "error": "unknown provider: x"
+    },
+    {
+      "name": "numbers-from-file",
+      "env": {
+        "HOME": "<ROOT>/home",
+        "MIZERO_API_KEY": "k"
+      },
+      "file": {
+        "contextWindow": 123456,
+        "maxOutputTokens": 4096,
+        "bashTimeoutS": 30,
+        "toolOutputMaxChars": 5000
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+        "contextWindow": 123456,
+        "maxOutputTokens": 4096,
+        "bashTimeoutS": 30,
+        "toolOutputMaxChars": 5000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "home-set",
+      "env": {
+        "HOME": "/x",
+        "MIZERO_API_KEY": "k"
+      },
+      "files": {
+        "/x/.mizero/config.json": {
+          "model": "from-x"
+        },
+        "<ROOT>/home/.mizero/config.json": {
+          "model": "from-root-home"
+        },
+        "<ROOT>/passwd-home/.mizero/config.json": {
+          "model": "from-passwd"
+        }
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "from-x",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "home-unset",
+      "env": {
+        "MIZERO_API_KEY": "k"
+      },
+      "files": {
+        "/x/.mizero/config.json": {
+          "model": "from-x"
+        },
+        "<ROOT>/home/.mizero/config.json": {
+          "model": "from-root-home"
+        },
+        "<ROOT>/passwd-home/.mizero/config.json": {
+          "model": "from-passwd"
+        }
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "from-passwd",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "home-empty",
+      "env": {
+        "HOME": "",
+        "MIZERO_API_KEY": "k"
+      },
+      "files": {
+        "/x/.mizero/config.json": {
+          "model": "from-x"
+        },
+        "<ROOT>/home/.mizero/config.json": {
+          "model": "from-root-home"
+        },
+        "<ROOT>/passwd-home/.mizero/config.json": {
+          "model": "from-passwd"
+        }
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "from-passwd",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    },
+    {
+      "name": "home-trailing-slash",
+      "env": {
+        "HOME": "/x/",
+        "MIZERO_API_KEY": "k"
+      },
+      "files": {
+        "/x/.mizero/config.json": {
+          "model": "from-x"
+        }
+      },
+      "passwdHome": "<ROOT>/passwd-home",
+      "config": {
+        "provider": "chat-completions",
+        "baseURL": "https://openrouter.ai/api/v1",
+        "model": "from-x",
+        "contextWindow": 400000,
+        "maxOutputTokens": 32000,
+        "bashTimeoutS": 120,
+        "toolOutputMaxChars": 30000,
+        "cacheControl": true
+      },
+      "keyVar": null,
+      "auth": {
+        "authorization": "Bearer k"
+      }
+    }
+  ],
+  "homedir": [
+    {
+      "name": "home-set",
+      "env": {
+        "HOME": "/x"
+      },
+      "homedir": "/x"
+    },
+    {
+      "name": "home-unset",
+      "env": {},
+      "homedir": "<PASSWD_HOME>"
+    },
+    {
+      "name": "home-empty",
+      "env": {
+        "HOME": ""
+      },
+      "homedir": ""
+    },
+    {
+      "name": "home-trailing-slash",
+      "env": {
+        "HOME": "/x/"
+      },
+      "homedir": "/x/"
+    },
+    {
+      "name": "home-relative",
+      "env": {
+        "HOME": "rel"
+      },
+      "homedir": "rel"
+    }
+  ]
+}
