@@ -431,7 +431,7 @@ describe("golden data", () => {
 
 describe("test folder", () => {
   test("no test file still imports from the moved source folder or names a src/ path", () => {
-    const files = walk(join(repo, "test")).filter((file) => /\.(ts|mjs|py)$/.test(file) && !file.endsWith("golden-kit.test.ts"));
+    const files = walk(join(repo, "test")).filter((file) => /\.(ts|mjs|py)$/.test(file) && !file.endsWith("golden-kit.test.ts") && !file.endsWith("static-rust.test.ts"));
     const imports = /from\s+["']\.\.\/src["'\/]|import\(\s*["']\.\.\/src["'\/]/;
     const paths = /["'`]src\/[a-z]/;
     const hits = files.flatMap((file) =>

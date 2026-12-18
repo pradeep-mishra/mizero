@@ -114,7 +114,7 @@ const rustFiles = (root: string) => [...walkFiles(join(root, "src"), (f) => f.en
 const rel = (root: string, file: string) => relative(root, file).split("\\").join("/");
 const homeModule = (path: string) => (basename(path) === "tests.rs" ? `${dirname(path)}.rs` : path);
 const folderOf = (path: string) => {
-  const parts = path.replace(/^src\//, "").split("/");
+  const parts = (path.startsWith("src/") ? path.slice(4) : path).split("/");
   return parts.length === 1 ? parts[0]!.replace(/\.rs$/, "") : parts[0]!;
 };
 
@@ -442,11 +442,18 @@ describe("glyphs fails on its planted violations", () => {
 });
 
 describe("comments counts comment tokens by a Rust lexer and the TS scanner", () => {
-  const tokens = (text: string, name = "planted.rs") => {
-    const root = planted({ [`src/${name}`]: text });
-    const before = checkComments(repo).rust;
-    return checkComments(root).rust - before;
+  const delta = (files: Record<string, string>, edit?: (root: string) => void) => {
+    const root = copyTree();
+    const before = checkComments(root);
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    edit?.(root);
+    const after = checkComments(root);
+    return { rust: after.rust - before.rust, suite: after.suite - before.suite, python: after.python.length - before.python.length };
   };
+  const tokens = (text: string) => delta({ "src/planted.rs": text }).rust;
 
   test("a line comment, a block comment and a doc comment each count 1", () => {
     expect(tokens("fn a() {} // x\n")).toBe(1);
@@ -473,12 +480,10 @@ describe("comments counts comment tokens by a Rust lexer and the TS scanner", ()
   });
 
   test("a build.rs counts too", () => {
-    const root = planted({}, (r) => writeFileSync(join(r, "build.rs"), "fn main() {} // x\n"));
-    expect(checkComments(root).rust - checkComments(repo).rust).toBe(1);
+    expect(delta({ "build.rs": "fn main() {} // x\n" }).rust).toBe(1);
   });
 
   test("the suite's own files are scanned with the TypeScript scanner", () => {
-    const before = checkComments(repo).suite;
     const cases: [string, string, number][] = [
       ["test/planted.ts", "export const a = 1; // x\n", 1],
       ["test/planted.ts", "/* x */ export const a = 1;\n", 1],
@@ -488,14 +493,14 @@ describe("comments counts comment tokens by a Rust lexer and the TS scanner", ()
       ["test/planted.ts", "export const a = /\\/\\//.test(`${1}`);\n", 0],
       ["test/planted.ts", "export const a = x / 2; // d\n", 1],
     ];
-    for (const [path, text, count] of cases) expect(checkComments(planted({ [path]: text })).suite - before, text).toBe(count);
-    expect(checkComments(planted({}, replaceIn("vitest.config.ts", /^/, "// x\n"))).suite - before).toBe(1);
+    for (const [path, text, count] of cases) expect(delta({ [path]: text }).suite, text).toBe(count);
+    expect(delta({}, replaceIn("vitest.config.ts", /^/, "// x\n")).suite).toBe(1);
   });
 
   test("a comment line in pty_drive.py is found, and so is one after code", () => {
-    expect(checkComments(planted({}, append("test/pty_drive.py", "\n    # note\n"))).python).toHaveLength(1);
-    expect(checkComments(planted({}, append("test/pty_drive.py", "\nx = 1 # note\n"))).python).toHaveLength(1);
-    expect(checkComments(planted({}, append("test/pty_drive.py", '\nx = "a#b"\n'))).python).toEqual([]);
+    expect(delta({}, append("test/pty_drive.py", "\n    # note\n")).python).toBe(1);
+    expect(delta({}, append("test/pty_drive.py", "\nx = 1 # note\n")).python).toBe(1);
+    expect(delta({}, append("test/pty_drive.py", '\nx = "a#b"\n')).python).toBe(0);
   });
 });
 
@@ -566,7 +571,7 @@ describe("verify:rust scan rule", () => {
 
   test("on the real test folder it lists exactly the test files that do not import the moved source", () => {
     const testDir = join(repo, "test");
-    const imports = /from\s+["']\.\.\/src(?:-ts)?["'/]|import\(\s*["']\.\.\/src(?:-ts)?["'/]/;
+    const imports = /^[^"'`\n]*\b(?:from\s*|import\s*\(\s*)["']\.\.\/src(?:-ts)?["'/]/m;
     const expected = readdirSync(testDir)
       .filter((f) => f.endsWith(".test.ts") && f !== "static.test.ts" && !imports.test(readFileSync(join(testDir, f), "utf8")))
       .sort();
