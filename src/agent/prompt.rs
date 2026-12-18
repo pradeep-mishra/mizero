@@ -1,3 +1,4 @@
+use crate::nodecompat::{js_trim, normalize_path};
 use crate::sys;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -80,16 +81,14 @@ Check your work before the final reply. A reply without a tool call ends the tas
     );
     let home = resolve_home(inputs.home_env.as_deref(), &inputs.passwd_home);
     let mut files = vec![inputs.cwd.join("AGENTS.md")];
-    let global = home.join(".mizero").join("AGENTS.md");
+    let global = normalize_path(&home.join(".mizero").join("AGENTS.md"));
     if !files.contains(&global) {
         files.push(global);
     }
     let extra: String = files
         .iter()
         .filter_map(|file| {
-            let text = String::from_utf8_lossy(&fs::read(file).ok()?)
-                .trim()
-                .to_string();
+            let text = js_trim(&String::from_utf8_lossy(&fs::read(file).ok()?)).to_string();
             (!text.is_empty()).then(|| format!("\n\n# {}\n\n{text}", file.display()))
         })
         .collect();

@@ -1,4 +1,5 @@
 use crate::jsnum::js_number;
+use crate::nodecompat::js_trim;
 use crate::sys;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 
 const SIGKILL: i32 = 9;
 const SIGSTOP: i32 = if cfg!(target_os = "macos") { 17 } else { 19 };
-const MAX_TIMEOUT_S: u64 = 2147483;
+const MAX_TIMEOUT_S: f64 = 2147483.0;
 
 #[derive(Debug)]
 pub struct BashArgs {
@@ -34,22 +35,62 @@ pub struct BashCtx {
 
 pub struct BashOutcome {
     pub content: String,
+    pub fatal: Option<String>,
     pub exit: Option<String>,
     pub seconds: f64,
     pub killed: bool,
     pub path: PathBuf,
 }
 
-pub fn parse_bash_args(text: &str) -> Result<BashArgs, String> {
-    let parsed: Value = match serde_json::from_str(text) {
-        Ok(parsed) => parsed,
-        Err(error) if error.to_string().starts_with("number out of range") => {
-            return Err("error: timeout_s must be a positive integer".to_string());
+fn infinite_numbers_as_null(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    while let Some(character) = chars.next() {
+        if in_string {
+            out.push(character);
+            match character {
+                '\\' => out.extend(chars.next()),
+                '"' => in_string = false,
+                _ => {}
+            }
+        } else if character == '"' {
+            in_string = true;
+            out.push(character);
+        } else if character == '-' || character.is_ascii_digit() {
+            let mut token = String::from(character);
+            while let Some(next) =
+                chars.next_if(|next| "+-.eE".contains(*next) || next.is_ascii_digit())
+            {
+                token.push(next);
+            }
+            match token.parse::<f64>() {
+                Ok(number) if number.is_infinite() => out.push_str("null"),
+                _ => out.push_str(&token),
+            }
+        } else {
+            out.push(character);
         }
-        Err(_) => return Err("error: arguments are not valid JSON".to_string()),
+    }
+    out
+}
+
+fn parse_arguments_json(text: &str) -> Option<Value> {
+    match serde_json::from_str(text) {
+        Ok(parsed) => Some(parsed),
+        Err(error) if error.to_string().starts_with("number out of range") => {
+            serde_json::from_str(&infinite_numbers_as_null(text)).ok()
+        }
+        Err(_) => None,
+    }
+}
+
+pub fn parse_bash_args(text: &str) -> Result<BashArgs, String> {
+    let Some(parsed) = parse_arguments_json(text) else {
+        return Err("error: arguments are not valid JSON".to_string());
     };
     let command = match parsed.get("command").and_then(Value::as_str) {
-        Some(command) if !command.trim().is_empty() => command.to_string(),
+        Some(command) if !js_trim(command).is_empty() => command.to_string(),
         _ => return Err("error: command must be a non-empty string".to_string()),
     };
     let timeout_s = match parsed.get("timeout_s") {
@@ -122,6 +163,24 @@ fn exit_label(status: std::process::ExitStatus) -> String {
     }
 }
 
+fn node_open_error(error: &std::io::Error, path: &Path) -> String {
+    let named = match error.raw_os_error() {
+        Some(2) => Some(("ENOENT", "no such file or directory")),
+        Some(13) => Some(("EACCES", "permission denied")),
+        Some(17) => Some(("EEXIST", "file already exists")),
+        Some(20) => Some(("ENOTDIR", "not a directory")),
+        Some(21) => Some(("EISDIR", "illegal operation on a directory")),
+        Some(24) => Some(("EMFILE", "too many open files")),
+        Some(28) => Some(("ENOSPC", "no space left on device")),
+        Some(30) => Some(("EROFS", "read-only file system")),
+        _ => None,
+    };
+    match named {
+        Some((code, meaning)) => format!("{code}: {meaning}, open '{}'", path.display()),
+        None => error.to_string(),
+    }
+}
+
 fn spawn_error_text(error: &std::io::Error) -> String {
     match error.kind() {
         ErrorKind::NotFound => "error: spawn bash ENOENT".to_string(),
@@ -129,9 +188,14 @@ fn spawn_error_text(error: &std::io::Error) -> String {
     }
 }
 
+#[allow(dead_code)]
 pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
+    let timeout_s = args.timeout_s.unwrap_or(ctx.timeout_s) as f64;
+    run_bash_for(args, ctx, timeout_s)
+}
+
+pub fn run_bash_for(args: BashArgs, ctx: &BashCtx, timeout_s: f64) -> BashOutcome {
     let dir = nearest_existing_directory(&ctx.cwd.borrow());
-    let timeout_s = args.timeout_s.unwrap_or(ctx.timeout_s);
     let output_path = ctx
         .session_dir
         .join("outputs")
@@ -139,6 +203,7 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     let cwd_file = ctx.session_dir.join("cwd");
     let failed = |content: String, seconds: f64, path: &Path| BashOutcome {
         content,
+        fatal: None,
         exit: None,
         seconds,
         killed: false,
@@ -148,7 +213,12 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         .and_then(|file| file.try_clone().map(|copy| (file, copy)))
     {
         Ok(files) => files,
-        Err(error) => return failed(format!("error: {error}"), 0.0, &output_path),
+        Err(error) => {
+            return BashOutcome {
+                fatal: Some(node_open_error(&error, &output_path)),
+                ..failed(String::new(), 0.0, &output_path)
+            };
+        }
     };
     let mut command = Command::new("bash");
     command
@@ -191,7 +261,7 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             );
         }
     };
-    let deadline = Instant::now() + Duration::from_secs(timeout_s.min(MAX_TIMEOUT_S));
+    let deadline = Instant::now() + Duration::from_secs_f64(timeout_s.clamp(0.0, MAX_TIMEOUT_S));
     let mut killed = false;
     let status = loop {
         match child.try_wait() {
@@ -203,6 +273,9 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(error) => {
+                sys::kill_process_group(child.id(), SIGKILL);
+                let _ = child.kill();
+                let _ = child.wait();
                 return failed(
                     spawn_error_text(&error),
                     seconds_since(started),
@@ -217,7 +290,7 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     } else {
         fs::read_to_string(&cwd_file)
             .ok()
-            .map(|text| text.trim().to_string())
+            .map(|text| js_trim(&text).to_string())
             .filter(|text| !text.is_empty())
     };
     *ctx.cwd.borrow_mut() = tracked.map_or(dir, PathBuf::from);
@@ -227,12 +300,13 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     }
     let exit = exit_label(status);
     let tail = if killed {
-        format!("[killed after {timeout_s}s timeout]")
+        format!("[killed after {}s timeout]", js_number(timeout_s))
     } else {
         format!("[exit {exit}, {}s]", js_number(seconds))
     };
     BashOutcome {
         content: output_text + &tail,
+        fatal: None,
         exit: Some(exit),
         seconds,
         killed,

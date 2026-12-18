@@ -1,6 +1,7 @@
 pub struct SseParser {
     buffer: Vec<u8>,
     finished: bool,
+    started: bool,
 }
 
 impl SseParser {
@@ -8,6 +9,7 @@ impl SseParser {
         SseParser {
             buffer: Vec::new(),
             finished: false,
+            started: false,
         }
     }
 
@@ -28,7 +30,13 @@ impl SseParser {
             if line.last() == Some(&b'\r') {
                 line.pop();
             }
-            let text = String::from_utf8_lossy(&line);
+            let mut text = String::from_utf8_lossy(&line).into_owned();
+            if !self.started {
+                self.started = true;
+                if let Some(rest) = text.strip_prefix('\u{feff}') {
+                    text = rest.to_string();
+                }
+            }
             let Some(data) = text.strip_prefix("data:") else {
                 continue;
             };

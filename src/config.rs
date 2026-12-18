@@ -1,3 +1,4 @@
+use crate::nodecompat::normalize_path;
 use serde_json::{Map, Value};
 use std::fmt;
 use std::fs;
@@ -5,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+const DEFAULT_MODEL: &str = "anthropic/claude-opus-5.5";
 const PROVIDER_IDS: [&str; 1] = ["chat-completions"];
 
 #[derive(Debug)]
@@ -41,12 +43,14 @@ impl std::error::Error for ConfigError {}
 
 #[derive(Debug)]
 pub struct Config {
+    #[allow(dead_code)]
     pub provider: String,
     pub base_url: String,
     pub model: String,
-    pub context_window: u64,
-    pub max_output_tokens: u64,
-    pub bash_timeout_s: u64,
+    pub model_value: Value,
+    pub context_window: Value,
+    pub max_output_tokens: Value,
+    pub bash_timeout_s: Value,
     pub tool_output_max_chars: u64,
     pub cache_control: bool,
 }
@@ -100,12 +104,19 @@ fn number(file: &Map<String, Value>, key: &str, default: u64) -> u64 {
     file.get(key).and_then(Value::as_u64).unwrap_or(default)
 }
 
+fn number_setting(file: &Map<String, Value>, key: &str, default: u64) -> Value {
+    match file.get(key) {
+        Some(value @ Value::Number(_)) => value.clone(),
+        _ => default.into(),
+    }
+}
+
 pub fn load_config(
     flags: Flags,
     env: &dyn Fn(&str) -> Option<String>,
     home: &Path,
 ) -> Result<Loaded, ConfigError> {
-    let file = read_file_config(&home.join(".mizero").join("config.json"))?;
+    let file = read_file_config(&normalize_path(&home.join(".mizero").join("config.json")))?;
     let pick = |flag: Option<String>, name: &str, key: &str, default: &str| {
         flag.or_else(|| non_empty(env, name))
             .unwrap_or_else(|| text(&file, key, default))
@@ -122,12 +133,16 @@ pub fn load_config(
         "baseURL",
         "https://openrouter.ai/api/v1",
     );
-    let model = pick(
-        flags.model,
-        "MIZERO_MODEL",
-        "model",
-        "anthropic/claude-opus-5.5",
-    );
+    let model_override = flags.model.or_else(|| non_empty(env, "MIZERO_MODEL"));
+    let model_value = match (model_override, file.get("model")) {
+        (Some(model), _) => Value::String(model),
+        (None, Some(value)) => value.clone(),
+        (None, None) => Value::String(DEFAULT_MODEL.to_string()),
+    };
+    let model = match &model_value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
     if !PROVIDER_IDS.contains(&provider.as_str()) {
         return Err(ConfigError::UnknownProvider(provider));
     }
@@ -140,9 +155,10 @@ pub fn load_config(
         provider,
         base_url,
         model,
-        context_window: number(&file, "contextWindow", 400000),
-        max_output_tokens: number(&file, "maxOutputTokens", 32000),
-        bash_timeout_s: number(&file, "bashTimeoutS", 120),
+        model_value,
+        context_window: number_setting(&file, "contextWindow", 400000),
+        max_output_tokens: number_setting(&file, "maxOutputTokens", 32000),
+        bash_timeout_s: number_setting(&file, "bashTimeoutS", 120),
         tool_output_max_chars: number(&file, "toolOutputMaxChars", 30000),
         cache_control,
     };

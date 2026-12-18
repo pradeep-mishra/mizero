@@ -5,6 +5,7 @@ mod entropy;
 mod headless;
 mod jsnum;
 mod llm;
+mod nodecompat;
 mod session;
 mod sys;
 mod tools;

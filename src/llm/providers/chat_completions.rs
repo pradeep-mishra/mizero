@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const READ_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_RETRY_AFTER_SECONDS: f64 = 30.0;
 
@@ -18,6 +19,13 @@ pub struct ChatCompletions {
     base_url: String,
     auth: Auth,
     cache_control: bool,
+    body_values: Option<BodyValues>,
+}
+
+#[derive(Clone)]
+pub struct BodyValues {
+    pub model: Value,
+    pub max_tokens: Value,
 }
 
 impl ChatCompletions {
@@ -26,7 +34,13 @@ impl ChatCompletions {
             base_url,
             auth,
             cache_control,
+            body_values: None,
         }
+    }
+
+    pub fn with_body_values(mut self, values: BodyValues) -> Self {
+        self.body_values = Some(values);
+        self
     }
 }
 
@@ -226,18 +240,13 @@ impl ChunkMerger {
         }
         if let Some(usage) = json.get("usage").filter(|usage| truthy(usage)) {
             events.push(StreamEvent::Usage {
-                input: usage
-                    .get("prompt_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0),
-                output: usage
-                    .get("completion_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0),
+                input: token_count(usage.get("prompt_tokens")),
+                output: token_count(usage.get("completion_tokens")),
                 cached_input: usage
                     .get("prompt_tokens_details")
                     .and_then(|details| details.get("cached_tokens"))
-                    .and_then(Value::as_u64),
+                    .filter(|cached| cached.is_number() || cached.is_null())
+                    .cloned(),
             });
         }
         let Some(choice) = json
@@ -353,6 +362,13 @@ impl ChunkMerger {
     }
 }
 
+fn token_count(value: Option<&Value>) -> Value {
+    match value {
+        Some(number @ Value::Number(_)) => number.clone(),
+        _ => 0.into(),
+    }
+}
+
 fn truthy(value: &Value) -> bool {
     match value {
         Value::Null | Value::Bool(false) => false,
@@ -424,6 +440,7 @@ fn call_model(
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .proxy(None)
+        .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_recv_response(Some(READ_TIMEOUT))
         .build();
     let agent: ureq::Agent = config.into();
@@ -448,7 +465,8 @@ fn call_model(
             .get("retry-after")
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
-        let text = response.into_body().read_to_string().unwrap_or_default();
+        let bytes = response.into_body().read_to_vec().unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes);
         let _ = sender.send(Err(classify(status, &text, header.as_deref())));
         return;
     }
@@ -462,6 +480,7 @@ impl Provider for ChatCompletions {
         let base_url = self.base_url.clone();
         let auth = Arc::clone(&self.auth);
         let cache_control = self.cache_control;
+        let body_values = self.body_values.clone();
         std::thread::spawn(move || {
             let authorization = match auth() {
                 Ok(authorization) => authorization,
@@ -476,7 +495,12 @@ impl Provider for ChatCompletions {
                     return;
                 }
             };
-            let body = build_request_body(&request, cache_control).to_string();
+            let mut body = build_request_body(&request, cache_control);
+            if let Some(values) = body_values {
+                body["model"] = values.model;
+                body["max_tokens"] = values.max_tokens;
+            }
+            let body = body.to_string();
             call_model(&base_url, &authorization, body, &request, &sender);
         });
         receiver

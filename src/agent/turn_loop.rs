@@ -6,9 +6,9 @@ use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
 };
 use crate::session::journal::{journal, now_ms};
-use crate::session::store::{Meta, save_meta};
+use crate::session::store::{JsonFields, Meta, save_meta_with};
 use crate::session::transcript::{insert_tool_result, save_transcript};
-use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash_detailed};
+use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash_for};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::fmt;
@@ -25,14 +25,17 @@ const CUT_OFF_NOTE: &str =
 pub struct Session {
     pub provider: Box<dyn Provider + Send>,
     pub model: String,
+    pub model_value: Value,
     pub system: String,
-    pub max_output_tokens: u64,
-    pub context_window: u64,
+    pub max_output_tokens: Value,
+    pub context_window: Value,
     pub messages: Vec<Message>,
     pub dir: PathBuf,
     pub cwd: PathBuf,
     pub turn: u64,
-    pub timeout_s: u64,
+    pub timeout_s: Value,
+    pub input_total: f64,
+    pub output_total: f64,
     pub max_chars: usize,
     pub key_var: Option<String>,
     pub meta: Meta,
@@ -100,8 +103,8 @@ struct Answer {
     reasoning: String,
     tool_calls: Vec<ToolCall>,
     finish: Finish,
-    input: Option<u64>,
-    output: Option<u64>,
+    input: f64,
+    output: f64,
 }
 
 fn fatal(message: &str) -> ProviderError {
@@ -129,7 +132,7 @@ fn ask(
         system: session.system.clone(),
         messages: session.messages.clone(),
         tools: vec![bash_spec()],
-        max_output_tokens: session.max_output_tokens,
+        max_output_tokens: session.max_output_tokens.as_f64().unwrap_or(0.0) as u64,
         abort: Arc::clone(abort),
     });
     let mut answer = Answer {
@@ -137,8 +140,8 @@ fn ask(
         reasoning: String::new(),
         tool_calls: Vec::new(),
         finish: Finish::Other,
-        input: None,
-        output: None,
+        input: 0.0,
+        output: 0.0,
     };
     loop {
         if abort.load(Ordering::SeqCst) {
@@ -164,13 +167,13 @@ fn ask(
                 output,
                 cached_input,
             } => {
-                answer.input = Some(input);
-                answer.output = Some(output);
+                answer.input = input.as_f64().unwrap_or(0.0);
+                answer.output = output.as_f64().unwrap_or(0.0);
                 let mut fields = Map::new();
-                fields.insert("input".into(), input.into());
-                fields.insert("output".into(), output.into());
+                fields.insert("input".into(), input);
+                fields.insert("output".into(), output);
                 if let Some(cached) = cached_input {
-                    fields.insert("cachedInput".into(), cached.into());
+                    fields.insert("cachedInput".into(), cached);
                 }
                 journal(&session.dir, "usage", Value::Object(fields));
             }
@@ -193,12 +196,18 @@ fn save_transcript_and_meta(session: &mut Session) -> Result<(), AgentError> {
     let io = |error: std::io::Error| AgentError::Io(error.to_string());
     session.meta.transcript_hash =
         save_transcript(&session.dir.join("transcript.json"), &session.messages).map_err(io)?;
-    save_meta(&session.dir, &session.meta).map_err(io)
+    let fields = JsonFields {
+        model: session.model_value.clone(),
+        input_tokens: js_number(session.input_total),
+        output_tokens: js_number(session.output_total),
+    };
+    save_meta_with(&session.dir, &session.meta, &fields).map_err(io)
 }
 
 fn note(content: String) -> BashOutcome {
     BashOutcome {
         content,
+        fatal: None,
         exit: None,
         seconds: 0.0,
         killed: false,
@@ -212,7 +221,7 @@ fn run_tool(
     call: &mut u32,
     emit: &dyn Fn(AgentEvent),
     approve: Option<&dyn Fn(&str) -> bool>,
-) -> BashOutcome {
+) -> Result<BashOutcome, AgentError> {
     let parsed = parse_bash_args(&tool_call.arguments);
     let (description, command) = match &parsed {
         Ok(args) => (args.description.clone(), args.command.clone()),
@@ -224,14 +233,17 @@ fn run_tool(
         command: command.clone(),
     });
     if tool_call.name != "bash" {
-        return note(format!("error: unknown tool {}", tool_call.name));
+        return Ok(note(format!("error: unknown tool {}", tool_call.name)));
     }
     let args: BashArgs = match parsed {
         Ok(args) => args,
-        Err(message) => return note(message),
+        Err(message) => {
+            *call += 1;
+            return Ok(note(message));
+        }
     };
     if approve.is_some_and(|approve| !approve(&command)) {
-        return note("[refused by user]".to_string());
+        return Ok(note("[refused by user]".to_string()));
     }
     *call += 1;
     let ctx = BashCtx {
@@ -239,15 +251,30 @@ fn run_tool(
         cwd: RefCell::new(session.cwd.clone()),
         turn: session.turn as u32,
         call: *call,
-        timeout_s: session.timeout_s,
+        timeout_s: 0,
         max_chars: session.max_chars,
         key_var: session.key_var.clone().unwrap_or_default(),
-        parent_env: std::env::vars().collect(),
+        parent_env: std::env::vars_os()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.to_string_lossy().into_owned(),
+                )
+            })
+            .collect(),
         clock: Box::new(now_ms),
     };
-    let outcome = run_bash_detailed(args, &ctx);
+    let timeout_s = args
+        .timeout_s
+        .map_or(session.timeout_s.as_f64().unwrap_or(0.0), |seconds| {
+            seconds as f64
+        });
+    let outcome = run_bash_for(args, &ctx, timeout_s);
     session.cwd = ctx.cwd.into_inner();
-    outcome
+    match outcome.fatal {
+        Some(message) => Err(AgentError::Io(message)),
+        None => Ok(outcome),
+    }
 }
 
 fn submit_turns(
@@ -301,8 +328,10 @@ fn submit_turns(
             }
         };
         session.meta.turns = session.turn;
-        session.meta.input_tokens += answer.input.unwrap_or(0);
-        session.meta.output_tokens += answer.output.unwrap_or(0);
+        session.input_total += answer.input;
+        session.output_total += answer.output;
+        session.meta.input_tokens = session.input_total as u64;
+        session.meta.output_tokens = session.output_total as u64;
         save_transcript(
             &session.dir.join("transcript.last_good.json"),
             &session.messages,
@@ -316,7 +345,7 @@ fn submit_turns(
         save_transcript_and_meta(session)?;
         let mut call = 0;
         for tool_call in &answer.tool_calls {
-            let outcome = run_tool(session, tool_call, &mut call, emit, approve);
+            let outcome = run_tool(session, tool_call, &mut call, emit, approve)?;
             session.meta.tracked_cwd = session.cwd.display().to_string();
             let command = parse_bash_args(&tool_call.arguments)
                 .map(|args| args.command)
@@ -366,10 +395,10 @@ fn submit_turns(
         }
         let line = status_line(&StatusInput {
             turn: session.turn,
-            context: answer.input.unwrap_or(0),
-            window: session.context_window,
-            input: session.meta.input_tokens,
-            output: session.meta.output_tokens,
+            context: answer.input,
+            window: session.context_window.as_f64().unwrap_or(0.0),
+            input: session.input_total,
+            output: session.output_total,
             ms: started.elapsed().as_millis() as u64,
         });
         session.messages.push(Message::User {

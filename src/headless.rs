@@ -2,10 +2,9 @@ use crate::agent::events::AgentEvent;
 use crate::agent::prompt::{current_inputs, system_prompt};
 use crate::agent::turn_loop::{AgentError, Session, submit};
 use crate::config::{Flags, home_dir, load_config};
-use crate::llm::providers::chat_completions::ChatCompletions;
-use crate::llm::types::Provider;
+use crate::llm::providers::chat_completions::{BodyValues, ChatCompletions};
 use crate::session::journal::journal;
-use crate::session::store::{create_session, save_meta};
+use crate::session::store::create_session;
 use serde_json::{Map, Value, json};
 use std::io::Write;
 use std::sync::Arc;
@@ -50,12 +49,12 @@ fn setup(model: Option<String>) -> Result<Session, String> {
     (loaded.auth)().map_err(|error| error.to_string())?;
     let config = loaded.config;
     let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
-    let (dir, meta) = create_session(&cwd.display().to_string(), &config.model)
+    let (dir, meta) = create_session(&cwd.display().to_string(), &config.model_value)
         .map_err(|error| error.to_string())?;
     journal(
         &dir,
         "start",
-        json!({ "model": config.model, "cwd": meta.tracked_cwd, "resumed": false }),
+        json!({ "model": config.model_value, "cwd": meta.tracked_cwd, "resumed": false }),
     );
     let system = system_prompt(&current_inputs(
         &cwd,
@@ -63,17 +62,19 @@ fn setup(model: Option<String>) -> Result<Session, String> {
         &dir.join("transcript.json"),
     ));
     let auth = loaded.auth;
-    let provider: Box<dyn Provider + Send> = match config.provider.as_str() {
-        "chat-completions" => Box::new(ChatCompletions::new(
-            config.base_url,
-            Arc::new(move || auth().map_err(|error| error.to_string())),
-            config.cache_control,
-        )),
-        other => return Err(format!("unknown provider: {other}")),
-    };
+    let provider = ChatCompletions::new(
+        config.base_url,
+        Arc::new(move || auth().map_err(|error| error.to_string())),
+        config.cache_control,
+    )
+    .with_body_values(BodyValues {
+        model: config.model_value.clone(),
+        max_tokens: config.max_output_tokens.clone(),
+    });
     Ok(Session {
-        provider,
+        provider: Box::new(provider),
         model: config.model,
+        model_value: config.model_value,
         system,
         max_output_tokens: config.max_output_tokens,
         context_window: config.context_window,
@@ -82,6 +83,8 @@ fn setup(model: Option<String>) -> Result<Session, String> {
         cwd,
         turn: 0,
         timeout_s: config.bash_timeout_s,
+        input_total: 0.0,
+        output_total: 0.0,
         max_chars: config.tool_output_max_chars as usize,
         key_var: loaded.key_var,
         meta,
@@ -135,7 +138,6 @@ pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
         Arc::new(AtomicBool::new(false)),
         None,
     );
-    let _ = save_meta(&session.dir, &session.meta);
     match outcome {
         Ok(reply) => {
             journal(&session.dir, "end", json!({ "reason": "done" }));

@@ -186,9 +186,9 @@ pub enum StreamEvent {
         call: ToolCall,
     },
     Usage {
-        input: u64,
-        output: u64,
-        cached_input: Option<u64>,
+        input: Value,
+        output: Value,
+        cached_input: Option<Value>,
     },
     Done {
         finish: Finish,
@@ -218,10 +218,10 @@ impl StreamEvent {
                 cached_input,
             } => {
                 map.insert("type".into(), "usage".into());
-                map.insert("input".into(), (*input).into());
-                map.insert("output".into(), (*output).into());
+                map.insert("input".into(), input.clone());
+                map.insert("output".into(), output.clone());
                 if let Some(cached) = cached_input {
-                    map.insert("cachedInput".into(), (*cached).into());
+                    map.insert("cachedInput".into(), cached.clone());
                 }
             }
             StreamEvent::Done { finish } => {
@@ -246,9 +246,12 @@ impl StreamEvent {
                 call: ToolCall::from_json(value.get("call")?)?,
             }),
             "usage" => Some(StreamEvent::Usage {
-                input: value.get("input")?.as_u64()?,
-                output: value.get("output")?.as_u64()?,
-                cached_input: value.get("cachedInput").and_then(Value::as_u64),
+                input: value.get("input").filter(|v| v.is_number())?.clone(),
+                output: value.get("output").filter(|v| v.is_number())?.clone(),
+                cached_input: value
+                    .get("cachedInput")
+                    .filter(|v| v.is_number() || v.is_null())
+                    .cloned(),
             }),
             "done" => Some(StreamEvent::Done {
                 finish: Finish::from_name(value.get("finish")?.as_str()?)?,
