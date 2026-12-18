@@ -79,11 +79,7 @@ fn setup(model: Option<String>) -> Result<Session, String> {
         cwd,
         turn: 0,
         timeout_s: config.bash_timeout_s.as_f64().unwrap_or(0.0),
-        max_chars: config
-            .tool_output_max_chars
-            .as_f64()
-            .unwrap_or(0.0)
-            .max(0.0) as usize,
+        max_chars: config.tool_output_max_chars.as_f64().unwrap_or(0.0),
         key_var: loaded.key_var,
         meta,
     })

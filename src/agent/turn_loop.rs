@@ -10,9 +10,8 @@ use crate::session::store::{Meta, save_meta};
 use crate::session::transcript::{insert_tool_result, save_transcript};
 use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash};
 use serde_json::{Map, Value, json};
-use std::cell::RefCell;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
@@ -33,7 +32,7 @@ pub struct Session {
     pub cwd: PathBuf,
     pub turn: u64,
     pub timeout_s: f64,
-    pub max_chars: usize,
+    pub max_chars: f64,
     pub key_var: Option<String>,
     pub meta: Meta,
 }
@@ -196,8 +195,9 @@ fn save_transcript_and_meta(session: &mut Session) -> Result<(), AgentError> {
     save_meta(&session.dir, &session.meta).map_err(io)
 }
 
-fn note(content: String) -> BashOutcome {
+fn note(content: String, cwd: &Path) -> BashOutcome {
     BashOutcome {
+        cwd: cwd.to_path_buf(),
         content,
         fatal: None,
         exit: None,
@@ -225,23 +225,26 @@ fn run_tool(
         command: command.clone(),
     });
     if tool_call.name != "bash" {
-        let unknown = note(format!("error: unknown tool {}", tool_call.name));
+        let unknown = note(
+            format!("error: unknown tool {}", tool_call.name),
+            &session.cwd,
+        );
         return Ok((command, unknown));
     }
     let args: BashArgs = match parsed {
         Ok(args) => args,
         Err(message) => {
             *call += 1;
-            return Ok((command, note(message)));
+            return Ok((command, note(message, &session.cwd)));
         }
     };
     if approve.is_some_and(|approve| !approve(&command)) {
-        return Ok((command, note("[refused by user]".to_string())));
+        return Ok((command, note("[refused by user]".to_string(), &session.cwd)));
     }
     *call += 1;
     let ctx = BashCtx {
         session_dir: session.dir.clone(),
-        cwd: RefCell::new(session.cwd.clone()),
+        cwd: session.cwd.clone(),
         turn: session.turn as u32,
         call: *call,
         timeout_s: session.timeout_s,
@@ -258,7 +261,7 @@ fn run_tool(
         clock: Box::new(now_ms),
     };
     let outcome = run_bash(args, &ctx);
-    session.cwd = ctx.cwd.into_inner();
+    session.cwd = outcome.cwd.clone();
     match outcome.fatal {
         Some(message) => Err(AgentError::Io(message)),
         None => Ok((command, outcome)),

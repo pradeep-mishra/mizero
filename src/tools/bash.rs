@@ -2,7 +2,6 @@ use crate::jsnum::js_number;
 use crate::nodecompat::{js_trim, node_error, node_spawn_error};
 use crate::sys;
 use serde_json::Value;
-use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::process::ExitStatusExt;
@@ -23,17 +22,18 @@ pub struct BashArgs {
 
 pub struct BashCtx {
     pub session_dir: PathBuf,
-    pub cwd: RefCell<PathBuf>,
+    pub cwd: PathBuf,
     pub turn: u32,
     pub call: u32,
     pub timeout_s: f64,
-    pub max_chars: usize,
+    pub max_chars: f64,
     pub key_var: String,
     pub parent_env: Vec<(String, String)>,
     pub clock: Box<dyn Fn() -> u64>,
 }
 
 pub struct BashOutcome {
+    pub cwd: PathBuf,
     pub content: String,
     pub fatal: Option<String>,
     pub exit: Option<String>,
@@ -81,10 +81,18 @@ fn nearest_existing_directory(start: &Path) -> PathBuf {
     dir
 }
 
-fn read_ends(path: &Path, max: usize) -> std::io::Result<String> {
+fn read_ends(path: &Path, max: f64) -> std::io::Result<String> {
     let mut file = File::open(path)?;
     let size = file.metadata()?.len() as usize;
-    let half = if size > max { max / 2 } else { size };
+    let half = if size as f64 > max {
+        (max / 2.0).floor()
+    } else {
+        size as f64
+    };
+    if half < 0.0 {
+        return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    }
+    let half = half as usize;
     let mut read_at = |position: usize| -> std::io::Result<String> {
         let mut buffer = vec![0u8; half];
         file.seek(SeekFrom::Start(position as u64))?;
@@ -98,7 +106,7 @@ fn read_ends(path: &Path, max: usize) -> std::io::Result<String> {
         }
         Ok(String::from_utf8_lossy(&buffer[..filled]).into_owned())
     };
-    if size <= max {
+    if size as f64 <= max {
         return read_at(0);
     }
     let head = read_at(0)?;
@@ -128,13 +136,14 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     let timeout_s = args
         .timeout_s
         .map_or(ctx.timeout_s, |seconds| seconds as f64);
-    let dir = nearest_existing_directory(&ctx.cwd.borrow());
+    let dir = nearest_existing_directory(&ctx.cwd);
     let output_path = ctx
         .session_dir
         .join("outputs")
         .join(format!("t{:03}_c{}.txt", ctx.turn, ctx.call));
     let cwd_file = ctx.session_dir.join("cwd");
     let failed = |content: String, seconds: f64, path: &Path| BashOutcome {
+        cwd: dir.clone(),
         content,
         fatal: None,
         exit: None,
@@ -189,7 +198,6 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     let mut child = match spawned {
         Ok(child) => child,
         Err(error) => {
-            *ctx.cwd.borrow_mut() = dir;
             return failed(
                 spawn_error_text(&error),
                 seconds_since(started),
@@ -229,7 +237,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             .map(|text| js_trim(&text).to_string())
             .filter(|text| !text.is_empty())
     };
-    *ctx.cwd.borrow_mut() = tracked.map_or(dir, PathBuf::from);
+    let cwd = tracked.map_or(dir, PathBuf::from);
     let mut output_text = read_ends(&output_path, ctx.max_chars).unwrap_or_default();
     if !output_text.is_empty() && !output_text.ends_with('\n') {
         output_text.push('\n');
@@ -241,6 +249,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         format!("[exit {exit}, {}s]", js_number(seconds))
     };
     BashOutcome {
+        cwd,
         content: output_text + &tail,
         fatal: None,
         exit: Some(exit),
