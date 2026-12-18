@@ -1,0 +1,129 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { Step } from "./fake-server";
+import { createHarness } from "./harness";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const NO_KEY = "error: no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY\n";
+const cargoBin = join(process.env.CARGO_HOME || join(homedir(), ".cargo"), "bin");
+
+const listing = (dir: string) => (existsSync(dir) ? readdirSync(dir).sort().join("\n") : "");
+
+function sections(readme: string, wanted: string) {
+  const out: string[] = [];
+  let inside = false;
+  let fence: string[] | undefined;
+  for (const line of readme.split("\n")) {
+    if (fence) {
+      if (line.startsWith("```")) {
+        out.push(fence.join("\n"));
+        fence = undefined;
+      } else fence.push(line);
+      continue;
+    }
+    const heading = /^#{1,6}\s+(.*?)\s*$/.exec(line);
+    if (heading) inside = heading[1] === wanted;
+    else if (inside && /^```(?:sh|bash)\s*$/.test(line)) fence = [];
+  }
+  return out;
+}
+
+let clone = "";
+let scratch = "";
+let readme = "";
+let build: string[] = [];
+let install: string[] = [];
+let installed = "";
+let cargoBefore = "";
+const failures: string[] = [];
+
+function runBlock(block: string, label: string, cwd: string) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_")));
+  const r = spawnSync("sh", ["-c", `set -e\n${block}`], { cwd, env, encoding: "utf8", timeout: 570000, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) failures.push(`${label} failed (${r.status}): ${(r.stderr || "").slice(-600)}`);
+  return r.status === 0;
+}
+
+beforeAll(() => {
+  cargoBefore = listing(cargoBin);
+  scratch = mkdtempSync(join(tmpdir(), "mizero-readme-"));
+  clone = join(scratch, "clone");
+  installed = join(scratch, "installed");
+  mkdirSync(installed);
+  execFileSync("git", ["clone", "--quiet", repo, clone], { stdio: "pipe" });
+  readme = readFileSync(join(clone, "README.md"), "utf8");
+  build = sections(readme, "Build");
+  install = sections(readme, "Install");
+  if (!build.length || !install.length) return;
+  for (const [i, block] of build.entries()) if (!runBlock(block, `Build block ${i + 1}`, clone)) return;
+  for (const [i, block] of install.entries()) {
+    const rooted = block.replace(/--root\s+\S+/g, `--root '${installed}'`);
+    if (!runBlock(rooted, `Install block ${i + 1}`, clone)) return;
+  }
+}, 590000);
+
+afterAll(() => {
+  if (scratch) rmSync(scratch, { recursive: true, force: true });
+});
+
+const binary = () => join(installed, "bin", "mizero");
+
+describe("the README alone builds, installs and runs", () => {
+  test("the README has fenced sh commands under Build and Install", () => {
+    expect(build.length).toBeGreaterThan(0);
+    expect(install.length).toBeGreaterThan(0);
+    expect(build.join("\n")).toContain("cargo build --release");
+    expect(install.join("\n")).toMatch(/cargo install --path \. --root \S+/);
+  });
+
+  test("every Build and Install command ran verbatim, and ~/.cargo/bin is untouched", () => {
+    expect(build.length + install.length).toBeGreaterThan(1);
+    expect(existsSync(binary())).toBe(true);
+    expect(failures).toEqual([]);
+    expect(listing(cargoBin)).toBe(cargoBefore);
+  });
+
+  test("the installed mizero --version prints 0.1.0", () => {
+    expect(existsSync(binary())).toBe(true);
+    const r = spawnSync(binary(), ["--version"], { encoding: "utf8" });
+    expect({ stdout: r.stdout, status: r.status }).toEqual({ stdout: "0.1.0\n", status: 0 });
+  });
+
+  test("mizero -p hi prints the scripted answer with a throwaway HOME and the fake server", async () => {
+    const script: Step[] = [{ text: "Hello from the fake server." }];
+    const h = await createHarness(script);
+    try {
+      const r = await h.run(["-p", "hi"], { bin: binary(), timeoutMs: 20000 });
+      expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({ stdout: "Hello from the fake server.\n", stderr: "", status: 0 });
+      expect(h.server.requests).toHaveLength(1);
+    } finally {
+      await h.cleanup(join(repo, ".ril", "evidence", "S14", process.env.EVIDENCE_VERSION || "local", "T8", "answer"));
+    }
+  }, 40000);
+
+  test("with no key it prints the no-key line and exits 1", async () => {
+    const h = await createHarness([]);
+    try {
+      writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url }));
+      const wrapper = join(h.root, "no-key.sh");
+      writeFileSync(wrapper, `#!/bin/sh\nunset MIZERO_API_KEY\nexec '${binary()}' "$@"\n`);
+      chmodSync(wrapper, 0o755);
+      const r = await h.run(["-p", "hi"], { bin: wrapper, timeoutMs: 20000 });
+      expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({ stdout: "", stderr: NO_KEY, status: 1 });
+      expect(h.server.requests).toHaveLength(0);
+    } finally {
+      await h.cleanup(join(repo, ".ril", "evidence", "S14", process.env.EVIDENCE_VERSION || "local", "T8", "no-key"));
+    }
+  }, 40000);
+
+  test("the README names Rust and cargo and says Node is only for the test suite", () => {
+    expect(readme).toMatch(/\bRust\b/);
+    expect(readme).toMatch(/\bcargo\b/);
+    expect(readme).toMatch(/Node[^\n]*\bonly\b[^\n]*(?:test|verify)|\bonly\b[^\n]*Node[^\n]*(?:test|verify)/i);
+    expect(readme).toContain("npm run verify");
+  });
+});
