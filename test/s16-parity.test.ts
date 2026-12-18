@@ -117,6 +117,7 @@ async function againstRoutes(
       const files = {
         meta: readFileSync(join(sessionDir, "meta.json"), "utf8"),
         journal: s.rawJournal(),
+        status: (JSON.parse(readFileSync(join(sessionDir, "transcript.json"), "utf8")) as { content: string }[]).at(-1)!.content,
         system: log.length ? JSON.parse(log[0]!.body).messages?.[0]?.content ?? "" : "",
       };
       return { result: { stdout: r.stdout, stderr: r.stderr, status: r.status }, log, files, canary: h.canary };
@@ -463,4 +464,69 @@ describe("headless parity with the TypeScript build", () => {
       status: 1,
     });
   });
+
+  test.each([
+    ["?x=1", "/v1/chat/completions?x=1"],
+    ["../w/chat", "/v1/w/chat"],
+    ["/v1/next?u=http://x/y", "/v1/next?u=http://x/y"],
+    ["HTTP://127.0.0.1:{port}/v1/up", "/v1/up"],
+    ["mailto:x@y", "/v1/chat/completions"],
+  ])("20: a 307 Location of %s resolves as fetch resolves it", async (location, landed) => {
+    let first = true;
+    const seen = await againstRoutes(`location-${landed.replace(/\W/g, "_")}`, (req, _body, res) => {
+      if (first) {
+        first = false;
+        res.writeHead(307, { location: location.replace("{port}", String(req.socket.localPort)) });
+        res.end();
+      } else {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(okStream());
+      }
+    });
+    const network = location.startsWith("mailto:");
+    expect(seen.result).toEqual({ stdout: "ok\n", stderr: network ? "retry 1 in <1s\n" : "", status: 0 });
+    expect(seen.log.map((x) => [x.method, x.url, x.authorization === `Bearer ${seen.canary}`])).toEqual([
+      ["POST", "/v1/chat/completions", true],
+      ["POST", landed, true],
+    ]);
+  });
+
+  test("21: values below 1e-5 print as plain decimals in the request, the journal, meta and the status note", async () => {
+    const stream = okStream().replace("data: [DONE]", 'data: {"choices":[],"usage":{"prompt_tokens":0.000002,"completion_tokens":2.5e-6}}\n\ndata: [DONE]');
+    const seen = await againstRoutes(
+      "tiny-numbers",
+      (_req, _body, res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(stream);
+      },
+      "/v1",
+      (h, url) => writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: url, apiKey: h.canary, cacheControl: false, maxOutputTokens: 0.000001 })),
+    );
+    expect(seen.result).toEqual({ stdout: "ok\n", stderr: "", status: 0 });
+    expect(seen.log[0]!.body).toContain('"max_tokens":0.000001,');
+    const rows = seen.files.journal.map((l) => l.replace(/^\{"t":"[^"]+",/, "{"));
+    expect(rows).toContain('{"type":"usage","input":0.000002,"output":0.0000025}');
+    expect(seen.files.meta).toContain('"inputTokens": 0.000002,');
+    expect(seen.files.meta).toContain('"outputTokens": 0.0000025,');
+    expect(seen.files.status.replace(/ · \d+s$/, "")).toBe("[mizero] turn 1 · context 0.000002/400k · in 0.000002 out 0.0000025");
+  });
+
+  test("22: a 400 body with a dotted capital I between context and length is an overflow", async () => {
+    const r = await againstRaw("dotted-i-error-body", () => ({ status: 400, type: "application/json", body: Buffer.from("context\u0130length") }));
+    expect(r).toEqual({
+      stdout: "",
+      stderr: "error: the conversation is too long for the model; start a new run with a shorter prompt\n",
+      status: 1,
+    });
+  });
+
+  test("23: an environment variable whose name is not UTF-8 is dropped from the child", () =>
+    scenario("env-name-bytes", [bash("c1", "env | grep -a '=v$'"), ok()], async (h, s) => {
+      const path = join(h.root, "name-wrapper.sh");
+      writeFileSync(path, `#!/bin/sh\nexec env "$(printf 'N\\377')=v" '${process.env.MIZERO_BIN}' "$@"\n`);
+      chmodSync(path, 0o755);
+      const r = await h.run(["-p", "x"], { bin: path, timeoutMs: 15000 });
+      expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({ stdout: "ok\n", stderr: "$ env | grep -a '=v$'\n", status: 0 });
+      expect(s.transcript()[2].content.replace(/\[exit 1, \d+(?:\.\d)?s\]$/, "[exit 1, <s>]")).toBe("[exit 1, <s>]");
+    }));
 });

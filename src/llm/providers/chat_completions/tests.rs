@@ -434,6 +434,8 @@ fn the_overflow_separator_is_one_javascript_dot() {
         "context\u{85}length",
         "context\u{a0}length",
         "contextélength",
+        "contextİlength",
+        "CONTEXT\u{130}LENGTH",
     ] {
         assert_eq!(kind(yes), ErrorKind::Overflow, "{yes:?}");
     }

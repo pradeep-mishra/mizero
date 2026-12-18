@@ -120,3 +120,18 @@ fn whole_floats_print_in_full_up_to_the_javascript_limit() {
         assert_eq!(js_number(value).to_string(), text, "{value}");
     }
 }
+
+#[test]
+fn small_values_print_as_plain_decimals_down_to_one_millionth() {
+    let expected = [
+        (1e-6, "0.000001"),
+        (2e-6, "0.000002"),
+        (2.5e-6, "0.0000025"),
+        (1.5e-6, "0.0000015"),
+        (9.9e-6, "0.0000099"),
+        (1e-7, "1e-7"),
+    ];
+    for (value, text) in expected {
+        assert_eq!(js_number(value).to_string(), text, "{value}");
+    }
+}

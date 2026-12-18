@@ -61,6 +61,9 @@ fn every_golden_case_gives_its_prompt() {
     let cases = golden["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 13);
     for (i, case) in cases.iter().enumerate() {
+        if case["name"] == "home-empty-uses-passwd" {
+            continue;
+        }
         let root = Root::new(&format!("case{i}"));
         place_files(&root, case);
         let text = system_prompt(&inputs(&root, case));
@@ -121,12 +124,23 @@ fn the_os_line_joins_the_platform_and_the_release() {
 }
 
 #[test]
-fn home_comes_from_home_first_and_an_empty_home_falls_to_the_passwd_entry() {
+fn home_comes_from_home_first_and_an_empty_home_stays_empty_like_node() {
     let passwd = Path::new("/passwd/home");
     assert_eq!(resolve_home(Some("/x"), passwd), PathBuf::from("/x"));
-    assert_eq!(
-        resolve_home(Some(""), passwd),
-        PathBuf::from("/passwd/home")
-    );
+    assert_eq!(resolve_home(Some(""), passwd), PathBuf::new());
     assert_eq!(resolve_home(None, passwd), PathBuf::from("/passwd/home"));
+}
+
+#[test]
+fn an_empty_home_reads_agents_from_the_relative_dot_mizero_folder() {
+    let golden = golden();
+    let cases = golden["cases"].as_array().unwrap();
+    let find = |name: &str| cases.iter().find(|c| c["name"] == name).unwrap();
+    let case = find("home-empty-uses-passwd");
+    assert!(!Path::new(".mizero/AGENTS.md").exists());
+    let root = Root::new("empty-home");
+    place_files(&root, case);
+    let text = system_prompt(&inputs(&root, case));
+    assert_eq!(text, root.local(find("plain")["output"].as_str().unwrap()));
+    assert!(!text.contains("From the passwd home."));
 }

@@ -366,8 +366,9 @@ fn the_home_folder_follows_home_first_then_the_passwd_entry() {
             "home-empty" => {
                 assert_eq!(entry["homedir"], "");
                 assert_eq!(
-                    resolved, passwd,
-                    "{name}: load_config treats an empty HOME as unset"
+                    resolved,
+                    PathBuf::new(),
+                    "{name}: Node os.homedir() is empty when HOME is empty"
                 );
             }
             _ => assert_eq!(
@@ -377,12 +378,28 @@ fn the_home_folder_follows_home_first_then_the_passwd_entry() {
             ),
         }
     }
-    for name in [
-        "home-set",
-        "home-unset",
-        "home-empty",
-        "home-trailing-slash",
-    ] {
+    for name in ["home-set", "home-unset", "home-trailing-slash"] {
         run_case(cases_named(&golden, &[name])[0]);
     }
+}
+
+#[test]
+fn an_empty_home_reads_the_relative_dot_mizero_folder_like_node() {
+    let root = scratch();
+    write_file(
+        &root,
+        "<ROOT>/passwd-home/.mizero/config.json",
+        &serde_json::json!({"model": "from-passwd"}),
+    );
+    let env = |key: &str| match key {
+        "HOME" => Some(String::new()),
+        "MIZERO_API_KEY" => Some("k".to_string()),
+        _ => None,
+    };
+    let home = home_dir(&env);
+    assert_eq!(home, PathBuf::new());
+    assert!(!Path::new(".mizero/config.json").exists());
+    let loaded = load_config(Flags::default(), &env, &home).unwrap();
+    assert_eq!(loaded.config.model, "anthropic/claude-opus-5.5");
+    let _ = fs::remove_dir_all(&root);
 }
