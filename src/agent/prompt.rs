@@ -42,7 +42,7 @@ pub fn current_inputs(cwd: &Path, model: &str, transcript_path: &Path) -> Prompt
         platform: platform_name(std::env::consts::OS).to_string(),
         release: sys::os_release(),
         date: format!("{:04}-{:02}-{:02}", today.year, today.month, today.day),
-        home_env: std::env::var("HOME").ok(),
+        home_env: crate::config::env_text("HOME"),
         passwd_home: std::env::home_dir().unwrap_or_default(),
     }
 }

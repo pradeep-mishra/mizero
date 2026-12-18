@@ -1,15 +1,40 @@
 use serde_json::{Number, Value};
 
-const WHOLE_LIMIT: f64 = 9007199254740992.0;
+const WHOLE_LIMIT: f64 = 1e21;
 
 pub fn js_number(value: f64) -> Value {
     if value.fract() == 0.0 && value.abs() < WHOLE_LIMIT {
-        return Value::from(value as i64);
+        let digits = if value == 0.0 {
+            "0".to_string()
+        } else {
+            format!("{value}")
+        };
+        return digits.parse().map_or(Value::Null, Value::Number);
     }
     Number::from_f64(value).map_or(Value::Null, Value::Number)
 }
 
+pub fn normalize_numbers(value: &Value) -> Value {
+    match value {
+        Value::Number(number) => number.as_f64().map_or(Value::Null, js_number),
+        Value::Array(items) => Value::Array(items.iter().map(normalize_numbers).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, item)| (key.clone(), normalize_numbers(item)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 pub fn to_fixed_1(value: f64) -> String {
+    if !value.is_finite() {
+        return match value {
+            v if v.is_nan() => "NaN".to_string(),
+            v if v > 0.0 => "Infinity".to_string(),
+            _ => "-Infinity".to_string(),
+        };
+    }
     let sign = if value < 0.0 { "-" } else { "" };
     let exact = format!("{:.40}", value.abs());
     let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));

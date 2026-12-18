@@ -1,4 +1,4 @@
-use crate::nodecompat::normalize_path;
+use crate::nodecompat::{js_number_text, normalize_path};
 use serde_json::{Map, Value};
 use std::fmt;
 use std::fs;
@@ -51,7 +51,7 @@ pub struct Config {
     pub context_window: Value,
     pub max_output_tokens: Value,
     pub bash_timeout_s: Value,
-    pub tool_output_max_chars: u64,
+    pub tool_output_max_chars: Value,
     pub cache_control: bool,
 }
 
@@ -66,6 +66,10 @@ pub struct Loaded {
     pub config: Config,
     pub key_var: Option<String>,
     pub auth: Arc<dyn Fn() -> Result<String, ConfigError> + Send + Sync>,
+}
+
+pub fn env_text(name: &str) -> Option<String> {
+    std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }
 
 pub fn home_dir(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
@@ -98,10 +102,6 @@ fn text(file: &Map<String, Value>, key: &str, default: &str) -> String {
         Some(other) => other.to_string(),
         None => default.to_string(),
     }
-}
-
-fn number(file: &Map<String, Value>, key: &str, default: u64) -> u64 {
-    file.get(key).and_then(Value::as_u64).unwrap_or(default)
 }
 
 fn number_setting(file: &Map<String, Value>, key: &str, default: u64) -> Value {
@@ -141,6 +141,9 @@ pub fn load_config(
     };
     let model = match &model_value {
         Value::String(text) => text.clone(),
+        Value::Number(number) => number
+            .as_f64()
+            .map_or_else(|| "null".to_string(), js_number_text),
         other => other.to_string(),
     };
     if !PROVIDER_IDS.contains(&provider.as_str()) {
@@ -159,7 +162,7 @@ pub fn load_config(
         context_window: number_setting(&file, "contextWindow", 400000),
         max_output_tokens: number_setting(&file, "maxOutputTokens", 32000),
         bash_timeout_s: number_setting(&file, "bashTimeoutS", 120),
-        tool_output_max_chars: number(&file, "toolOutputMaxChars", 30000),
+        tool_output_max_chars: number_setting(&file, "toolOutputMaxChars", 30000),
         cache_control,
     };
     let api_key = file.get("apiKey").and_then(Value::as_str);

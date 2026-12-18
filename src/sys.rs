@@ -21,7 +21,24 @@ struct Tm {
     padding: [u64; 8],
 }
 
+#[cfg(target_os = "macos")]
+const UTS_FIELD: usize = 256;
+#[cfg(target_os = "linux")]
+const UTS_FIELD: usize = 65;
+
+#[repr(C)]
+struct Utsname {
+    sysname: [u8; UTS_FIELD],
+    nodename: [u8; UTS_FIELD],
+    release: [u8; UTS_FIELD],
+    version: [u8; UTS_FIELD],
+    machine: [u8; UTS_FIELD],
+    #[cfg(target_os = "linux")]
+    domainname: [u8; UTS_FIELD],
+}
+
 unsafe extern "C" {
+    fn uname(out: *mut Utsname) -> i32;
     fn killpg(process_group: i32, signal: i32) -> i32;
     fn setsid() -> i32;
     fn localtime_r(seconds: *const i64, out: *mut Tm) -> *mut Tm;
@@ -84,11 +101,24 @@ pub fn local_time(unix_seconds: i64) -> LocalTime {
 }
 
 pub fn os_release() -> String {
-    Command::new("uname")
-        .arg("-r")
-        .output()
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-        .unwrap_or_default()
+    let mut out = Utsname {
+        sysname: [0; UTS_FIELD],
+        nodename: [0; UTS_FIELD],
+        release: [0; UTS_FIELD],
+        version: [0; UTS_FIELD],
+        machine: [0; UTS_FIELD],
+        #[cfg(target_os = "linux")]
+        domainname: [0; UTS_FIELD],
+    };
+    if unsafe { uname(&mut out) } != 0 {
+        return String::new();
+    }
+    let length = out
+        .release
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(UTS_FIELD);
+    String::from_utf8_lossy(&out.release[..length]).into_owned()
 }
 
 #[cfg(target_os = "macos")]

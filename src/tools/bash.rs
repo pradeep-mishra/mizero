@@ -1,10 +1,10 @@
 use crate::jsnum::js_number;
-use crate::nodecompat::js_trim;
+use crate::nodecompat::{js_trim, node_error, node_spawn_error};
 use crate::sys;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -42,51 +42,8 @@ pub struct BashOutcome {
     pub path: PathBuf,
 }
 
-fn infinite_numbers_as_null(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    let mut in_string = false;
-    while let Some(character) = chars.next() {
-        if in_string {
-            out.push(character);
-            match character {
-                '\\' => out.extend(chars.next()),
-                '"' => in_string = false,
-                _ => {}
-            }
-        } else if character == '"' {
-            in_string = true;
-            out.push(character);
-        } else if character == '-' || character.is_ascii_digit() {
-            let mut token = String::from(character);
-            while let Some(next) =
-                chars.next_if(|next| "+-.eE".contains(*next) || next.is_ascii_digit())
-            {
-                token.push(next);
-            }
-            match token.parse::<f64>() {
-                Ok(number) if number.is_infinite() => out.push_str("null"),
-                _ => out.push_str(&token),
-            }
-        } else {
-            out.push(character);
-        }
-    }
-    out
-}
-
-fn parse_arguments_json(text: &str) -> Option<Value> {
-    match serde_json::from_str(text) {
-        Ok(parsed) => Some(parsed),
-        Err(error) if error.to_string().starts_with("number out of range") => {
-            serde_json::from_str(&infinite_numbers_as_null(text)).ok()
-        }
-        Err(_) => None,
-    }
-}
-
 pub fn parse_bash_args(text: &str) -> Result<BashArgs, String> {
-    let Some(parsed) = parse_arguments_json(text) else {
+    let Ok(parsed) = serde_json::from_str::<Value>(text) else {
         return Err("error: arguments are not valid JSON".to_string());
     };
     let command = match parsed.get("command").and_then(Value::as_str) {
@@ -163,29 +120,8 @@ fn exit_label(status: std::process::ExitStatus) -> String {
     }
 }
 
-fn node_open_error(error: &std::io::Error, path: &Path) -> String {
-    let named = match error.raw_os_error() {
-        Some(2) => Some(("ENOENT", "no such file or directory")),
-        Some(13) => Some(("EACCES", "permission denied")),
-        Some(17) => Some(("EEXIST", "file already exists")),
-        Some(20) => Some(("ENOTDIR", "not a directory")),
-        Some(21) => Some(("EISDIR", "illegal operation on a directory")),
-        Some(24) => Some(("EMFILE", "too many open files")),
-        Some(28) => Some(("ENOSPC", "no space left on device")),
-        Some(30) => Some(("EROFS", "read-only file system")),
-        _ => None,
-    };
-    match named {
-        Some((code, meaning)) => format!("{code}: {meaning}, open '{}'", path.display()),
-        None => error.to_string(),
-    }
-}
-
 fn spawn_error_text(error: &std::io::Error) -> String {
-    match error.kind() {
-        ErrorKind::NotFound => "error: spawn bash ENOENT".to_string(),
-        _ => format!("error: {error}"),
-    }
+    format!("error: {}", node_spawn_error(error))
 }
 
 pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
@@ -212,7 +148,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         Ok(files) => files,
         Err(error) => {
             return BashOutcome {
-                fatal: Some(node_open_error(&error, &output_path)),
+                fatal: Some(node_error(error, "open", &[&output_path]).to_string()),
                 ..failed(String::new(), 0.0, &output_path)
             };
         }
@@ -227,7 +163,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         .current_dir(&dir)
         .env_clear();
     for (name, value) in &ctx.parent_env {
-        if name != "MIZERO_API_KEY" && (ctx.key_var.is_empty() || *name != ctx.key_var) {
+        if name != "MIZERO_API_KEY" {
             command.env(name, value);
         }
     }
@@ -242,6 +178,9 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         .stdin(Stdio::null())
         .stdout(Stdio::from(output.0))
         .stderr(Stdio::from(output.1));
+    if !ctx.key_var.is_empty() {
+        command.env_remove(&ctx.key_var);
+    }
     sys::spawn_in_new_session(&mut command);
     let started = (ctx.clock)();
     let spawned = command.spawn();

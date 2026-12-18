@@ -10,6 +10,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_REDIRECTS: usize = 20;
 const READ_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_RETRY_AFTER_SECONDS: f64 = 30.0;
 
@@ -145,7 +146,7 @@ fn mentions_overflow(body: &str) -> bool {
     }
     lower.match_indices("context").any(|(at, _)| {
         let mut rest = lower[at + "context".len()..].chars();
-        matches!(rest.next(), Some(separator) if !"\n\r\u{2028}\u{2029}".contains(separator))
+        matches!(rest.next(), Some(separator) if separator.len_utf16() == 1 && !"\n\r\u{2028}\u{2029}".contains(separator))
             && rest.as_str().starts_with("length")
     })
 }
@@ -187,6 +188,7 @@ pub fn classify_body_error() -> ProviderError {
 
 #[derive(Clone, Debug, PartialEq)]
 enum CallKey {
+    Number(f64),
     Index(String),
     Id(String),
     Missing,
@@ -286,7 +288,9 @@ impl ChunkMerger {
     fn merge_tool_delta(&mut self, tool_delta: &Value) {
         let id = tool_delta.get("id").and_then(Value::as_str);
         let key = match (tool_delta.get("index").filter(|index| !index.is_null()), id) {
-            (Some(index), _) => CallKey::Index(index.to_string()),
+            (Some(index), _) => index
+                .as_f64()
+                .map_or_else(|| CallKey::Index(index.to_string()), CallKey::Number),
             (None, Some(id)) => CallKey::Id(id.to_string()),
             (None, None) => CallKey::Missing,
         };
@@ -413,6 +417,72 @@ fn deliver(
     }
 }
 
+fn origin_of(url: &str) -> &str {
+    let after_scheme = url.find("://").map_or(0, |at| at + 3);
+    let end = url[after_scheme..]
+        .find('/')
+        .map_or(url.len(), |at| after_scheme + at);
+    &url[..end]
+}
+
+fn resolve_location(base: &str, location: &str) -> String {
+    if location.contains("://") {
+        return location.to_string();
+    }
+    let origin = origin_of(base);
+    if let Some(rest) = location.strip_prefix("//") {
+        let scheme = &origin[..origin.find("://").map_or(0, |at| at + 1)];
+        return format!("{scheme}//{rest}");
+    }
+    if location.starts_with('/') {
+        return format!("{origin}{location}");
+    }
+    let directory = base[origin.len()..]
+        .rsplit_once('/')
+        .map_or("", |(head, _)| head);
+    format!("{origin}{directory}/{location}")
+}
+
+fn follow_redirects(
+    agent: &ureq::Agent,
+    first_url: String,
+    authorization: &str,
+    body: &str,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    let mut url = first_url;
+    let mut posting = true;
+    let mut same_origin = true;
+    for _ in 0..=MAX_REDIRECTS {
+        let response = if posting {
+            let mut request = agent.post(&url).header("content-type", "application/json");
+            if same_origin {
+                request = request.header("authorization", authorization);
+            }
+            request.send(body)?
+        } else {
+            let mut request = agent.get(&url);
+            if same_origin {
+                request = request.header("authorization", authorization);
+            }
+            request.call()?
+        };
+        let code = response.status().as_u16();
+        let location = response
+            .headers()
+            .get("location")
+            .and_then(|value| value.to_str().ok());
+        let Some(location) = location.filter(|_| matches!(code, 301 | 302 | 303 | 307 | 308))
+        else {
+            return Ok(response);
+        };
+        let next = resolve_location(&url, location);
+        same_origin = same_origin && origin_of(&next) == origin_of(&url);
+        posting = posting && matches!(code, 307 | 308);
+        url = next;
+    }
+    Err(ureq::Error::TooManyRedirects)
+}
+
 fn call_model(
     base_url: &str,
     authorization: &str,
@@ -422,17 +492,15 @@ fn call_model(
 ) {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
         .proxy(None)
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_recv_response(Some(READ_TIMEOUT))
         .build();
     let agent: ureq::Agent = config.into();
-    let response = agent
-        .post(format!("{base_url}/chat/completions"))
-        .header("authorization", authorization)
-        .header("content-type", "application/json")
-        .send(body);
-    let response = match response {
+    let first_url = format!("{base_url}/chat/completions");
+    let response = match follow_redirects(&agent, first_url, authorization, &body) {
         Ok(response) => response,
         Err(_) => {
             if !request.abort.load(Ordering::SeqCst) {
@@ -448,7 +516,12 @@ fn call_model(
             .get("retry-after")
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
-        let bytes = response.into_body().read_to_vec().unwrap_or_default();
+        let bytes = response
+            .into_body()
+            .with_config()
+            .limit(u64::MAX)
+            .read_to_vec()
+            .unwrap_or_default();
         let text = String::from_utf8_lossy(&bytes);
         let _ = sender.send(Err(classify(status, &text, header.as_deref())));
         return;

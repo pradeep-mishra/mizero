@@ -1,12 +1,13 @@
 use crate::agent::events::AgentEvent;
 use crate::agent::prompt::{current_inputs, system_prompt};
-use crate::agent::turn_loop::{AgentError, Session, submit};
-use crate::config::{Flags, home_dir, load_config};
+use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
+use crate::config::{Flags, env_text, home_dir, load_config};
 use crate::llm::providers::chat_completions::ChatCompletions;
 use crate::session::journal::journal;
 use crate::session::store::create_session;
 use serde_json::{Map, Value, json};
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -36,21 +37,21 @@ fn print_event(event: &AgentEvent, json: bool) {
 }
 
 fn setup(model: Option<String>) -> Result<Session, String> {
-    let env = |name: &str| std::env::var(name).ok();
+    let home = home_dir(&env_text);
     let loaded = load_config(
         Flags {
             model,
             ..Flags::default()
         },
-        &env,
-        &home_dir(&env),
+        &env_text,
+        &home,
     )
     .map_err(|error| error.to_string())?;
     (loaded.auth)().map_err(|error| error.to_string())?;
     let config = loaded.config;
-    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
-    let (dir, meta) = create_session(&cwd.display().to_string(), &config.model_value)
-        .map_err(|error| error.to_string())?;
+    let (dir, meta) =
+        create_session(&home, &config.model_value).map_err(|error| error.to_string())?;
+    let cwd = PathBuf::from(&meta.cwd);
     journal(
         &dir,
         "start",
@@ -78,7 +79,11 @@ fn setup(model: Option<String>) -> Result<Session, String> {
         cwd,
         turn: 0,
         timeout_s: config.bash_timeout_s.as_f64().unwrap_or(0.0),
-        max_chars: config.tool_output_max_chars as usize,
+        max_chars: config
+            .tool_output_max_chars
+            .as_f64()
+            .unwrap_or(0.0)
+            .max(0.0) as usize,
         key_var: loaded.key_var,
         meta,
     })
@@ -155,7 +160,7 @@ pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
             ABORTED_EXIT
         }
         Err(AgentError::Provider(error)) => {
-            let message = AgentError::Provider(error.clone()).to_string();
+            let message = error_message(&error);
             report_failure(
                 Some(&session.dir),
                 error.kind.as_str(),

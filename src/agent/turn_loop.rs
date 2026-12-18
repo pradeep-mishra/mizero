@@ -1,6 +1,6 @@
 use crate::agent::events::AgentEvent;
 use crate::agent::status::{StatusInput, status_line};
-use crate::jsnum::js_number;
+use crate::jsnum::{js_number, normalize_numbers};
 use crate::llm::retry::{EMPTY_TRIES, MAX_TRIES, RetryError, RetryInfo, random_jitter, with_retry};
 use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
@@ -125,11 +125,11 @@ fn ask(
         json!({ "turn": session.turn, "messages": session.messages.len(), "tools": 1 }),
     );
     let receiver = session.provider.stream(Request {
-        model: session.model.clone(),
+        model: normalize_numbers(&session.model),
         system: session.system.clone(),
         messages: session.messages.clone(),
         tools: vec![bash_spec()],
-        max_output_tokens: session.max_output_tokens.clone(),
+        max_output_tokens: normalize_numbers(&session.max_output_tokens),
         abort: Arc::clone(abort),
     });
     let mut answer = Answer {
@@ -213,7 +213,7 @@ fn run_tool(
     call: &mut u32,
     emit: &dyn Fn(AgentEvent),
     approve: Option<&dyn Fn(&str) -> bool>,
-) -> Result<BashOutcome, AgentError> {
+) -> Result<(String, BashOutcome), AgentError> {
     let parsed = parse_bash_args(&tool_call.arguments);
     let (description, command) = match &parsed {
         Ok(args) => (args.description.clone(), args.command.clone()),
@@ -225,17 +225,18 @@ fn run_tool(
         command: command.clone(),
     });
     if tool_call.name != "bash" {
-        return Ok(note(format!("error: unknown tool {}", tool_call.name)));
+        let unknown = note(format!("error: unknown tool {}", tool_call.name));
+        return Ok((command, unknown));
     }
     let args: BashArgs = match parsed {
         Ok(args) => args,
         Err(message) => {
             *call += 1;
-            return Ok(note(message));
+            return Ok((command, note(message)));
         }
     };
     if approve.is_some_and(|approve| !approve(&command)) {
-        return Ok(note("[refused by user]".to_string()));
+        return Ok((command, note("[refused by user]".to_string())));
     }
     *call += 1;
     let ctx = BashCtx {
@@ -260,7 +261,7 @@ fn run_tool(
     session.cwd = ctx.cwd.into_inner();
     match outcome.fatal {
         Some(message) => Err(AgentError::Io(message)),
-        None => Ok(outcome),
+        None => Ok((command, outcome)),
     }
 }
 
@@ -330,11 +331,8 @@ fn submit_turns(
         save_transcript_and_meta(session)?;
         let mut call = 0;
         for tool_call in &answer.tool_calls {
-            let outcome = run_tool(session, tool_call, &mut call, emit, approve)?;
+            let (command, outcome) = run_tool(session, tool_call, &mut call, emit, approve)?;
             session.meta.tracked_cwd = session.cwd.display().to_string();
-            let command = parse_bash_args(&tool_call.arguments)
-                .map(|args| args.command)
-                .unwrap_or_default();
             journal(
                 &session.dir,
                 "tool",

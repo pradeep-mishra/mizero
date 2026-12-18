@@ -1,3 +1,4 @@
+use crate::jsnum::normalize_numbers;
 use serde_json::{Map, Value};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -41,7 +42,11 @@ pub fn journal(dir: &Path, kind: &str, fields: Value) {
     line.insert("t".into(), iso_time(now_ms()).into());
     line.insert("type".into(), kind.into());
     if let Value::Object(extra) = fields {
-        line.extend(extra);
+        line.extend(
+            extra
+                .into_iter()
+                .map(|(key, value)| (key, normalize_numbers(&value))),
+        );
     }
     let mut text = Value::Object(line).to_string();
     text.push('\n');

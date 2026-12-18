@@ -1,7 +1,13 @@
 use std::ffi::OsStr;
+use std::fs;
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
-pub fn is_js_whitespace(character: char) -> bool {
+const EAGAIN: i32 = if cfg!(target_os = "macos") { 35 } else { 11 };
+const ENAMETOOLONG: i32 = if cfg!(target_os = "macos") { 63 } else { 36 };
+const ELOOP: i32 = if cfg!(target_os = "macos") { 62 } else { 40 };
+
+fn is_js_whitespace(character: char) -> bool {
     character != '\u{85}' && (character.is_whitespace() || character == '\u{feff}')
 }
 
@@ -28,4 +34,81 @@ pub fn normalize_path(path: &Path) -> PathBuf {
     let mut joined = PathBuf::from(if absolute { "/" } else { "" });
     joined.extend(parts);
     joined
+}
+
+fn errno_names(error: &io::Error) -> Option<(&'static str, &'static str)> {
+    Some(match error.raw_os_error()? {
+        1 => ("EPERM", "operation not permitted"),
+        2 => ("ENOENT", "no such file or directory"),
+        5 => ("EIO", "i/o error"),
+        7 => ("E2BIG", "argument list too long"),
+        8 => ("ENOEXEC", "exec format error"),
+        12 => ("ENOMEM", "not enough memory"),
+        13 => ("EACCES", "permission denied"),
+        17 => ("EEXIST", "file already exists"),
+        20 => ("ENOTDIR", "not a directory"),
+        21 => ("EISDIR", "illegal operation on a directory"),
+        22 => ("EINVAL", "invalid argument"),
+        24 => ("EMFILE", "too many open files"),
+        28 => ("ENOSPC", "no space left on device"),
+        30 => ("EROFS", "read-only file system"),
+        EAGAIN => ("EAGAIN", "resource temporarily unavailable"),
+        ENAMETOOLONG => ("ENAMETOOLONG", "name too long"),
+        ELOOP => ("ELOOP", "too many symbolic links encountered"),
+        _ => return None,
+    })
+}
+
+pub fn node_error(error: io::Error, syscall: &str, paths: &[&Path]) -> io::Error {
+    let Some((code, meaning)) = errno_names(&error) else {
+        return error;
+    };
+    let shown: Vec<String> = paths
+        .iter()
+        .map(|path| format!("'{}'", path.display()))
+        .collect();
+    io::Error::other(format!(
+        "{code}: {meaning}, {syscall} {}",
+        shown.join(" -> ")
+    ))
+}
+
+pub fn node_spawn_error(error: &io::Error) -> String {
+    match errno_names(error) {
+        Some((code, _)) => format!("spawn bash {code}"),
+        None => error.to_string(),
+    }
+}
+
+pub fn create_dir_all(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path).map_err(|error| {
+        let first_missing = path
+            .ancestors()
+            .take_while(|ancestor| !ancestor.exists())
+            .last()
+            .unwrap_or(path);
+        node_error(error, "mkdir", &[first_missing])
+    })
+}
+
+pub fn current_dir() -> io::Result<PathBuf> {
+    std::env::current_dir().map_err(|error| match errno_names(&error) {
+        Some((code, meaning)) => io::Error::other(format!(
+            "{code}: process.cwd failed with error {meaning}, the current working directory was likely removed without changing the working directory, uv_cwd"
+        )),
+        None => error,
+    })
+}
+
+pub fn js_number_text(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
+    }
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    format!("{value}")
 }
