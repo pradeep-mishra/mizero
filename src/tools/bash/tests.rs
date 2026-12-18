@@ -52,7 +52,7 @@ impl Scratch {
             cwd: RefCell::new(self.work.clone()),
             turn: 1,
             call: 1,
-            timeout_s: 120,
+            timeout_s: 120.0,
             max_chars,
             key_var: "MY_KEY_VAR".to_string(),
             parent_env,
@@ -71,7 +71,7 @@ impl Scratch {
             description: String::new(),
             timeout_s: None,
         };
-        (run_bash(args, &ctx), ctx)
+        (run_bash(args, &ctx).content, ctx)
     }
 }
 
@@ -169,6 +169,7 @@ fn cd_is_tracked_and_exports_are_not() {
             },
             &ctx,
         )
+        .content
     };
     call("export MIZERO_TEST_VAR=1; cd /tmp");
     assert_eq!(*ctx.cwd.borrow(), Path::new("/tmp"));
@@ -205,7 +206,8 @@ fn a_missing_cwd_falls_back_to_the_nearest_existing_parent() {
             timeout_s: None,
         },
         &ctx,
-    );
+    )
+    .content;
     assert_eq!(content, format!("{}\n[exit 0, 0s]", scratch.work.display()));
 }
 
@@ -220,8 +222,26 @@ fn a_missing_shell_reports_spawn_enoent() {
             timeout_s: None,
         },
         &ctx,
-    );
+    )
+    .content;
     assert_eq!(content, "error: spawn bash ENOENT");
+}
+
+#[test]
+fn a_fractional_context_timeout_kills_after_that_many_seconds() {
+    let scratch = Scratch::new("fraction-timeout");
+    let mut ctx = scratch.ctx(30000, 0, None);
+    ctx.timeout_s = 0.5;
+    let content = run_bash(
+        BashArgs {
+            command: "sleep 3".to_string(),
+            description: String::new(),
+            timeout_s: None,
+        },
+        &ctx,
+    )
+    .content;
+    assert_eq!(content, "[killed after 0.5s timeout]");
 }
 
 #[test]
@@ -235,7 +255,8 @@ fn a_set_timeout_does_not_disturb_a_fast_command() {
             timeout_s: Some(5),
         },
         &ctx,
-    );
+    )
+    .content;
     assert_eq!(content, "quick\n[exit 0, 0s]");
 }
 

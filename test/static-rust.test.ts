@@ -16,16 +16,18 @@ const EXIT_HOMES = ["src/main.rs", "src/tui/app.rs"];
 const ENV_NAME_HOMES = ["src/tools/bash.rs", "src/agent/prompt.rs", "src/tui/look.rs"];
 const FOUR_CRATES = ["serde_json", "ureq", "unicode-segmentation", "unicode-width"];
 const ALLOWED_USES: Record<string, string[]> = {
-  llm: ["llm", "entropy"],
-  tools: ["tools", "sys", "jsnum"],
-  session: ["session", "sys", "entropy", "jsnum", "llm"],
-  config: ["config", "llm"],
-  agent: ["agent", "llm", "session", "tools", "config", "jsnum", "sys"],
+  llm: ["llm", "entropy", "nodecompat"],
+  tools: ["tools", "sys", "jsnum", "nodecompat"],
+  session: ["session", "sys", "entropy", "jsnum", "llm", "nodecompat"],
+  config: ["config", "llm", "nodecompat"],
+  agent: ["agent", "llm", "session", "tools", "config", "jsnum", "sys", "nodecompat"],
   headless: ["headless", "agent", "session", "llm", "config", "sys"],
   sys: ["sys"],
   entropy: ["entropy"],
   jsnum: ["jsnum"],
+  nodecompat: ["nodecompat"],
 };
+const NODECOMPAT_USERS = ["config", "agent", "session", "tools", "llm"];
 const GLYPH_POINTS = new Set<number>([0x25cf, 0x276f, 0x25e6, 0x2500, 0x2502, 0x280b, 0x2819, 0x2839, 0x2838, 0x283c, 0x2834, 0x2826, 0x2827, 0x2807, 0x280f]);
 const GLYPH_TEXT = ["●", "❯", "◦", "─", "│", "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const ESC = String.raw`(?:\\x1[bB]|\\u\{0*1[bB]\})`;
@@ -158,6 +160,7 @@ function checkImports(root: string): string[] {
     if (/\basync\s+fn\b/.test(code) || /\b(tokio|anyhow|thiserror)\b/.test(code)) out.push(`${path}: async fn or a banned crate`);
     if (/\bprocess::exit\b/.test(code) && !EXIT_HOMES.includes(home)) out.push(`${path}: process::exit outside main.rs and tui/app.rs`);
     if (MOVE_ERASE_SYNC.test(text) && !ESCAPE_HOMES.includes(home)) out.push(`${path}: cursor, erase or sync escape outside terminal.rs and renderer.rs`);
+    if (path === "src/nodecompat.rs" && /\b(serde_json|ureq|unicode_width|unicode_segmentation)\b/.test(code)) out.push(`${path}: nodecompat must use std only`);
     if (isTest) continue;
     const used: { name: string; second?: string }[] = [];
     for (const m of code.matchAll(/\bcrate::(\w+)(?:::(\w+))?/g)) used.push({ name: m[1]!, second: m[2] });
@@ -171,6 +174,7 @@ function checkImports(root: string): string[] {
       if (name === "sys" && !SYS_IMPORTERS.includes(path)) out.push(`${path}: names sys outside its importers`);
       if (name === "entropy" && !ENTROPY_IMPORTERS.includes(path)) out.push(`${path}: names entropy outside its importers`);
       if (name === "jsnum" && !JSNUM_IMPORTERS.includes(path)) out.push(`${path}: names jsnum outside its importers`);
+      if (name === "nodecompat" && !NODECOMPAT_USERS.includes(folder) && folder !== "nodecompat") out.push(`${path}: names nodecompat outside its importers`);
     }
   }
   return [...new Set(out)];
@@ -372,6 +376,10 @@ describe("imports fails on its planted violations and leaves the allowed homes a
     ["sys named in agent outside prompt", { "src/agent/planted.rs": "use crate::sys;\n" }, "src/agent/planted.rs: only agent::prompt may use sys"],
     ["entropy named outside its two importers", { "src/tui/planted.rs": "use crate::entropy;\n" }, "src/tui/planted.rs: names entropy outside its importers"],
     ["jsnum named outside its five importers", { "src/tui/markdown.rs": "use crate::jsnum;\n" }, "src/tui/markdown.rs: names jsnum outside its importers"],
+    ["nodecompat named outside its five importer folders", { "src/tui/planted.rs": "use crate::nodecompat::js_trim;\n" }, "src/tui/planted.rs: names nodecompat outside its importers"],
+    ["nodecompat named in headless", { "src/headless.rs": "use crate::nodecompat::js_trim;\n" }, "src/headless.rs: names nodecompat outside its importers"],
+    ["nodecompat using another module", { "src/nodecompat.rs": "use crate::sys;\n" }, "src/nodecompat.rs: nodecompat may not use crate::sys"],
+    ["nodecompat using an outside crate", { "src/nodecompat.rs": "use serde_json::Value;\n" }, "src/nodecompat.rs: nodecompat must use std only"],
     ["async fn", { "src/planted.rs": "async fn planted() {}\n" }, "src/planted.rs: async fn or a banned crate"],
     ["a banned crate", { "src/planted.rs": "use anyhow::Result;\n" }, "src/planted.rs: async fn or a banned crate"],
     ["a cursor escape outside terminal and renderer", { "src/agent/planted.rs": 'const A: &str = "\\x1b[2J";\n' }, "src/agent/planted.rs: cursor, erase or sync escape"],
@@ -396,6 +404,9 @@ describe("imports fails on its planted violations and leaves the allowed homes a
       "src/cli.rs": "use crate::tui::app;\nuse crate::sys;\n",
       "src/llm/retry.rs": "use crate::entropy;\n",
       "src/agent/status.rs": "use crate::jsnum;\n",
+      "src/nodecompat.rs": "use std::path::Path;\n",
+      "src/config.rs": "use crate::nodecompat::normalize_path;\n",
+      "src/agent/planted_ok.rs": "use crate::nodecompat::js_trim;\n",
       "src/session/planted_ok.rs": "use crate::llm::types::Message;\n",
     });
     expect(fresh("imports", checkImports, root)).toEqual([]);

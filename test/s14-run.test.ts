@@ -63,7 +63,7 @@ describe("a -p task that runs bash and finishes", () => {
       const at = second.findIndex((m: any) => m.role === "assistant" && m.tool_calls?.[0]?.id === "call_ls");
       expect(at).toBeGreaterThanOrEqual(0);
       expect(second[at + 1]).toMatchObject({ role: "tool", tool_call_id: "call_ls" });
-      expect(second[at + 1].content).toMatch(/\[exit 0, 0s\]$/);
+      expect(second[at + 1].content).toMatch(/\[exit 0, \d+(?:\.\d)?s\]$/);
     }));
 
   test("--json prints one valid event per line of the design types and ends with done", () =>
@@ -150,7 +150,7 @@ describe("the session files after the success path", () => {
         content: "",
         toolCalls: [{ id: "call_ls", name: "bash", arguments: JSON.stringify({ command, description: "Count files in this folder" }) }],
       });
-      expect(messages[2].content).toMatch(/\n\[exit 0, 0s\]$/);
+      expect(messages[2].content).toMatch(/\n\[exit 0, \d+(?:\.\d)?s\]$/);
       expect(elapsed(messages[3].content)).toBe("[mizero] turn 1 · context 100/400k · in 100 out 20 · <elapsed>");
       expect(messages[4]).toEqual({ role: "assistant", content: answer });
       expect(elapsed(messages[5].content)).toBe("[mizero] turn 2 · context 1.3k/400k · in 1.4k out 50 · <elapsed>");

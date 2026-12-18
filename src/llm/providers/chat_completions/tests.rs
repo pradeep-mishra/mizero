@@ -1,6 +1,8 @@
 use super::*;
 use crate::llm::sse::SseParser;
-use crate::llm::types::{ErrorKind, Message, ProviderError, ToolSpec};
+use crate::llm::types::{
+    ErrorKind, Finish, Message, ProviderError, StreamEvent, ToolCall, ToolSpec,
+};
 use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -11,28 +13,108 @@ fn golden() -> Value {
     serde_json::from_str(GOLDEN).unwrap()
 }
 
+fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap().to_string()
+}
+
+fn tool_call(value: &Value) -> ToolCall {
+    ToolCall {
+        id: text(value, "id"),
+        name: text(value, "name"),
+        arguments: text(value, "arguments"),
+    }
+}
+
+fn message(value: &Value) -> Message {
+    match value["role"].as_str().unwrap() {
+        "user" => Message::User {
+            content: text(value, "content"),
+        },
+        "assistant" => Message::Assistant {
+            content: text(value, "content"),
+            reasoning: value
+                .get("reasoning")
+                .map(|r| r.as_str().unwrap().to_string()),
+            tool_calls: value
+                .get("toolCalls")
+                .map(|list| list.as_array().unwrap().iter().map(tool_call).collect()),
+        },
+        "tool" => Message::Tool {
+            tool_call_id: text(value, "toolCallId"),
+            content: text(value, "content"),
+        },
+        other => panic!("unknown role {other}"),
+    }
+}
+
+fn spec(value: &Value) -> ToolSpec {
+    ToolSpec {
+        name: text(value, "name"),
+        description: text(value, "description"),
+        parameters: value["parameters"].clone(),
+    }
+}
+
+fn event_json(event: &StreamEvent) -> Value {
+    let mut map = serde_json::Map::new();
+    match event {
+        StreamEvent::Text { delta } => {
+            map.insert("type".into(), "text".into());
+            map.insert("delta".into(), delta.clone().into());
+        }
+        StreamEvent::Reasoning { delta } => {
+            map.insert("type".into(), "reasoning".into());
+            map.insert("delta".into(), delta.clone().into());
+        }
+        StreamEvent::ToolCall { call } => {
+            map.insert("type".into(), "tool_call".into());
+            map.insert("call".into(), call.to_json());
+        }
+        StreamEvent::Usage {
+            input,
+            output,
+            cached_input,
+        } => {
+            map.insert("type".into(), "usage".into());
+            map.insert("input".into(), input.clone());
+            map.insert("output".into(), output.clone());
+            if let Some(cached) = cached_input {
+                map.insert("cachedInput".into(), cached.clone());
+            }
+        }
+        StreamEvent::Done { finish } => {
+            let name = match finish {
+                Finish::Stop => "stop",
+                Finish::ToolCalls => "tool_calls",
+                Finish::Length => "length",
+                Finish::Other => "other",
+            };
+            map.insert("type".into(), "done".into());
+            map.insert("finish".into(), name.into());
+        }
+    }
+    Value::Object(map)
+}
+
 fn request_for(golden: &Value, conversation: &str, with_tools: bool) -> Request {
     let messages: Vec<Message> = match golden["conversations"].get(conversation) {
-        Some(list) => list
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| Message::from_json(m).unwrap())
-            .collect(),
+        Some(list) => list.as_array().unwrap().iter().map(message).collect(),
         None => {
-            vec![Message::from_json(&serde_json::json!({"role": "user", "content": "hi"})).unwrap()]
+            vec![Message::User {
+                content: "hi".to_string(),
+            }]
         }
     };
     Request {
-        model: golden["model"].as_str().unwrap().to_string(),
+        model: golden["model"].clone(),
         system: golden["system"].as_str().unwrap().to_string(),
         messages,
         tools: if with_tools {
-            vec![ToolSpec::from_json(&golden["bashSpec"]).unwrap()]
+            vec![spec(&golden["bashSpec"])]
         } else {
             Vec::new()
         },
-        max_output_tokens: golden["maxOutputTokens"].as_u64().unwrap(),
+        max_output_tokens: golden["maxOutputTokens"].clone(),
         abort: Arc::new(AtomicBool::new(false)),
     }
 }
@@ -117,13 +199,13 @@ fn run_stream(sse_text: &str) -> (Vec<Value>, Option<ProviderError>) {
     let mut events = Vec::new();
     for payload in parser.feed(sse_text.as_bytes()) {
         let (batch, error) = merger.push_payload(&payload);
-        events.extend(batch.iter().map(|e| e.to_json()));
+        events.extend(batch.iter().map(|e| event_json(e)));
         if error.is_some() {
             return (events, error);
         }
     }
     let (batch, error) = merger.finish();
-    events.extend(batch.iter().map(|e| e.to_json()));
+    events.extend(batch.iter().map(|e| event_json(e)));
     (events, error)
 }
 
@@ -396,22 +478,11 @@ fn a_timeout_or_connection_failure_is_a_retryable_network_error() {
         .clone();
     assert_eq!(want["kind"], "retryable");
     assert_eq!(want["message"], "network error");
-    let failures = [
-        ureq::Error::Timeout(ureq::Timeout::Global),
-        ureq::Error::Timeout(ureq::Timeout::RecvResponse),
-        ureq::Error::ConnectionFailed,
-        ureq::Error::HostNotFound,
-        ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
-        ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::TimedOut)),
-    ];
-    for failure in &failures {
-        let error = classify_transport_error(failure);
-        assert_eq!(
-            error_view(&error),
-            serde_json::json!({"kind": "retryable", "message": "network error", "status": null, "retryAfterMs": null, "body": null}),
-            "{failure}"
-        );
-    }
+    let error = classify_transport_error();
+    assert_eq!(
+        error_view(&error),
+        serde_json::json!({"kind": "retryable", "message": "network error", "status": null, "retryAfterMs": null, "body": null})
+    );
 }
 
 #[test]
@@ -425,7 +496,7 @@ fn a_body_read_failure_is_a_retryable_stream_interrupted() {
         .unwrap()["error"]
         .clone();
     assert_eq!(want["message"], "stream interrupted");
-    let error = classify_body_error(&std::io::Error::from(std::io::ErrorKind::ConnectionReset));
+    let error = classify_body_error();
     assert_eq!(error.kind, ErrorKind::Retryable);
     assert_eq!(error.message, "stream interrupted");
     assert_eq!(error.status, None);

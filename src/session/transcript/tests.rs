@@ -1,5 +1,5 @@
 use super::*;
-use crate::llm::types::Message;
+use crate::llm::types::{Message, ToolCall};
 use serde_json::Value;
 
 const TRANSCRIPT: &str = include_str!("../../../test/golden/transcript.json");
@@ -8,13 +8,42 @@ fn golden() -> Value {
     serde_json::from_str(TRANSCRIPT).unwrap()
 }
 
+fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap().to_string()
+}
+
+fn tool_call(value: &Value) -> ToolCall {
+    ToolCall {
+        id: text(value, "id"),
+        name: text(value, "name"),
+        arguments: text(value, "arguments"),
+    }
+}
+
+fn message(value: &Value) -> Message {
+    match value["role"].as_str().unwrap() {
+        "user" => Message::User {
+            content: text(value, "content"),
+        },
+        "assistant" => Message::Assistant {
+            content: text(value, "content"),
+            reasoning: value
+                .get("reasoning")
+                .map(|r| r.as_str().unwrap().to_string()),
+            tool_calls: value
+                .get("toolCalls")
+                .map(|list| list.as_array().unwrap().iter().map(tool_call).collect()),
+        },
+        "tool" => Message::Tool {
+            tool_call_id: text(value, "toolCallId"),
+            content: text(value, "content"),
+        },
+        other => panic!("unknown role {other}"),
+    }
+}
+
 fn messages(value: &Value) -> Vec<Message> {
-    value
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|m| Message::from_json(m).unwrap())
-        .collect()
+    value.as_array().unwrap().iter().map(message).collect()
 }
 
 fn to_values(list: &[Message]) -> Value {
@@ -109,7 +138,7 @@ fn insert_tool_result_places_each_result_as_the_golden_does() {
     assert_eq!(cases.len(), 5);
     for case in cases {
         let mut list = messages(&case["messages"]);
-        let tool = Message::from_json(&case["tool"]).unwrap();
+        let tool = message(&case["tool"]);
         insert_tool_result(&mut list, tool);
         assert_eq!(to_values(&list), case["result"], "{}", case["name"]);
     }

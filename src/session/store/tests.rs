@@ -85,11 +85,11 @@ fn meta_text_equals_the_golden_with_key_order() {
     let meta = Meta {
         id: case["id"].as_str().unwrap().to_string(),
         cwd: "<ROOT>/work".to_string(),
-        model: "anthropic/claude-opus-5.5".to_string(),
+        model: serde_json::json!("anthropic/claude-opus-5.5"),
         created_at: "<ISO>".to_string(),
         turns: 0,
-        input_tokens: 0,
-        output_tokens: 0,
+        input_tokens: 0.0,
+        output_tokens: 0.0,
         transcript_hash: String::new(),
         tracked_cwd: "<ROOT>/work".to_string(),
     };

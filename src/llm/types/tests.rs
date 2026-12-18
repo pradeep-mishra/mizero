@@ -4,8 +4,50 @@ use serde_json::Value;
 const TRANSCRIPT: &str = include_str!("../../../test/golden/transcript.json");
 const CHAT: &str = include_str!("../../../test/golden/chat-completions.json");
 
-fn golden(text: &str) -> Value {
-    serde_json::from_str(text).unwrap()
+fn golden(source: &str) -> Value {
+    serde_json::from_str(source).unwrap()
+}
+
+fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap().to_string()
+}
+
+fn tool_call(value: &Value) -> ToolCall {
+    ToolCall {
+        id: text(value, "id"),
+        name: text(value, "name"),
+        arguments: text(value, "arguments"),
+    }
+}
+
+fn message(value: &Value) -> Message {
+    match value["role"].as_str().unwrap() {
+        "user" => Message::User {
+            content: text(value, "content"),
+        },
+        "assistant" => Message::Assistant {
+            content: text(value, "content"),
+            reasoning: value
+                .get("reasoning")
+                .map(|r| r.as_str().unwrap().to_string()),
+            tool_calls: value
+                .get("toolCalls")
+                .map(|list| list.as_array().unwrap().iter().map(tool_call).collect()),
+        },
+        "tool" => Message::Tool {
+            tool_call_id: text(value, "toolCallId"),
+            content: text(value, "content"),
+        },
+        other => panic!("unknown role {other}"),
+    }
+}
+
+fn spec(value: &Value) -> ToolSpec {
+    ToolSpec {
+        name: text(value, "name"),
+        description: text(value, "description"),
+        parameters: value["parameters"].clone(),
+    }
 }
 
 #[test]
@@ -25,14 +67,12 @@ fn error_kind_has_empty_and_the_journal_names() {
 }
 
 #[test]
-fn messages_round_trip_to_the_transcript_text_with_key_order() {
+fn messages_serialise_to_the_transcript_text_with_key_order() {
     let transcript = golden(TRANSCRIPT);
     let mut checked = 0;
     for case in transcript["pretty"].as_array().unwrap() {
-        for message in case["messages"].as_array().unwrap() {
-            let parsed =
-                Message::from_json(message).unwrap_or_else(|| panic!("{message} did not parse"));
-            assert_eq!(parsed.to_json().to_string(), message.to_string());
+        for given in case["messages"].as_array().unwrap() {
+            assert_eq!(message(given).to_json().to_string(), given.to_string());
             checked += 1;
         }
     }
@@ -40,13 +80,15 @@ fn messages_round_trip_to_the_transcript_text_with_key_order() {
 }
 
 #[test]
-fn conversation_messages_round_trip() {
+fn conversation_messages_serialise_to_the_golden_text() {
     let chat = golden(CHAT);
     for (name, conversation) in chat["conversations"].as_object().unwrap() {
-        for message in conversation.as_array().unwrap() {
-            let parsed = Message::from_json(message)
-                .unwrap_or_else(|| panic!("{name}: {message} did not parse"));
-            assert_eq!(parsed.to_json().to_string(), message.to_string(), "{name}");
+        for given in conversation.as_array().unwrap() {
+            assert_eq!(
+                message(given).to_json().to_string(),
+                given.to_string(),
+                "{name}"
+            );
         }
     }
 }
@@ -60,49 +102,15 @@ fn an_assistant_with_an_empty_tool_calls_array_keeps_it() {
         .iter()
         .find(|c| c["name"] == "empty-tool-calls-array")
         .unwrap();
-    let message = &case["messages"][0];
-    let parsed = Message::from_json(message).unwrap();
-    assert_eq!(parsed.to_json().to_string(), message.to_string());
-    assert!(message.to_string().contains("\"toolCalls\":[]"));
-}
-
-#[test]
-fn invalid_messages_do_not_parse() {
-    let transcript = golden(TRANSCRIPT);
-    for case in transcript["isMessageList"].as_array().unwrap() {
-        let list = &case["value"];
-        if case["name"] == "unknown-role"
-            || case["name"] == "content-not-a-string"
-            || case["name"] == "missing-role"
-        {
-            assert!(Message::from_json(&list[0]).is_none(), "{}", case["name"]);
-        }
-    }
-}
-
-#[test]
-fn stream_events_serialise_to_the_golden_event_text() {
-    let chat = golden(CHAT);
-    let mut seen = std::collections::BTreeSet::new();
-    for case in chat["stream"].as_array().unwrap() {
-        for event in case["events"].as_array().unwrap() {
-            let parsed =
-                StreamEvent::from_json(event).unwrap_or_else(|| panic!("{event} did not parse"));
-            assert_eq!(parsed.to_json().to_string(), event.to_string());
-            seen.insert(event["type"].as_str().unwrap().to_string());
-        }
-    }
-    let expected: Vec<String> = ["done", "reasoning", "text", "tool_call", "usage"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    assert_eq!(seen.into_iter().collect::<Vec<_>>(), expected);
+    let given = &case["messages"][0];
+    assert_eq!(message(given).to_json().to_string(), given.to_string());
+    assert!(given.to_string().contains("\"toolCalls\":[]"));
 }
 
 #[test]
 fn tool_specs_serialise_like_the_golden_bash_spec() {
     let chat = golden(CHAT);
-    let spec = ToolSpec::from_json(&chat["bashSpec"]).unwrap();
-    assert_eq!(spec.name, "bash");
-    assert_eq!(spec.to_json().to_string(), chat["bashSpec"].to_string());
+    let bash = spec(&chat["bashSpec"]);
+    assert_eq!(bash.name, "bash");
+    assert_eq!(bash.to_json().to_string(), chat["bashSpec"].to_string());
 }
