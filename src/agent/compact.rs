@@ -35,7 +35,6 @@ fn token_estimate(message: &Message) -> f64 {
     length / 4.0
 }
 
-#[allow(dead_code)]
 pub fn estimate(system: &str, messages: &[Message]) -> f64 {
     units(system) / 4.0 + messages.iter().map(token_estimate).sum::<f64>()
 }

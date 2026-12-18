@@ -1,4 +1,4 @@
-use crate::agent::compact::compact;
+use crate::agent::compact::{RESERVE, compact, estimate};
 use crate::agent::events::AgentEvent;
 use crate::agent::status::{StatusInput, status_line};
 use crate::jsnum::{js_number, normalize_numbers};
@@ -35,6 +35,7 @@ pub struct Session {
     pub timeout_s: f64,
     pub max_chars: f64,
     pub key_var: Option<String>,
+    pub last_input_tokens: f64,
     pub meta: Meta,
 }
 
@@ -208,6 +209,7 @@ fn reload_edits(session: &mut Session, saved: usize, notes: &mut Vec<Message>) -
         return false;
     };
     session.messages = reloaded.messages;
+    session.last_input_tokens = 0.0;
     notes.push(Message::User {
         content: reloaded.note,
     });
@@ -408,6 +410,7 @@ fn shrink(
         return Ok(false);
     };
     session.messages = compacted.messages;
+    session.last_input_tokens = 0.0;
     save_transcript_and_meta(session, saved)?;
     journal(
         &session.dir,
@@ -442,6 +445,16 @@ fn submit_turns(
         let edited = reload_edits(session, saved, &mut notes);
         if repair(&mut session.messages) || edited {
             save_transcript_and_meta(session, &mut saved)?;
+        }
+        let context = if session.last_input_tokens == 0.0 {
+            estimate(&session.system, &session.messages)
+        } else {
+            session.last_input_tokens
+        };
+        if context > session.context_window - RESERVE as f64
+            && shrink(session, "threshold", abort, emit, &mut saved)?
+        {
+            can_revert = false;
         }
         session.turn += 1;
         let mut tried: Vec<ErrorKind> = Vec::new();
@@ -492,6 +505,7 @@ fn submit_turns(
                         "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
                     ),
                 });
+                session.last_input_tokens = 0.0;
                 notes.clear();
                 save_transcript_and_meta(session, &mut saved)?;
                 journal(
@@ -507,6 +521,7 @@ fn submit_turns(
             can_revert = false;
         };
         can_revert = true;
+        session.last_input_tokens = answer.input;
         session.meta.turns = session.turn;
         session.meta.input_tokens += answer.input;
         session.meta.output_tokens += answer.output;
