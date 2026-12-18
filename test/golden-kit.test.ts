@@ -69,10 +69,14 @@ describe("build-ts.mjs", () => {
     expect(readdirSync(tmpdir()).filter((name) => name.startsWith("mizero-golden-")).sort()).toEqual(before);
   }, 150_000);
 
-  test("--version prints 0.1.0 and exits 0 on the TypeScript build and on the program under test", async () => {
+  test("--version prints 0.1.0 and exits 0 on the TypeScript build at the golden commit and on the Rust build", async () => {
+    const rustBin = process.env.MIZERO_RUST_BIN;
+    expect(rustBin, "MIZERO_RUST_BIN names the Rust binary (npm run verify and verify:rust set it)").toBeTruthy();
+    expect(rustBin).not.toBe(tsBin);
+    expect(readFileSync(rustBin!).subarray(0, 2).toString()).not.toBe("#!");
     const h = await createHarness();
     try {
-      for (const bin of [tsBin, process.env.MIZERO_BIN!]) {
+      for (const bin of [tsBin, rustBin!]) {
         const r = await h.run(["--version"], { bin });
         expect({ bin, stdout: r.stdout, status: r.status }).toEqual({ bin, stdout: "0.1.0\n", status: 0 });
       }

@@ -25,10 +25,10 @@ if (args.includes("--list")) {
 }
 
 const files = rust && !rest.some((a) => !a.startsWith("-")) ? rustTestFiles() : [];
-if (rust) {
-  const build = spawnSync("cargo", ["build", "--release"], { cwd: repo, stdio: "inherit" });
-  if (build.status !== 0) process.exit(build.status ?? 1);
-  env.MIZERO_BIN = join(repo, "target", "release", "mizero");
-}
+const build = spawnSync("cargo", ["build", "--release"], { cwd: repo, stdio: "inherit" });
+if (build.status !== 0) process.exit(build.status ?? 1);
+const rustBin = join(repo, "target", "release", "mizero");
+env.MIZERO_RUST_BIN = rustBin;
+if (rust) env.MIZERO_BIN = rustBin;
 const r = spawnSync("vitest", ["run", ...rest, ...files], { stdio: "inherit", env });
 process.exit(r.status ?? 1);
