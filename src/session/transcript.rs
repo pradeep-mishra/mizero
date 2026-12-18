@@ -125,17 +125,27 @@ pub fn is_message_list(value: &Value) -> bool {
     })
 }
 
-pub fn read_message_list(path: &Path) -> Option<Vec<Message>> {
-    let bytes = fs::read(path).ok()?;
-    let value: Value = serde_json::from_str(&String::from_utf8_lossy(&bytes)).ok()?;
-    if !is_message_list(&value) {
+fn read_text(path: &Path) -> io::Result<String> {
+    Ok(String::from_utf8_lossy(&fs::read(path)?).into_owned())
+}
+
+fn message_list(value: &Value) -> Option<Vec<Message>> {
+    if !is_message_list(value) {
         return None;
     }
     value.as_array()?.iter().map(Message::from_json).collect()
 }
 
-pub fn last_good(dir: &Path) -> Option<Vec<Message>> {
-    read_message_list(&dir.join("transcript.last_good.json"))
+pub fn read_message_list(path: &Path) -> Option<Vec<Message>> {
+    message_list(&serde_json::from_str(&read_text(path).ok()?).ok()?)
+}
+
+pub fn last_good(dir: &Path) -> Result<Option<Vec<Message>>, String> {
+    let Ok(text) = read_text(&dir.join("transcript.last_good.json")) else {
+        return Ok(None);
+    };
+    let value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    Ok(message_list(&value))
 }
 
 pub fn transcript_text(messages: &[Message]) -> String {
@@ -157,22 +167,14 @@ pub struct Reloaded {
 }
 
 fn read_edited(path: &Path, hash: &str) -> Result<Option<Vec<Message>>, String> {
-    let bytes = fs::read(path).map_err(|error| node_error(error, "open", &[path]).to_string())?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = read_text(path).map_err(|error| node_error(error, "open", &[path]).to_string())?;
     if sha256_hex(text.as_bytes()) == hash {
         return Ok(None);
     }
     let file: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
-    if !is_message_list(&file) {
-        return Err("not a valid message list".to_string());
-    }
-    Ok(Some(
-        file.as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Message::from_json)
-            .collect(),
-    ))
+    message_list(&file)
+        .map(Some)
+        .ok_or_else(|| "not a valid message list".to_string())
 }
 
 pub fn reload(dir: &Path, hash: &str, messages: &[Message], saved: usize) -> Option<Reloaded> {

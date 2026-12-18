@@ -4,7 +4,7 @@ use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
 use crate::config::{Flags, env_text, home_dir, load_config};
 use crate::llm::providers::chat_completions::ChatCompletions;
 use crate::session::journal::journal;
-use crate::session::store::{LoadedSession, create_session, load_session, save_meta};
+use crate::session::store::{LoadedSession, create_session, load_session, save_meta_over};
 use crate::session::transcript::save_transcript;
 use crate::sys;
 use serde_json::{Map, Value, json};
@@ -42,7 +42,11 @@ fn print_event(event: &AgentEvent, json: bool) -> bool {
     false
 }
 
-fn setup(model: Option<String>, resume: Option<String>) -> Result<Session, String> {
+fn setup(
+    model: Option<String>,
+    resume: Option<String>,
+    known_dir: &mut Option<PathBuf>,
+) -> Result<Session, String> {
     let home = home_dir(&env_text);
     let loaded = load_config(
         Flags {
@@ -62,6 +66,7 @@ fn setup(model: Option<String>, resume: Option<String>) -> Result<Session, Strin
             LoadedSession {
                 dir,
                 meta,
+                meta_as_read: Map::new(),
                 messages: Vec::new(),
                 notice: String::new(),
             }
@@ -75,16 +80,18 @@ fn setup(model: Option<String>, resume: Option<String>) -> Result<Session, Strin
     let LoadedSession {
         dir,
         mut meta,
+        meta_as_read,
         messages,
         ..
     } = session;
+    *known_dir = Some(dir.clone());
     let cwd = PathBuf::from(&meta.tracked_cwd);
     if resume.is_some() {
         let io = |error: std::io::Error| error.to_string();
         meta.model = config.model_value.clone();
         meta.transcript_hash =
             save_transcript(&dir.join("transcript.json"), &messages).map_err(io)?;
-        save_meta(&dir, &meta).map_err(io)?;
+        save_meta_over(&dir, &meta, &meta_as_read).map_err(io)?;
     }
     journal(
         &dir,
@@ -117,6 +124,7 @@ fn setup(model: Option<String>, resume: Option<String>) -> Result<Session, Strin
         key_var: loaded.key_var,
         last_input_tokens: 0.0,
         meta,
+        meta_as_read,
     })
 }
 
@@ -168,11 +176,24 @@ fn aborted_exit(json: bool, signal: &AtomicI32) -> i32 {
 pub fn run(prompt: &str, json: bool, model: Option<String>, resume: Option<String>) -> i32 {
     let abort = Arc::new(AtomicBool::new(false));
     let signal = sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort));
-    let session = match setup(model, resume) {
+    let mut known_dir = None;
+    let session = match setup(model, resume, &mut known_dir) {
         Ok(session) => session,
-        Err(_) if abort.load(Ordering::SeqCst) => return aborted_exit(json, &signal),
+        Err(_) if abort.load(Ordering::SeqCst) => {
+            if let Some(dir) = &known_dir {
+                journal(dir, "end", json!({ "reason": "aborted" }));
+            }
+            return aborted_exit(json, &signal);
+        }
         Err(message) => {
-            return report_failure(None, "fatal", None, &message, message.clone(), json);
+            return report_failure(
+                known_dir.as_deref(),
+                "fatal",
+                None,
+                &message,
+                message.clone(),
+                json,
+            );
         }
     };
     let emit = |event: AgentEvent| {

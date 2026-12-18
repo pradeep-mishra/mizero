@@ -7,7 +7,7 @@ use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
 };
 use crate::session::journal::{journal, now_ms};
-use crate::session::store::{Meta, save_meta};
+use crate::session::store::{Meta, save_meta_over};
 use crate::session::transcript::{insert_tool_result, last_good, reload, save_transcript};
 use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash};
 use serde_json::{Map, Value, json};
@@ -37,6 +37,7 @@ pub struct Session {
     pub key_var: Option<String>,
     pub last_input_tokens: f64,
     pub meta: Meta,
+    pub meta_as_read: Map<String, Value>,
 }
 
 #[derive(Debug)]
@@ -196,7 +197,7 @@ fn save_transcript_and_meta(session: &mut Session, saved: &mut usize) -> Result<
     session.meta.transcript_hash =
         save_transcript(&session.dir.join("transcript.json"), &session.messages).map_err(io)?;
     *saved = session.messages.len();
-    save_meta(&session.dir, &session.meta).map_err(io)
+    save_meta_over(&session.dir, &session.meta, &session.meta_as_read).map_err(io)
 }
 
 fn reload_edits(session: &mut Session, saved: usize, notes: &mut Vec<Message>) -> bool {
@@ -479,9 +480,9 @@ fn submit_turns(
                 return Err(AgentError::Provider(error));
             }
             let revert = match (error.kind, error.status, can_revert) {
-                (ErrorKind::RejectedInput, Some(status), true) => {
-                    last_good(&session.dir).map(|good| (good, status))
-                }
+                (ErrorKind::RejectedInput, Some(status), true) => last_good(&session.dir)
+                    .map_err(AgentError::Io)?
+                    .map(|good| (good, status)),
                 _ => None,
             };
             tried.push(error.kind);
