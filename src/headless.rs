@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 const ABORTED_BASE: i32 = 128;
 
@@ -122,14 +122,25 @@ fn report_failure(
     1
 }
 
+fn aborted_exit(json: bool, signal: &AtomicI32) -> i32 {
+    if json {
+        print_event(
+            &AgentEvent::Error {
+                kind: "aborted".to_string(),
+                message: "aborted".to_string(),
+            },
+            true,
+        );
+    }
+    ABORTED_BASE + signal.load(Ordering::SeqCst)
+}
+
 pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
     let abort = Arc::new(AtomicBool::new(false));
     let signal = sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort));
     let session = match setup(model) {
         Ok(session) => session,
-        Err(_) if abort.load(Ordering::SeqCst) => {
-            return ABORTED_BASE + signal.load(Ordering::SeqCst);
-        }
+        Err(_) if abort.load(Ordering::SeqCst) => return aborted_exit(json, &signal),
         Err(message) => {
             return report_failure(None, "fatal", None, &message, message.clone(), json);
         }
@@ -153,16 +164,7 @@ pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
         }
         Err(AgentError::Aborted) => {
             journal(&session.dir, "end", json!({ "reason": "aborted" }));
-            if json {
-                print_event(
-                    &AgentEvent::Error {
-                        kind: "aborted".to_string(),
-                        message: "aborted".to_string(),
-                    },
-                    true,
-                );
-            }
-            ABORTED_BASE + signal.load(Ordering::SeqCst)
+            aborted_exit(json, &signal)
         }
         Err(AgentError::Provider(error)) => {
             let message = error_message(&error);
