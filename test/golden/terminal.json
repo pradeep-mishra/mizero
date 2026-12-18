@@ -1,0 +1,7474 @@
+{
+  "decode": [
+    {
+      "input": "\r",
+      "keys": [
+        {
+          "kind": "enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "",
+      "keys": [
+        {
+          "kind": "backspace"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u0003",
+      "keys": [
+        {
+          "kind": "ctrl-c"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u000f",
+      "keys": [
+        {
+          "kind": "ctrl-o"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b\r",
+      "keys": [
+        {
+          "kind": "alt-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\n",
+      "keys": [
+        {
+          "kind": "alt-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[A",
+      "keys": [
+        {
+          "kind": "up"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001bOA",
+      "keys": [
+        {
+          "kind": "up"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[B",
+      "keys": [
+        {
+          "kind": "down"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001bOB",
+      "keys": [
+        {
+          "kind": "down"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[C",
+      "keys": [
+        {
+          "kind": "right"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001bOC",
+      "keys": [
+        {
+          "kind": "right"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[D",
+      "keys": [
+        {
+          "kind": "left"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001bOD",
+      "keys": [
+        {
+          "kind": "left"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[3~",
+      "keys": [
+        {
+          "kind": "delete"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[1;2A",
+      "keys": [
+        {
+          "kind": "shift-up"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[1;2B",
+      "keys": [
+        {
+          "kind": "shift-down"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[1;2C",
+      "keys": [
+        {
+          "kind": "shift-right"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[1;2D",
+      "keys": [
+        {
+          "kind": "shift-left"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[13;2u",
+      "keys": [
+        {
+          "kind": "shift-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[27;2;13~",
+      "keys": [
+        {
+          "kind": "shift-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[13;3u",
+      "keys": [
+        {
+          "kind": "alt-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[27;3;13~",
+      "keys": [
+        {
+          "kind": "alt-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[106;5u",
+      "keys": [
+        {
+          "kind": "alt-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[27;5;106~",
+      "keys": [
+        {
+          "kind": "alt-enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[99;5u",
+      "keys": [
+        {
+          "kind": "ctrl-c"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[27;5;99~",
+      "keys": [
+        {
+          "kind": "ctrl-c"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[111;5u",
+      "keys": [
+        {
+          "kind": "ctrl-o"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[27;5;111~",
+      "keys": [
+        {
+          "kind": "ctrl-o"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[200~a\rb\r\nc\u001b[201~",
+      "keys": [
+        {
+          "kind": "paste",
+          "text": "a\nb\nc"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[200~line one\nline two\r\nline three\u001b[201~",
+      "keys": [
+        {
+          "kind": "paste",
+          "text": "line one\nline two\nline three"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[200~a\u001b[b[\u001b[201~",
+      "keys": [
+        {
+          "kind": "paste",
+          "text": "a\u001b[b["
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[200~é字\r\n👍🏽\u001b[201~",
+      "keys": [
+        {
+          "kind": "paste",
+          "text": "é字\n👍🏽"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b]11;rgb:ffff/ffff/ffff\u0007",
+      "keys": [
+        {
+          "kind": "osc",
+          "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\",
+      "keys": [
+        {
+          "kind": "osc",
+          "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "ab",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "ab"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "é字",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "é字"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "日本語 text",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "日本語 text"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "👍🏽 ok",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "👍🏽 ok"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "éx",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "éx"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "a🙂b",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "a🙂b"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u0000",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0001",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0002",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0004",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0005",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0006",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0007",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\b",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\t",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u000b",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\f",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u000e",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0010",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0011",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0012",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0013",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0014",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0015",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0016",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0017",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0018",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u0019",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001a",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001c",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001d",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001e",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001f",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "a\rb",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "enter"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "a\nb",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "alt-enter"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "x\u001b[Zy",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "x"
+        },
+        {
+          "kind": "text",
+          "text": "y"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001bOP",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[H",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001b[F",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001bb",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "\u001bf",
+      "keys": [],
+      "rest": ""
+    },
+    {
+      "input": "x\u001bby\u001bfz",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "x"
+        },
+        {
+          "kind": "text",
+          "text": "y"
+        },
+        {
+          "kind": "text",
+          "text": "z"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "a\u001b[13;2ub\u001b[27;2;13~c",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "shift-enter"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        },
+        {
+          "kind": "shift-enter"
+        },
+        {
+          "kind": "text",
+          "text": "c"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "hi\u001b[Dthere\r",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "hi"
+        },
+        {
+          "kind": "left"
+        },
+        {
+          "kind": "text",
+          "text": "there"
+        },
+        {
+          "kind": "backspace"
+        },
+        {
+          "kind": "enter"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "input": "\u001b",
+      "keys": [],
+      "rest": "\u001b"
+    },
+    {
+      "input": "ab\u001b",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "ab"
+        }
+      ],
+      "rest": "\u001b"
+    },
+    {
+      "input": "\u001b[",
+      "keys": [],
+      "rest": "\u001b["
+    },
+    {
+      "input": "\u001b[1;2",
+      "keys": [],
+      "rest": "\u001b[1;2"
+    },
+    {
+      "input": "\u001bO",
+      "keys": [],
+      "rest": "\u001bO"
+    },
+    {
+      "input": "x\u001b[200~ab",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "x"
+        }
+      ],
+      "rest": "\u001b[200~ab"
+    },
+    {
+      "input": "\u001b]11;rgb:00",
+      "keys": [],
+      "rest": "\u001b]11;rgb:00"
+    },
+    {
+      "input": "\u001b]hi\r\u0003",
+      "keys": [
+        {
+          "kind": "text",
+          "text": "]hi"
+        },
+        {
+          "kind": "enter"
+        },
+        {
+          "kind": "ctrl-c"
+        }
+      ],
+      "rest": ""
+    }
+  ],
+  "splits": [
+    {
+      "chunks": [
+        "1b",
+        "0d"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b41"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "41"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "4f41"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b4f",
+        "41"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b4f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b42"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "42"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "4f42"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b4f",
+        "42"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b4f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b43"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "43"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "4f43"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b4f",
+        "43"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b4f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b44"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "44"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "4f44"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b4f",
+        "44"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b4f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "delete"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "delete"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b33",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b33"
+        },
+        {
+          "keys": [
+            {
+              "kind": "delete"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b313b3241"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "313b3241"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "3b3241"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b",
+        "3241"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b32",
+        "41"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b313b3242"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "313b3242"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "3b3242"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b",
+        "3242"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b32",
+        "42"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-down"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b313b3243"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "313b3243"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "3b3243"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b",
+        "3243"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b32",
+        "43"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-right"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b313b3244"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "313b3244"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "3b3244"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b",
+        "3244"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313b32",
+        "44"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b31333b3275"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "31333b3275"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "333b3275"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3133",
+        "3b3275"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3133"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31333b",
+        "3275"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31333b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31333b32",
+        "75"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31333b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b32373b323b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "32373b323b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "373b323b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3237",
+        "3b323b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3237"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b",
+        "323b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b32",
+        "3b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b323b",
+        "31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b323b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b323b31",
+        "337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b323b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b323b3133",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b323b3133"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b31333b3375"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "31333b3375"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "333b3375"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3133",
+        "3b3375"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3133"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31333b",
+        "3375"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31333b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31333b33",
+        "75"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31333b33"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b32373b333b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "32373b333b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "373b333b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3237",
+        "3b333b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3237"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b",
+        "333b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b33",
+        "3b31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b33"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b333b",
+        "31337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b333b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b333b31",
+        "337e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b333b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b333b3133",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b333b3133"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b3130363b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "3130363b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "30363b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3130",
+        "363b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3130"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313036",
+        "3b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313036"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3130363b",
+        "3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3130363b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3130363b35",
+        "75"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3130363b35"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b32373b353b3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "32373b353b3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "373b353b3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3237",
+        "3b353b3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3237"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b",
+        "353b3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b35",
+        "3b3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b35"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b",
+        "3130367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b31",
+        "30367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b3130",
+        "367e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b3130"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b313036",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b313036"
+        },
+        {
+          "keys": [
+            {
+              "kind": "alt-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b39393b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "39393b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b39",
+        "393b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b39"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3939",
+        "3b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3939"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b39393b",
+        "3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b39393b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b39393b35",
+        "75"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b39393b35"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b32373b353b39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "32373b353b39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "373b353b39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3237",
+        "3b353b39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3237"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b",
+        "353b39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b35",
+        "3b39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b35"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b",
+        "39397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b39",
+        "397e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b39"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b3939",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b3939"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b3131313b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "3131313b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b31",
+        "31313b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3131",
+        "313b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3131"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b313131",
+        "3b3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b313131"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3131313b",
+        "3575"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3131313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3131313b35",
+        "75"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3131313b35"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b32373b353b3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "32373b353b3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "373b353b3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3237",
+        "3b353b3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3237"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b",
+        "353b3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b35",
+        "3b3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b35"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b",
+        "3131317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b31",
+        "31317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b3131",
+        "317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b3131"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32373b353b313131",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32373b353b313131"
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-o"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b3230307e610d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "3230307e610d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "30307e610d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230",
+        "307e610d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b323030",
+        "7e610d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b323030"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e",
+        "610d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e61",
+        "0d620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e61"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d",
+        "620d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d62",
+        "0d0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d62"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d",
+        "0a631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a",
+        "631b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a63",
+        "1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a63"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a631b",
+        "5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a631b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a631b5b",
+        "3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a631b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a631b5b32",
+        "30317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a631b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a631b5b3230",
+        "317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a631b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e610d620d0a631b5b323031",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d620d0a631b5b323031"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb\nc"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "30307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230",
+        "307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b323030",
+        "7e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b323030"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e",
+        "6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c",
+        "696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c69",
+        "6e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c69"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e",
+        "65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65",
+        "206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e6520",
+        "6f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e6520"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f",
+        "6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e",
+        "650a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e65",
+        "0a6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e65"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a",
+        "6c696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c",
+        "696e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c69",
+        "6e652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c69"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e",
+        "652074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e65",
+        "2074776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e65"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e6520",
+        "74776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e6520"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074",
+        "776f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e65207477",
+        "6f0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e65207477"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f",
+        "0d0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d",
+        "0a6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a",
+        "6c696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c",
+        "696e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c69",
+        "6e652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c69"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e",
+        "652074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e65",
+        "2074687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e65"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e6520",
+        "74687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e6520"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074",
+        "687265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e65207468",
+        "7265651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e65207468"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e6520746872",
+        "65651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e6520746872"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265",
+        "651b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e65207468726565",
+        "1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e65207468726565"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b",
+        "5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b",
+        "3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b32",
+        "30317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230",
+        "317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b323031",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e6c696e65206f6e650a6c696e652074776f0d0a6c696e652074687265651b5b323031"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "line one\nline two\nline three"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b3230307e611b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "3230307e611b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "30307e611b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230",
+        "307e611b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b323030",
+        "7e611b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b323030"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e",
+        "611b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e61",
+        "1b5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e61"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b",
+        "5b625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b",
+        "625b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b62",
+        "5b1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b62"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b625b",
+        "1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b625b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b625b1b",
+        "5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b625b1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b625b1b5b",
+        "3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b625b1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b625b1b5b32",
+        "30317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b625b1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b625b1b5b3230",
+        "317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b625b1b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e611b5b625b1b5b323031",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e611b5b625b1b5b323031"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\u001b[b["
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b32",
+        "30307ec3a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230",
+        "307ec3a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b323030",
+        "7ec3a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b323030"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307e",
+        "c3a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307e"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3",
+        "a9e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9",
+        "e5ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5",
+        "ad970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad",
+        "970d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad97",
+        "0d0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad97"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d",
+        "0af09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0a",
+        "f09f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0a"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af0",
+        "9f918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af0"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f",
+        "918df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f91",
+        "8df09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f91"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918d",
+        "f09f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df0",
+        "9f8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df0"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f",
+        "8fbd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8f",
+        "bd1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd",
+        "1b5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b",
+        "5b3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b",
+        "3230317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b32",
+        "30317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b32"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b3230",
+        "317e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b3230"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b323031",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b3230307ec3a9e5ad970d0af09f918df09f8fbd1b5b323031"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "é字\n👍🏽"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5d31313b7267623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d",
+        "31313b7267623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31",
+        "313b7267623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d3131",
+        "3b7267623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d3131"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b",
+        "7267623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b72",
+        "67623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b72"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267",
+        "623a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b726762",
+        "3a666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b726762"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a",
+        "666666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a66",
+        "6666662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a66"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a6666",
+        "66662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a6666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666",
+        "662f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a66666666",
+        "2f666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a66666666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f",
+        "666666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f66",
+        "6666662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f66"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f6666",
+        "66662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f6666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f666666",
+        "662f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f666666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f66666666",
+        "2f6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f66666666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f666666662f",
+        "6666666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f666666662f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f666666662f66",
+        "66666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f666666662f66"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f666666662f6666",
+        "666607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f666666662f6666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f666666662f666666",
+        "6607"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f666666662f666666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a666666662f666666662f66666666",
+        "07"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a666666662f666666662f66666666"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:ffff/ffff/ffff\u0007"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5d31313b7267623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d",
+        "31313b7267623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31",
+        "313b7267623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d3131",
+        "3b7267623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d3131"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b",
+        "7267623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b72",
+        "67623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b72"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267",
+        "623a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b726762",
+        "3a316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b726762"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a",
+        "316531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a31",
+        "6531652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a3165",
+        "31652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a3165"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531",
+        "652f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a31653165",
+        "2f316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a31653165"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f",
+        "316531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f31",
+        "6531652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f3165",
+        "31652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f3165"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531",
+        "652f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f31653165",
+        "2f316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f31653165"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531652f",
+        "316531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531652f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531652f31",
+        "6531651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531652f31"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531652f3165",
+        "31651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531652f3165"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531652f316531",
+        "651b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531652f316531"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531652f31653165",
+        "1b5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531652f31653165"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a316531652f316531652f316531651b",
+        "5c"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a316531652f316531652f316531651b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "osc",
+              "text": "\u001b]11;rgb:1e1e/1e1e/1e1e\u001b\\"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "61",
+        "62"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "c3",
+        "a9e5ad97"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "c3"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "é字"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "c3a9",
+        "e5ad97"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "é"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "字"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "c3a9e5",
+        "ad97"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "é"
+            }
+          ],
+          "tail": "e5"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "字"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "c3a9e5ad",
+        "97"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "é"
+            }
+          ],
+          "tail": "e5ad"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "字"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e6",
+        "97a5e69cace8aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "e6"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697",
+        "a5e69cace8aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "e697"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5",
+        "e69cace8aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "本語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e6",
+        "9cace8aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日"
+            }
+          ],
+          "tail": "e6"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "本語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69c",
+        "ace8aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日"
+            }
+          ],
+          "tail": "e69c"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "本語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cac",
+        "e8aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8",
+        "aa9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本"
+            }
+          ],
+          "tail": "e8"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8aa",
+        "9e2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本"
+            }
+          ],
+          "tail": "e8aa"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "語 text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8aa9e",
+        "2074657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": " text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8aa9e20",
+        "74657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語 "
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "text"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8aa9e2074",
+        "657874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語 t"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "ext"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8aa9e207465",
+        "7874"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語 te"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "xt"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "e697a5e69cace8aa9e20746578",
+        "74"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "日本語 tex"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "t"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f0",
+        "9f918df09f8fbd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "f0"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f",
+        "918df09f8fbd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "f09f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f91",
+        "8df09f8fbd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "f09f91"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918d",
+        "f09f8fbd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918df0",
+        "9f8fbd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍"
+            }
+          ],
+          "tail": "f0"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918df09f",
+        "8fbd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍"
+            }
+          ],
+          "tail": "f09f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918df09f8f",
+        "bd206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍"
+            }
+          ],
+          "tail": "f09f8f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🏽 ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918df09f8fbd",
+        "206f6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍🏽"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": " ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918df09f8fbd20",
+        "6f6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍🏽 "
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "ok"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "f09f918df09f8fbd206f",
+        "6b"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "👍🏽 o"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "k"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "65",
+        "cc8178"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "e"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "́x"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "65cc",
+        "8178"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "e"
+            }
+          ],
+          "tail": "cc"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "́x"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "65cc81",
+        "78"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "é"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "x"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "61",
+        "f09f998262"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🙂b"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "61f0",
+        "9f998262"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ],
+          "tail": "f0"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🙂b"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "61f09f",
+        "998262"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ],
+          "tail": "f09f"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🙂b"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "61f09f99",
+        "8262"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ],
+          "tail": "f09f99"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🙂b"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "61f09f9982",
+        "62"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "a🙂"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    }
+  ],
+  "sequences": [
+    {
+      "chunks": [
+        "1b5d",
+        "68",
+        "69",
+        "0d",
+        "03"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "]h"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "i"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "enter"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d",
+        "6162",
+        "0d"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "]ab"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5d31313b7267623a3030",
+        "0d",
+        "03"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5d31313b7267623a3030"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "]11;rgb:00"
+            },
+            {
+              "kind": "enter"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [
+            {
+              "kind": "ctrl-c"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b41"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "up"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b5b",
+        "44"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [
+            {
+              "kind": "left"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "781b5b3230307e6162",
+        "630d641b5b3230317e79"
+      ],
+      "steps": [
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "x"
+            }
+          ],
+          "tail": "1b5b3230307e6162"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "abc\nd"
+            },
+            {
+              "kind": "text",
+              "text": "y"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "c3",
+        "a9",
+        "e5",
+        "ad",
+        "97",
+        "f0",
+        "9f",
+        "99",
+        "82"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "c3"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "é"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [],
+          "tail": "e5"
+        },
+        {
+          "keys": [],
+          "tail": "e5ad"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "字"
+            }
+          ],
+          "tail": ""
+        },
+        {
+          "keys": [],
+          "tail": "f0"
+        },
+        {
+          "keys": [],
+          "tail": "f09f"
+        },
+        {
+          "keys": [],
+          "tail": "f09f99"
+        },
+        {
+          "keys": [
+            {
+              "kind": "text",
+              "text": "🙂"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b",
+        "32",
+        "37",
+        "3b",
+        "32",
+        "3b",
+        "31",
+        "33",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3237"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32373b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32373b32"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32373b323b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32373b323b31"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32373b323b3133"
+        },
+        {
+          "keys": [
+            {
+              "kind": "shift-enter"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    },
+    {
+      "chunks": [
+        "1b",
+        "5b",
+        "32",
+        "30",
+        "30",
+        "7e",
+        "61",
+        "0d",
+        "0a",
+        "62",
+        "1b",
+        "5b",
+        "32",
+        "30",
+        "31",
+        "7e"
+      ],
+      "steps": [
+        {
+          "keys": [],
+          "tail": "1b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b32"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b323030"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e61"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a62"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a621b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a621b5b"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a621b5b32"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a621b5b3230"
+        },
+        {
+          "keys": [],
+          "tail": "1b5b3230307e610d0a621b5b323031"
+        },
+        {
+          "keys": [
+            {
+              "kind": "paste",
+              "text": "a\nb"
+            }
+          ],
+          "tail": ""
+        }
+      ]
+    }
+  ]
+}

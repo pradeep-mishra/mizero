@@ -7,10 +7,41 @@ def size(fd, rows, cols):
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
 
+def flags(fd):
+    iflag, oflag, cflag, lflag, _, _, cc = termios.tcgetattr(fd)
+    count = lambda v: v if isinstance(v, int) else ord(v)
+    return {
+        "opost": bool(oflag & termios.OPOST),
+        "onlcr": bool(oflag & termios.ONLCR),
+        "icrnl": bool(iflag & termios.ICRNL),
+        "ixon": bool(iflag & termios.IXON),
+        "isig": bool(lflag & termios.ISIG),
+        "icanon": bool(lflag & termios.ICANON),
+        "echo": bool(lflag & termios.ECHO),
+        "cs8": cflag & termios.CSIZE == termios.CS8,
+        "vmin": count(cc[termios.VMIN]),
+        "vtime": count(cc[termios.VTIME]),
+    }
+
+
+extra = spec.get("extra")
+if extra:
+    extra_fd, extra_slave = os.openpty()
+    size(extra_slave, spec["rows"], spec["cols"])
 pid, fd = pty.fork()
 if pid == 0:
     size(0, spec["rows"], spec["cols"])
+    if extra:
+        for target in [0] if extra == "stdin" else [1, 2]:
+            os.dup2(extra_slave, target)
+        os.close(extra_slave)
+        os.close(extra_fd)
     os.execvp(spec["bin"], [spec["bin"]] + spec.get("args", []))
+if extra:
+    os.close(extra_slave)
+key_fd = extra_fd if extra == "stdin" else fd
+out_fd = extra_fd if extra == "stdout" else fd
+snapshots = []
 
 rec = b""
 marks = []
@@ -27,10 +58,13 @@ status = None
 
 def pump(timeout):
     global rec
-    if not select.select([fd], [], [], timeout)[0]:
+    if out_fd is None:
+        time.sleep(timeout)
+        return None
+    if not select.select([out_fd], [], [], timeout)[0]:
         return None
     try:
-        data = os.read(fd, 65536)
+        data = os.read(out_fd, 65536)
     except OSError:
         data = b""
     if data:
@@ -55,9 +89,18 @@ while time.time() < deadline:
             last = time.time()
             seen_at = None
             if "cols" in s or "rows" in s:
-                size(fd, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
+                for target in [fd, extra_fd] if extra else [fd]:
+                    size(target, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
+            if s.get("termios"):
+                snapshots.append(flags(key_fd))
+            if "signal" in s:
+                os.kill(pid, s["signal"])
+            if s.get("closeExtra"):
+                os.close(extra_fd)
+                key_fd = fd if key_fd == extra_fd else key_fd
+                out_fd = None if out_fd == extra_fd else out_fd
             if "send" in s:
-                os.write(fd, s["send"].encode())
+                os.write(key_fd, s["send"].encode())
             if s.get("hangup"):
                 hung_up = True
                 os.close(fd)
@@ -65,6 +108,11 @@ while time.time() < deadline:
             continue
     if pump(0.02) == b"":
         break
+    if out_fd is None:
+        done, code = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = code
+            break
 
 if hung_up:
     waited = time.time()
@@ -85,7 +133,7 @@ if not exited:
     if not hung_up:
         os.close(fd)
     status = os.waitpid(pid, 0)[1]
-result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False}
+result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False, "termios": snapshots}
 if attr:
     result["icanon"] = bool(attr[3] & termios.ICANON)
     result["echo"] = bool(attr[3] & termios.ECHO)
