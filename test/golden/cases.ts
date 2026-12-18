@@ -137,3 +137,66 @@ export const fileCases: FileCase[] = [
   },
   { name: "resume: a tool call, then --resume with a new model", steps: [calls(["call_r", "cd sub && pwd"]), ...answered], dirs: ["sub"], runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"], env: { MIZERO_MODEL: "m-resumed" } }] },
 ];
+
+export type TuiStep = { until?: string; after?: number; send?: string; cols?: number; rows?: number; quiet?: boolean };
+
+export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; before?: string[]; server?: Step[] };
+
+const key = { left: "\x1b[D", right: "\x1b[C", up: "\x1b[A", down: "\x1b[B", backspace: "\x7f", delete: "\x1b[3~", shiftLeft: "\x1b[1;2D", shiftRight: "\x1b[1;2C", shiftUp: "\x1b[1;2A", shiftDown: "\x1b[1;2B", altEnter: "\x1b\r", ctrlC: "\x03" };
+const ready: TuiStep = { until: "❯ ", after: 400 };
+const press = (send: string): TuiStep => ({ after: 120, send });
+const quiet: TuiStep = { after: 600 };
+const look: TuiStep = { after: 600, quiet: true };
+const exitNow: TuiStep[] = [{ after: 600, quiet: true, send: "/exit" }, { after: 300, send: "\r" }];
+const leave: TuiStep[] = [{ after: 600, quiet: true, send: key.ctrlC }, { after: 200, send: "/exit" }, { after: 300, send: "\r" }];
+const wide = "表示幅のテストです。wide 文字と絵文字 👍🏽 が混ざる行 end";
+
+export const tuiCases: TuiCase[] = [
+  {
+    name: "type and edit",
+    cols: 100,
+    rows: 20,
+    steps: [{ ...ready, quiet: true }, press("hello world"), press(key.left.repeat(5)), press(key.backspace), press("X"), look, press(key.delete), press(key.right.repeat(9)), press(key.backspace.repeat(2)), ...leave],
+  },
+  {
+    name: "arrows over wide text",
+    cols: 30,
+    rows: 12,
+    steps: [ready, press(wide), look, press(key.left.repeat(4)), look, press(key.up), look, press(key.up), look, press(key.down), look, press(key.right.repeat(3)), ...leave],
+  },
+  {
+    name: "selection",
+    cols: 30,
+    rows: 12,
+    steps: [ready, press("select this text please and wrap it onto a second row"), press(key.shiftLeft.repeat(6)), look, press(key.shiftRight.repeat(2)), look, press("Z"), look, press(key.shiftUp), look, press(key.shiftDown), look, press(key.backspace), ...leave],
+  },
+  {
+    name: "Alt+Enter",
+    cols: 40,
+    rows: 12,
+    steps: [ready, press("first"), press(key.altEnter), press("second"), press("\n"), press("third"), look, press(key.up), look, press(key.backspace), look, ...leave],
+  },
+  {
+    name: "Shift+Enter",
+    cols: 40,
+    rows: 12,
+    steps: [ready, press("one"), press("\x1b[13;2u"), press("two"), press("\x1b[27;2;13~"), press("three"), look, press(key.up.repeat(2)), look, press(key.backspace), look, ...leave],
+  },
+  {
+    name: "resize to 40x12 and back",
+    cols: 100,
+    rows: 24,
+    steps: [ready, press("a long line of input that wraps when the window gets narrow, then unwraps again"), look, { after: 200, cols: 40, rows: 12 }, look, { after: 200, cols: 100, rows: 24 }, look, ...leave],
+  },
+  { name: "--resume at 160 columns", cols: 160, rows: 20, args: ["--resume"], before: ["-p", "first"], server: [{ text: "first answer" }], steps: [{ ...ready, quiet: true }, ...exitNow] },
+  { name: "--resume at 40 columns", cols: 40, rows: 12, args: ["--resume"], before: ["-p", "first"], server: [{ text: "first answer" }], steps: [{ ...ready, quiet: true }, ...exitNow] },
+];
+
+export const slashTuiCases: TuiCase[] = [
+  {
+    name: "history",
+    cols: 100,
+    rows: 20,
+    steps: [ready, press("/model m-one"), press("\r"), quiet, press("/model m-two"), press("\r"), look, press(key.up), look, press(key.up), look, press(key.up), look, press(key.down), ...leave],
+  },
+];
