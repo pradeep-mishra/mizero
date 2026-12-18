@@ -23,6 +23,10 @@ pub fn platform_name(platform: &str) -> &str {
     }
 }
 
+pub fn local_date(time: &sys::LocalTime) -> String {
+    format!("{:04}-{:02}-{:02}", time.year, time.month, time.day)
+}
+
 pub fn resolve_home(home_env: Option<&str>, passwd_home: &Path) -> PathBuf {
     match home_env {
         Some(home) => PathBuf::from(home),
@@ -34,14 +38,13 @@ pub fn current_inputs(cwd: &Path, model: &str, transcript_path: &Path) -> Prompt
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs() as i64);
-    let today = sys::local_time(now);
     PromptInputs {
         cwd: cwd.to_path_buf(),
         model: model.to_string(),
         transcript_path: transcript_path.to_path_buf(),
         platform: platform_name(std::env::consts::OS).to_string(),
         release: sys::os_release(),
-        date: format!("{:04}-{:02}-{:02}", today.year, today.month, today.day),
+        date: local_date(&sys::local_time(now)),
         home_env: crate::config::env_text("HOME"),
         passwd_home: std::env::home_dir().unwrap_or_default(),
     }
