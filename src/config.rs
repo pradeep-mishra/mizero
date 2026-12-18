@@ -3,6 +3,7 @@ use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const PROVIDER_IDS: [&str; 1] = ["chat-completions"];
 
@@ -60,7 +61,7 @@ pub struct Flags {
 pub struct Loaded {
     pub config: Config,
     pub key_var: Option<String>,
-    pub auth: Box<dyn Fn() -> Result<String, ConfigError>>,
+    pub auth: Arc<dyn Fn() -> Result<String, ConfigError> + Send + Sync>,
 }
 
 pub fn home_dir(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
@@ -160,7 +161,7 @@ pub fn load_config(
         .or(from_source)
         .filter(|value| !value.is_empty());
     let missing_name = key_var.clone();
-    let auth = Box::new(move || match &key {
+    let auth = Arc::new(move || match &key {
         Some(key) => Ok(format!("Bearer {key}")),
         None => Err(ConfigError::NoApiKey {
             env_name: missing_name.clone(),

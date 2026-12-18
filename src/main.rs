@@ -1,8 +1,8 @@
-#![allow(dead_code)]
-
+mod agent;
 mod cli;
 mod config;
 mod entropy;
+mod headless;
 mod jsnum;
 mod llm;
 mod session;

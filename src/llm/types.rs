@@ -20,6 +20,7 @@ impl ToolCall {
         Value::Object(map)
     }
 
+    #[allow(dead_code)]
     pub fn from_json(value: &Value) -> Option<ToolCall> {
         Some(ToolCall {
             id: value.get("id")?.as_str()?.to_string(),
@@ -82,6 +83,7 @@ impl Message {
         Value::Object(map)
     }
 
+    #[allow(dead_code)]
     pub fn from_json(value: &Value) -> Option<Message> {
         let content = value.get("content")?.as_str()?.to_string();
         match value.get("role")?.as_str()? {
@@ -122,6 +124,7 @@ pub struct ToolSpec {
     pub parameters: Value,
 }
 
+#[allow(dead_code)]
 impl ToolSpec {
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
@@ -149,6 +152,7 @@ pub enum Finish {
 }
 
 impl Finish {
+    #[allow(dead_code)]
     pub fn as_str(self) -> &'static str {
         match self {
             Finish::Stop => "stop",
@@ -158,6 +162,7 @@ impl Finish {
         }
     }
 
+    #[allow(dead_code)]
     fn from_name(name: &str) -> Option<Finish> {
         match name {
             "stop" => Some(Finish::Stop),
@@ -191,6 +196,7 @@ pub enum StreamEvent {
 }
 
 impl StreamEvent {
+    #[allow(dead_code)]
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         match self {
@@ -226,6 +232,7 @@ impl StreamEvent {
         Value::Object(map)
     }
 
+    #[allow(dead_code)]
     pub fn from_json(value: &Value) -> Option<StreamEvent> {
         let text = |key: &str| Some(value.get(key)?.as_str()?.to_string());
         match value.get("type")?.as_str()? {
@@ -279,6 +286,7 @@ pub struct ProviderError {
     pub kind: ErrorKind,
     pub status: Option<u16>,
     pub retry_after_ms: Option<u64>,
+    #[allow(dead_code)]
     pub body: Option<String>,
     pub message: String,
 }

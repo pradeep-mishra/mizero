@@ -23,7 +23,6 @@ struct Tm {
 
 unsafe extern "C" {
     fn killpg(process_group: i32, signal: i32) -> i32;
-    fn kill(process: i32, signal: i32) -> i32;
     fn setsid() -> i32;
     fn localtime_r(seconds: *const i64, out: *mut Tm) -> *mut Tm;
 }
@@ -41,12 +40,6 @@ pub struct LocalTime {
 pub fn kill_process_group(process_group: u32, signal: i32) {
     unsafe {
         killpg(process_group as i32, signal);
-    }
-}
-
-pub fn kill_process(process: u32, signal: i32) {
-    unsafe {
-        kill(process as i32, signal);
     }
 }
 

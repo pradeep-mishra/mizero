@@ -1,3 +1,4 @@
+use crate::entropy;
 use crate::llm::types::{ErrorKind, ProviderError};
 
 pub const MAX_TRIES: u32 = 5;
@@ -16,6 +17,10 @@ pub struct RetryInfo {
 pub enum RetryError {
     Failed(ProviderError),
     Aborted,
+}
+
+pub fn random_jitter() -> f64 {
+    entropy::jitter()
 }
 
 pub fn backoff_ms(attempt: u32, jitter: f64) -> f64 {

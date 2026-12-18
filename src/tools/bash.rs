@@ -240,6 +240,7 @@ pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     }
 }
 
+#[allow(dead_code)]
 pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> String {
     run_bash_detailed(args, ctx).content
 }

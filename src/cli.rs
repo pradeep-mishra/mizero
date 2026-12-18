@@ -1,4 +1,4 @@
-use crate::config::{ConfigError, Flags, home_dir, load_config};
+use crate::headless;
 use std::fmt;
 use std::io::IsTerminal;
 
@@ -14,25 +14,17 @@ const ONE_SHOT_FLAGS: [&str; 6] = [
 #[derive(Debug)]
 pub enum CliError {
     Usage(String),
-    Config(ConfigError),
 }
 
 impl fmt::Display for CliError {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             CliError::Usage(text) => write!(out, "{text}"),
-            CliError::Config(error) => write!(out, "{error}"),
         }
     }
 }
 
 impl std::error::Error for CliError {}
-
-impl From<ConfigError> for CliError {
-    fn from(error: ConfigError) -> Self {
-        CliError::Config(error)
-    }
-}
 
 fn flag_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     let index = args.iter().position(|arg| arg == name)?;
@@ -68,17 +60,20 @@ fn check_usage(args: &[String], model: Option<&str>) -> Result<(), CliError> {
     }
 }
 
-fn start(args: &[String]) -> Result<(), CliError> {
+fn start(args: &[String]) -> Result<i32, CliError> {
     let model = flag_value(args, "--model");
     check_usage(args, model)?;
-    let env = |name: &str| std::env::var(name).ok();
-    let flags = Flags {
-        model: model.map(str::to_string),
-        ..Flags::default()
+    let Some(at) = args.iter().position(|arg| arg == "-p") else {
+        return Err(CliError::Usage(
+            "the interactive terminal arrives in a later plan".to_string(),
+        ));
     };
-    let loaded = load_config(flags, &env, &home_dir(&env))?;
-    (loaded.auth)()?;
-    Err(CliError::Usage("not implemented yet".to_string()))
+    let json = args.iter().any(|arg| arg == "--json");
+    Ok(headless::run(
+        &args[at + 1],
+        json,
+        model.map(str::to_string),
+    ))
 }
 
 pub fn run(args: Vec<String>) -> i32 {
@@ -87,7 +82,7 @@ pub fn run(args: Vec<String>) -> i32 {
         return 0;
     }
     match start(&args) {
-        Ok(()) => 0,
+        Ok(code) => code,
         Err(error) => {
             eprintln!("error: {error}");
             1
