@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ProviderError } from "../src/llm/types";
+import { ProviderError } from "../src-ts/llm/types";
 
 type Info = { kind: string; attempt: number; waitMs: number };
 
 async function load() {
-  return (await import("../src/llm/retry.js")).withRetry;
+  return (await import("../src-ts/llm/retry.js")).withRetry;
 }
 
 const retryable = (extra: { retryAfterMs?: number } = {}) => new ProviderError("retryable", "again", { status: 503, ...extra });

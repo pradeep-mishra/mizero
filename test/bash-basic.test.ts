@@ -60,13 +60,13 @@ afterEach(() => {
 });
 
 async function session() {
-  const { createSession } = await import("../src/session/store");
+  const { createSession } = await import("../src-ts/session/store");
   return createSession({ cwd: work, model: "test/model" });
 }
 
 async function run(dir: string, args: string, turn = 1, call = 1, extra: { cwd?: string; signal?: AbortSignal; timeoutS?: number } = {}) {
-  const { loadConfig } = await import("../src/config");
-  const { runBash } = await import("../src/tools/bash");
+  const { loadConfig } = await import("../src-ts/config");
+  const { runBash } = await import("../src-ts/tools/bash");
   const { keyVar } = await loadConfig();
   const r = await runBash(args, { dir, turn, call, cwd: work, timeoutS: 10, maxChars: 30000, keyVar, ...extra });
   expect(typeof r.content).toBe("string");
@@ -222,7 +222,7 @@ test("no file descriptor leak when the tracked cwd is a file", async () => {
   const { dir } = await session();
   const x = join(work, "x");
   writeFileSync(x, "");
-  const { runBash } = await import("../src/tools/bash");
+  const { runBash } = await import("../src-ts/tools/bash");
   const call = (n: number) => runBash(cmd("true"), { dir, turn: 1, call: n, cwd: x, timeoutS: 10, maxChars: 30000 }).catch(() => null);
   await call(0);
   const before = readdirSync("/dev/fd").length;

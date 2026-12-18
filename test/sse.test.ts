@@ -6,7 +6,7 @@ async function collect(chunks: Uint8Array[]): Promise<string[]> {
   async function* src() {
     for (const c of chunks) yield c;
   }
-  const { parseSse } = await import("../src/llm/sse.js");
+  const { parseSse } = await import("../src-ts/llm/sse.js");
   const out: string[] = [];
   for await (const p of parseSse(src())) out.push(p);
   return out;

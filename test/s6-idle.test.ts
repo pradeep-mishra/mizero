@@ -198,23 +198,23 @@ const src = (dir: string): string[] =>
     const p = join(dir, e.name);
     return e.isDirectory() ? src(p) : /\.(ts|mts|mjs)$/.test(e.name) ? [p] : [];
   });
-const files = src("src").map((f) => ({ f, t: readFileSync(f, "utf8") }));
+const files = src("src-ts").map((f) => ({ f, t: readFileSync(f, "utf8") }));
 const esc = "(?:\\\\x1b|\\\\x1B|\\\\u001b|\\\\u001B|\\\\u\\{1b\\}|\\\\u\\{1B\\}|\\\\033|\\\\e|\\x1b)\\[";
 
-test("look: no ESC[...m literal in src/", () => {
+test("look: no ESC[...m literal in src-ts/", () => {
   const re = new RegExp(esc + "[\\d;]*m");
   expect(files.filter((x) => re.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("look: cursor and clear escapes appear only in src/tui/terminal.ts and src/tui/renderer.ts", () => {
+test("look: cursor and clear escapes appear only in src-ts/tui/terminal.ts and src-ts/tui/renderer.ts", () => {
   const re = new RegExp(esc + "[?\\d;]*[A-Za-ln-z]");
-  const ok = new Set([join("src", "tui", "terminal.ts"), join("src", "tui", "renderer.ts")]);
+  const ok = new Set([join("src-ts", "tui", "terminal.ts"), join("src-ts", "tui", "renderer.ts")]);
   expect(files.filter((x) => !ok.has(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("look: only src/tools/bash.ts and the prompt describing its env name NO_COLOR, FORCE_COLOR or TERM", () => {
+test("look: only src-ts/tools/bash.ts and the prompt describing its env name NO_COLOR, FORCE_COLOR or TERM", () => {
   const re = /\b(NO_COLOR|FORCE_COLOR|TERM)\b/;
-  expect(files.filter((x) => ![join("src", "tools", "bash.ts"), join("src", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
+  expect(files.filter((x) => ![join("src-ts", "tools", "bash.ts"), join("src-ts", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
 test("look: createColors is never called", () => {

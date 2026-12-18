@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 async function decode(text: string) {
-  return (await import("../src/tui/terminal")).decode(text);
+  return (await import("../src-ts/tui/terminal")).decode(text);
 }
 
 const t = (text: string) => ({ kind: "text", text });

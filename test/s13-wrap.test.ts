@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { createInput } from "../src/tui/input";
-import { createRenderer } from "../src/tui/renderer";
+import { createInput } from "../src-ts/tui/input";
+import { createRenderer } from "../src-ts/tui/renderer";
 import { screen } from "./pty";
 
 const fake = (columns: number, rows: number) => {

@@ -64,8 +64,8 @@ const cuts = (random: () => number, text: string, count: number) => {
 };
 
 test("gen-frames: 200 seeded replies through the renderer write only whole sync frames, never clear the screen, and use only DL 24 SGR codes", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
-  const { createRenderer } = await import("../src/tui/renderer");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
+  const { createRenderer } = await import("../src-ts/tui/renderer");
   for (let i = 0; i < 200; i++) {
     const random = seeded(31000 + i);
     const width = 20 + Math.floor(random() * 281);

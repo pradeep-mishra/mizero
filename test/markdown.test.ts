@@ -9,7 +9,7 @@ delete process.env.NO_COLOR;
 type Out = { commit: string[]; live: string[] };
 
 const run = async (src: string, width = 40, cuts: number[] = []) => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   const steps: Out[] = [];
   let at = 0;
@@ -201,7 +201,7 @@ test("a wrapped fence row repeats the gutter on every row and stays within the w
 });
 
 test("a fence left open at the end keeps the gutter, live and then committed", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   const out = md.push("intro\n\n```\nopen line\nlast bit", 40);
   expect(plains(out.commit).concat(plains(out.live))).toContain("  │ last bit");
@@ -254,7 +254,7 @@ test("a tab shows as two spaces and BEL as ^G", async () => {
 });
 
 test("DL 9: a source line commits only after the next source line has begun", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   let out = md.push("one", 40);
   expect([plains(out.commit), plains(out.live)]).toEqual([[], ["● one"]]);
@@ -285,7 +285,7 @@ test("live rows are never wider than the window while text arrives", async () =>
 });
 
 test("a narrower window on the next delta wraps the live rows to the new width", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   md.push("alpha beta gamma delta epsilon zeta", 40);
   const out = md.push(" eta", 14);
@@ -535,7 +535,7 @@ test("a table is separated from the blocks around it by exactly one blank row", 
 });
 
 test("DL 9: table lines stay live until the line after the table has begun, then the whole table commits once", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   const box = /[┌┬┐├┼┤└┴┘]/;
   const committed: string[][] = [];
@@ -565,7 +565,7 @@ test("DL 9: table lines stay live until the line after the table has begun, then
 });
 
 test("header lines before a delimiter row stay raw while live and commit as paragraph text when the table ends", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   const first = md.push("| a | b |\n| c | d |\n", 40);
   expect(first.commit).toEqual([]);
@@ -603,7 +603,7 @@ test("a table after a table is laid out on its own widths", async () => {
 });
 
 test("the table fits the width of the push that ends it", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const md = createMarkdown();
   const long = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
   const first = md.push(`| A | B |\n|---|---|\n| ${long} | ${long} |\n`, 100);
@@ -654,7 +654,7 @@ test("gen-split-indent: 200 seeded indented tables cut right after their indents
 }, 60000);
 
 test("escapeControls keeps its job: tab to two spaces, control bytes as carets", async () => {
-  const { escapeControls } = await import("../src/tui/markdown");
+  const { escapeControls } = await import("../src-ts/tui/markdown");
   expect(escapeControls("a\tb")).toBe("a  b");
   expect(escapeControls("\x1b[31mred\x1b[0m")).toBe("^[[31mred^[[0m");
   expect(escapeControls("\x07\r")).toBe("^G^M");
@@ -1004,7 +1004,7 @@ test("a www or email autolink keeps the closing pass, and a lone backtick that c
   ] as const) {
     expect(plains((await run(src, 80)).rows), src).toEqual(rows);
   }
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   expect(plains(createMarkdown().push("see a@b.co and `cod", 80).live)).toEqual(["● see a@b.co (mailto:a@b.co) and cod"]);
 });
 

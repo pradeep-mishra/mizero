@@ -175,7 +175,7 @@ const make = (seed: number) => {
 };
 
 test("gen-split: 200 seeded replies give the same committed rows on random cut points as whole", async () => {
-  const { createMarkdown } = await import("../src/tui/markdown");
+  const { createMarkdown } = await import("../src-ts/tui/markdown");
   const drain = (src: string, width: number, cuts: number[]) => {
     const md = createMarkdown();
     const rows: string[] = [];

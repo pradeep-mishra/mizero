@@ -2,8 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { estimate } from "../src/agent/compact";
-import { formatTokens } from "../src/agent/status";
+import { estimate } from "../src-ts/agent/compact";
+import { formatTokens } from "../src-ts/agent/status";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
 

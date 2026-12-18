@@ -35,7 +35,7 @@ function writeConfig(text: string) {
 }
 
 async function load() {
-  const { loadConfig } = await import("../src/config");
+  const { loadConfig } = await import("../src-ts/config");
   const r = await loadConfig();
   expect(JSON.stringify(r.config)).not.toContain(CANARY);
   expect(JSON.stringify(r)).not.toContain(CANARY);
@@ -79,7 +79,7 @@ test("missing config file is fine", async () => {
 
 test("invalid JSON throws one plain line", async () => {
   writeConfig("{ not json");
-  const { loadConfig } = await import("../src/config");
+  const { loadConfig } = await import("../src-ts/config");
   const err = await Promise.resolve()
     .then(() => loadConfig())
     .then(
@@ -130,7 +130,7 @@ for (const [name, text] of [
 ]) {
   test(`config file JSON that is ${name} throws one plain line`, async () => {
     writeConfig(text);
-    const { loadConfig } = await import("../src/config");
+    const { loadConfig } = await import("../src-ts/config");
     const err = await caught(() => loadConfig());
     expect(err).toBeInstanceOf(Error);
     expect(err!.message).toMatch(/^[^\n]+$/);
@@ -140,7 +140,7 @@ for (const [name, text] of [
 }
 
 test("a flag set to undefined keeps the file and default model", async () => {
-  const { loadConfig } = await import("../src/config");
+  const { loadConfig } = await import("../src-ts/config");
   expect((await loadConfig({ model: undefined })).config.model).toBe(DEFAULTS.model);
   writeConfig(JSON.stringify({ model: "file/model" }));
   expect((await loadConfig({ model: undefined })).config.model).toBe("file/model");

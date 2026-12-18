@@ -69,17 +69,17 @@ test("deps:dependency key sets match verify.md", () => {
 
 const markedUsers = (files: { path: string; text: string }[]) => files.filter((f) => /\b(?:from|import|require)\s*\(?\s*["']marked(?:\/[^"']*)?["']/.test(f.text)).map((f) => f.path);
 
-test("deps: the import check flags marked in any file but src/tui/markdown.ts", () => {
+test("deps: the import check flags marked in any file but src-ts/tui/markdown.ts", () => {
   const probe = 'import { Lexer } from "marked";\n';
-  expect(markedUsers([{ path: "src/tui/app.ts", text: probe }])).toEqual(["src/tui/app.ts"]);
-  expect(markedUsers([{ path: "src/tui/app.ts", text: 'const m = await import("marked");\n' }])).toEqual(["src/tui/app.ts"]);
-  expect(markedUsers([{ path: "src/tui/app.ts", text: 'import x from "marked/lib/marked.esm.js";\n' }])).toEqual(["src/tui/app.ts"]);
-  expect(markedUsers([{ path: "src/tui/app.ts", text: 'import pc from "picocolors";\n' }])).toEqual([]);
+  expect(markedUsers([{ path: "src-ts/tui/app.ts", text: probe }])).toEqual(["src-ts/tui/app.ts"]);
+  expect(markedUsers([{ path: "src-ts/tui/app.ts", text: 'const m = await import("marked");\n' }])).toEqual(["src-ts/tui/app.ts"]);
+  expect(markedUsers([{ path: "src-ts/tui/app.ts", text: 'import x from "marked/lib/marked.esm.js";\n' }])).toEqual(["src-ts/tui/app.ts"]);
+  expect(markedUsers([{ path: "src-ts/tui/app.ts", text: 'import pc from "picocolors";\n' }])).toEqual([]);
 });
 
-test("deps: marked is imported only in src/tui/markdown.ts", () => {
-  const files = sources("src").map((path) => ({ path, text: readFileSync(path, "utf8") }));
-  expect(markedUsers(files).filter((f) => f !== join("src", "tui", "markdown.ts"))).toEqual([]);
+test("deps: marked is imported only in src-ts/tui/markdown.ts", () => {
+  const files = sources("src-ts").map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  expect(markedUsers(files).filter((f) => f !== join("src-ts", "tui", "markdown.ts"))).toEqual([]);
 });
 
 test("deps: marked is installed with no dependencies of its own", () => {
@@ -92,14 +92,14 @@ test("deps: marked is installed with no dependencies of its own", () => {
 
 const glyphs = ["●", "❯", "◦", "─", "│", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘"];
 
-test("V1: each assistant, prompt, bullet and box-drawing glyph occurs as a literal in exactly one file in src/, renderer.ts", () => {
-  const files = sources("src").map((path) => ({ path, text: readFileSync(path, "utf8") }));
-  for (const g of glyphs) expect(files.filter((f) => f.text.includes(g)).map((f) => f.path), g).toEqual([join("src", "tui", "renderer.ts")]);
+test("V1: each assistant, prompt, bullet and box-drawing glyph occurs as a literal in exactly one file in src-ts/, renderer.ts", () => {
+  const files = sources("src-ts").map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  for (const g of glyphs) expect(files.filter((f) => f.text.includes(g)).map((f) => f.path), g).toEqual([join("src-ts", "tui", "renderer.ts")]);
 });
 
 test("V1: no '● ' or '│ ' string literal in app.ts or markdown.ts", () => {
   for (const f of ["app.ts", "markdown.ts"]) {
-    const text = readFileSync(join("src", "tui", f), "utf8");
+    const text = readFileSync(join("src-ts", "tui", f), "utf8");
     expect(/["'`]● /.test(text), `${f} holds "● "`).toBe(false);
     expect(/["'`]│ /.test(text), `${f} holds "│ "`).toBe(false);
   }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { ProviderError } from "../src/llm/types";
-import type { Message, StreamEvent } from "../src/llm/types";
+import { ProviderError } from "../src-ts/llm/types";
+import type { Message, StreamEvent } from "../src-ts/llm/types";
 import { startFakeServer } from "./fake-server";
 import type { Step } from "./fake-server";
 
@@ -14,7 +14,7 @@ afterEach(async () => {
 async function setup(script: Step[], baseURL?: string) {
   const s = await startFakeServer(script);
   servers.push(s);
-  const { createChatCompletions } = await import("../src/llm/providers/chat-completions.js");
+  const { createChatCompletions } = await import("../src-ts/llm/providers/chat-completions.js");
   const provider = createChatCompletions({
     baseURL: baseURL ?? s.url,
     auth: async () => ({ authorization: `Bearer ${KEY}` }),
@@ -122,7 +122,7 @@ describe("request", () => {
   test("with no auth headers no authorization is sent", async () => {
     const s = await startFakeServer([{ text: "ok" }]);
     servers.push(s);
-    const { createChatCompletions } = await import("../src/llm/providers/chat-completions.js");
+    const { createChatCompletions } = await import("../src-ts/llm/providers/chat-completions.js");
     await run(createChatCompletions({ baseURL: s.url, auth: async () => ({}) }));
     expect(s.requests[0].headers.authorization).toBeUndefined();
   });
@@ -130,7 +130,7 @@ describe("request", () => {
   test("a throwing auth() surfaces its message and sends no request", async () => {
     const s = await startFakeServer([{ text: "ok" }]);
     servers.push(s);
-    const { createChatCompletions } = await import("../src/llm/providers/chat-completions.js");
+    const { createChatCompletions } = await import("../src-ts/llm/providers/chat-completions.js");
     const provider = createChatCompletions({
       baseURL: s.url,
       auth: async () => {

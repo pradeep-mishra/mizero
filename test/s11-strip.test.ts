@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createRenderer } from "../src/tui/renderer";
+import { createRenderer } from "../src-ts/tui/renderer";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";

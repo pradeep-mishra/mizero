@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { runBash } from "../src/tools/bash";
+import { runBash } from "../src-ts/tools/bash";
 
 const dirs: string[] = [];
 

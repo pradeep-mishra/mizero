@@ -156,7 +156,7 @@ const src = (dir: string): string[] =>
     const p = join(dir, e.name);
     return e.isDirectory() ? src(p) : /\.(ts|mts|mjs)$/.test(e.name) ? [p] : [];
   });
-const files = src("src").map((f) => ({ f, t: readFileSync(f, "utf8") }));
+const files = src("src-ts").map((f) => ({ f, t: readFileSync(f, "utf8") }));
 const esc = "(?:\\\\x1b|\\\\x1B|\\\\u001b|\\\\u001B|\\\\u\\{1b\\}|\\\\u\\{1B\\}|\\\\033|\\\\e|\\x1b)\\[";
 
 test("every step fired in the colour, NO_COLOR, resume and startup runs", () => {
@@ -204,17 +204,17 @@ test("DL 4: no screen line wider than 100 and no frame moves up or inserts more 
   }
 });
 
-test("V1, DL 23: no ESC[...m literal in src/; cursor and clear escapes only in terminal.ts and renderer.ts", () => {
+test("V1, DL 23: no ESC[...m literal in src-ts/; cursor and clear escapes only in terminal.ts and renderer.ts", () => {
   const m = new RegExp(esc + "[\\d;]*m");
   expect(files.filter((x) => m.test(x.t)).map((x) => x.f)).toEqual([]);
   const c = new RegExp(esc + "[?\\d;]*[A-Za-ln-z]");
-  const ok = new Set([join("src", "tui", "terminal.ts"), join("src", "tui", "renderer.ts")]);
+  const ok = new Set([join("src-ts", "tui", "terminal.ts"), join("src-ts", "tui", "renderer.ts")]);
   expect(files.filter((x) => !ok.has(x.f) && c.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
 test("DL 25: only bash.ts and prompt.ts name NO_COLOR, FORCE_COLOR or TERM; createColors never called; NO_COLOR=1 run has no SGR", () => {
   const re = /\b(NO_COLOR|FORCE_COLOR|TERM)\b/;
-  expect(files.filter((x) => ![join("src", "tools", "bash.ts"), join("src", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
+  expect(files.filter((x) => ![join("src-ts", "tools", "bash.ts"), join("src-ts", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
   expect(files.filter((x) => /createColors/.test(x.t)).map((x) => x.f)).toEqual([]);
   expect(sgr(N.stdout)).toEqual([]);
 });
@@ -286,10 +286,10 @@ test("DL 24: SGR codes in the colour run are a subset of the DL 24 set, never 0 
   }
 });
 
-test("V1: the braille spinner frames occur in exactly one file in src/, inside the look object of renderer.ts", () => {
+test("V1: the braille spinner frames occur in exactly one file in src-ts/, inside the look object of renderer.ts", () => {
   const braille = /[⠀-⣿]/u;
-  expect(files.filter((x) => braille.test(x.t)).map((x) => x.f)).toEqual([join("src", "tui", "renderer.ts")]);
-  const text = files.find((x) => x.f === join("src", "tui", "renderer.ts"))!.t;
+  expect(files.filter((x) => braille.test(x.t)).map((x) => x.f)).toEqual([join("src-ts", "tui", "renderer.ts")]);
+  const text = files.find((x) => x.f === join("src-ts", "tui", "renderer.ts"))!.t;
   const from = text.indexOf("export const look");
   const to = text.indexOf("\n};", from);
   expect(from).toBeGreaterThanOrEqual(0);

@@ -1,6 +1,6 @@
 import stringWidth from "string-width";
 import { expect, test, vi } from "vitest";
-import { createRenderer, look } from "../src/tui/renderer";
+import { createRenderer, look } from "../src-ts/tui/renderer";
 import { frames, screen } from "./pty";
 import { isForeground, tokens } from "./sgr";
 
