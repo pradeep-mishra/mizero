@@ -1,4 +1,6 @@
 pub mod app;
+#[allow(dead_code)]
+mod inline;
 mod input;
 #[allow(dead_code)]
 mod look;
