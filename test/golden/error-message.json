@@ -1,0 +1,159 @@
+{
+  "cases": [
+    {
+      "kind": "auth",
+      "message": "forbidden",
+      "text": "the provider refused the API key (forbidden); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json"
+    },
+    {
+      "kind": "auth",
+      "message": "server error",
+      "text": "the provider refused the API key (server error); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json"
+    },
+    {
+      "kind": "auth",
+      "message": "",
+      "text": "the provider refused the API key (); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json"
+    },
+    {
+      "kind": "auth",
+      "message": "bad (nested) text",
+      "text": "the provider refused the API key (bad (nested) text); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json"
+    },
+    {
+      "kind": "auth",
+      "message": "naïve 😀",
+      "text": "the provider refused the API key (naïve 😀); set MIZERO_API_KEY or apiKey in ~/.mizero/config.json"
+    },
+    {
+      "kind": "retryable",
+      "message": "forbidden",
+      "text": "forbidden after 5 tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL"
+    },
+    {
+      "kind": "retryable",
+      "message": "server error",
+      "text": "server error after 5 tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL"
+    },
+    {
+      "kind": "retryable",
+      "message": "",
+      "text": " after 5 tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL"
+    },
+    {
+      "kind": "retryable",
+      "message": "bad (nested) text",
+      "text": "bad (nested) text after 5 tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL"
+    },
+    {
+      "kind": "retryable",
+      "message": "naïve 😀",
+      "text": "naïve 😀 after 5 tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL"
+    },
+    {
+      "kind": "empty",
+      "message": "forbidden",
+      "text": "the model returned an empty reply 4 times; try again, or check model in ~/.mizero/config.json"
+    },
+    {
+      "kind": "empty",
+      "message": "server error",
+      "text": "the model returned an empty reply 4 times; try again, or check model in ~/.mizero/config.json"
+    },
+    {
+      "kind": "empty",
+      "message": "",
+      "text": "the model returned an empty reply 4 times; try again, or check model in ~/.mizero/config.json"
+    },
+    {
+      "kind": "empty",
+      "message": "bad (nested) text",
+      "text": "the model returned an empty reply 4 times; try again, or check model in ~/.mizero/config.json"
+    },
+    {
+      "kind": "empty",
+      "message": "naïve 😀",
+      "text": "the model returned an empty reply 4 times; try again, or check model in ~/.mizero/config.json"
+    },
+    {
+      "kind": "overflow",
+      "message": "forbidden",
+      "text": "the conversation is too long for the model; start a new run with a shorter prompt"
+    },
+    {
+      "kind": "overflow",
+      "message": "server error",
+      "text": "the conversation is too long for the model; start a new run with a shorter prompt"
+    },
+    {
+      "kind": "overflow",
+      "message": "",
+      "text": "the conversation is too long for the model; start a new run with a shorter prompt"
+    },
+    {
+      "kind": "overflow",
+      "message": "bad (nested) text",
+      "text": "the conversation is too long for the model; start a new run with a shorter prompt"
+    },
+    {
+      "kind": "overflow",
+      "message": "naïve 😀",
+      "text": "the conversation is too long for the model; start a new run with a shorter prompt"
+    },
+    {
+      "kind": "rejected_input",
+      "message": "forbidden",
+      "text": "the provider rejected the request (forbidden); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "rejected_input",
+      "message": "server error",
+      "text": "the provider rejected the request (server error); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "rejected_input",
+      "message": "",
+      "text": "the provider rejected the request (); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "rejected_input",
+      "message": "bad (nested) text",
+      "text": "the provider rejected the request (bad (nested) text); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "rejected_input",
+      "message": "naïve 😀",
+      "text": "the provider rejected the request (naïve 😀); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "fatal",
+      "message": "forbidden",
+      "text": "the provider rejected the request (forbidden); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "fatal",
+      "message": "server error",
+      "text": "the provider rejected the request (server error); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "fatal",
+      "message": "",
+      "text": "the provider rejected the request (); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "fatal",
+      "message": "bad (nested) text",
+      "text": "the provider rejected the request (bad (nested) text); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "fatal",
+      "message": "naïve 😀",
+      "text": "the provider rejected the request (naïve 😀); check model and baseURL in ~/.mizero/config.json"
+    },
+    {
+      "kind": "plain",
+      "message": "the model returned an empty summary; nothing was compacted",
+      "text": "the model returned an empty summary; nothing was compacted"
+    }
+  ]
+}
