@@ -421,3 +421,6 @@ pub fn submit(
     let result = submit_turns(&mut session, text, emit, &abort, approve);
     (session, result)
 }
+
+#[cfg(test)]
+mod tests;
