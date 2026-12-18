@@ -1,0 +1,286 @@
+use crate::session::journal::journal;
+use crate::sys;
+use serde_json::json;
+use std::io::{self, IsTerminal, Read, Write};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+#[cfg(test)]
+mod tests;
+
+pub enum Key {
+    Text(String),
+    Paste(String),
+    Osc(String),
+    Enter,
+    Backspace,
+    CtrlC,
+    CtrlO,
+    AltEnter,
+    Up,
+    Down,
+    Left,
+    Right,
+    Delete,
+    ShiftLeft,
+    ShiftRight,
+    ShiftUp,
+    ShiftDown,
+    ShiftEnter,
+    Esc,
+}
+
+const PASTE_START: &str = "\x1b[200~";
+const PASTE_END: &str = "\x1b[201~";
+const BACKGROUND_REPLY: &str = "\x1b]11;rgb:";
+
+fn named(part: &str) -> Option<Key> {
+    Some(match part {
+        "\r" => Key::Enter,
+        "\x7f" => Key::Backspace,
+        "\x03" | "\x1b[99;5u" | "\x1b[27;5;99~" => Key::CtrlC,
+        "\x0f" | "\x1b[111;5u" | "\x1b[27;5;111~" => Key::CtrlO,
+        "\x1b\r" | "\n" | "\x1b[13;3u" | "\x1b[27;3;13~" | "\x1b[106;5u" | "\x1b[27;5;106~" => {
+            Key::AltEnter
+        }
+        "\x1b[A" | "\x1bOA" => Key::Up,
+        "\x1b[B" | "\x1bOB" => Key::Down,
+        "\x1b[C" | "\x1bOC" => Key::Right,
+        "\x1b[D" | "\x1bOD" => Key::Left,
+        "\x1b[3~" => Key::Delete,
+        "\x1b[1;2A" => Key::ShiftUp,
+        "\x1b[1;2B" => Key::ShiftDown,
+        "\x1b[1;2C" => Key::ShiftRight,
+        "\x1b[1;2D" => Key::ShiftLeft,
+        "\x1b[13;2u" | "\x1b[27;2;13~" => Key::ShiftEnter,
+        _ => return None,
+    })
+}
+
+fn is_control(character: char) -> bool {
+    character <= '\x1f' || character == '\x7f'
+}
+
+fn is_parameter(character: char) -> bool {
+    ('0'..='?').contains(&character)
+}
+
+fn is_intermediate(character: char) -> bool {
+    (' '..='/').contains(&character)
+}
+
+fn is_color_digit(character: char) -> bool {
+    character.is_ascii_hexdigit() || character == '/'
+}
+
+fn is_unfinished(rest: &str) -> bool {
+    if rest.starts_with(PASTE_START) {
+        return true;
+    }
+    let Some(after) = rest.strip_prefix('\x1b') else {
+        return false;
+    };
+    if let Some(sequence) = after.strip_prefix('[') {
+        return sequence
+            .trim_start_matches(is_parameter)
+            .chars()
+            .all(is_intermediate);
+    }
+    if let Some(color) = rest.strip_prefix(BACKGROUND_REPLY) {
+        let left = color.trim_start_matches(is_color_digit);
+        return left.is_empty() || left == "\x1b";
+    }
+    after.is_empty() || after == "O" || BACKGROUND_REPLY[1..].starts_with(after)
+}
+
+fn part_length(rest: &str) -> usize {
+    let Some(after) = rest.strip_prefix('\x1b') else {
+        let first = rest.chars().next().map_or(0, char::len_utf8);
+        if rest.starts_with(is_control) {
+            return first;
+        }
+        return rest.find(is_control).unwrap_or(rest.len());
+    };
+    if let Some(color) = rest.strip_prefix(BACKGROUND_REPLY) {
+        let left = color.trim_start_matches(is_color_digit);
+        let end = rest.len() - left.len();
+        if left.starts_with('\x07') {
+            return end + 1;
+        }
+        if left.starts_with("\x1b\\") {
+            return end + 2;
+        }
+    }
+    if after.starts_with(['\r', 'b', 'f']) {
+        return 2;
+    }
+    if let Some(sequence) = after.strip_prefix('[') {
+        let left = sequence
+            .trim_start_matches(is_parameter)
+            .trim_start_matches(is_intermediate);
+        return match left.chars().next() {
+            Some('@'..='~') => rest.len() - left.len() + 1,
+            _ => 1,
+        };
+    }
+    match after.strip_prefix('O').and_then(|left| left.chars().next()) {
+        Some('\n' | '\r' | '\u{2028}' | '\u{2029}') | None => 1,
+        Some(next) => 2 + next.len_utf8(),
+    }
+}
+
+fn decode_text(text: &str) -> (Vec<Key>, String) {
+    let mut keys = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let rest = &text[at..];
+        if let Some(body) = rest.strip_prefix(PASTE_START)
+            && let Some(end) = body.find(PASTE_END)
+        {
+            keys.push(Key::Paste(
+                body[..end].replace("\r\n", "\n").replace('\r', "\n"),
+            ));
+            at += PASTE_START.len() + end + PASTE_END.len();
+            continue;
+        }
+        if is_unfinished(rest) {
+            return (keys, rest.to_string());
+        }
+        let part = &rest[..part_length(rest)];
+        at += part.len();
+        if part.starts_with(BACKGROUND_REPLY) {
+            keys.push(Key::Osc(part.to_string()));
+        } else if let Some(key) = named(part) {
+            keys.push(key);
+        } else if !part.starts_with(is_control) {
+            keys.push(Key::Text(part.to_string()));
+        }
+    }
+    (keys, String::new())
+}
+
+pub fn decode(bytes: &[u8]) -> (Vec<Key>, Vec<u8>) {
+    let held = (1..=bytes.len().min(3))
+        .find(|count| {
+            std::str::from_utf8(&bytes[bytes.len() - count..])
+                .is_err_and(|error| error.valid_up_to() == 0 && error.error_len().is_none())
+        })
+        .unwrap_or(0);
+    let complete = bytes.len() - held;
+    let (keys, rest) = decode_text(&String::from_utf8_lossy(&bytes[..complete]));
+    let mut tail = rest.into_bytes();
+    tail.extend_from_slice(&bytes[complete..]);
+    (keys, tail)
+}
+
+struct Pending {
+    tail: Vec<u8>,
+    reads: u64,
+}
+
+pub fn start(
+    on_key: impl Fn(Key) + Send + Sync + 'static,
+    on_end: impl FnOnce() + Send + 'static,
+    query_background: bool,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    sys::enable_raw_mode()?;
+    let on_key = Arc::new(on_key);
+    let pending = Arc::new(Mutex::new(Pending {
+        tail: Vec::new(),
+        reads: 0,
+    }));
+    thread::spawn(move || {
+        let mut stdin = io::stdin();
+        let mut buffer = [0u8; 4096];
+        loop {
+            let count = match stdin.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
+            let mut state = pending.lock().unwrap();
+            state.tail.extend_from_slice(&buffer[..count]);
+            let (keys, tail) = decode(&state.tail);
+            state.tail = tail;
+            state.reads += 1;
+            let wait = match state.tail.as_slice() {
+                [] => None,
+                b"\x1b" => Some(Duration::from_millis(50)),
+                _ => Some(Duration::from_millis(300)),
+            };
+            let read = state.reads;
+            drop(state);
+            for key in keys {
+                on_key(key);
+            }
+            if let Some(wait) = wait {
+                let pending = Arc::clone(&pending);
+                let on_key = Arc::clone(&on_key);
+                thread::spawn(move || {
+                    thread::sleep(wait);
+                    let mut state = pending.lock().unwrap();
+                    if state.reads == read {
+                        state.tail.clear();
+                        drop(state);
+                        on_key(Key::Esc);
+                    }
+                });
+            }
+        }
+        on_end();
+    });
+    let modify_other_keys = if io::stdout().is_terminal() {
+        "\x1b[>4;1m"
+    } else {
+        ""
+    };
+    let query = if query_background {
+        "\x1b]11;?\x07"
+    } else {
+        ""
+    };
+    write!(out, "\x1b[?2004h{modify_other_keys}{query}")?;
+    out.flush()
+}
+
+pub fn size() -> (u16, u16) {
+    let (columns, rows) = sys::window_size();
+    (
+        if columns == 0 { 80 } else { columns },
+        if rows == 0 { 24 } else { rows },
+    )
+}
+
+pub fn stop(out: &mut impl Write) -> io::Result<()> {
+    sys::restore_terminal();
+    let modify_other_keys = if io::stdout().is_terminal() {
+        "\x1b[>4;0m"
+    } else {
+        ""
+    };
+    write!(out, "{modify_other_keys}\x1b[?2004l\x1b[?25h")?;
+    out.flush()
+}
+
+pub fn fatal_exit(
+    message: &str,
+    session_dir: Option<&Path>,
+    restore: impl FnOnce(),
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> i32 {
+    if let Some(dir) = session_dir {
+        journal(dir, "error", json!({ "kind": "fatal", "message": message }));
+    }
+    restore();
+    let _ = stop(out);
+    let _ = writeln!(err, "error: {message}");
+    if let Some(dir) = session_dir {
+        journal(dir, "end", json!({ "reason": "error" }));
+    }
+    1
+}

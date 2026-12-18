@@ -9,6 +9,7 @@ mod nodecompat;
 mod session;
 mod sys;
 mod tools;
+mod tui;
 
 fn main() {
     let args: Vec<String> = std::env::args_os()

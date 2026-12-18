@@ -2,8 +2,8 @@ use std::ffi::c_void;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 compile_error!("mizero supports macOS and Linux only");
@@ -40,7 +40,88 @@ struct Utsname {
     domainname: [u8; UTS_FIELD],
 }
 
+#[cfg(target_os = "macos")]
+type TerminalFlags = u64;
+#[cfg(target_os = "linux")]
+type TerminalFlags = u32;
+
+#[cfg(target_os = "macos")]
+const CONTROL_CHARACTERS: usize = 20;
+#[cfg(target_os = "linux")]
+const CONTROL_CHARACTERS: usize = 32;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct TerminalSettings {
+    input_flags: TerminalFlags,
+    output_flags: TerminalFlags,
+    control_flags: TerminalFlags,
+    local_flags: TerminalFlags,
+    #[cfg(target_os = "linux")]
+    line_discipline: u8,
+    control_characters: [u8; CONTROL_CHARACTERS],
+    input_speed: TerminalFlags,
+    output_speed: TerminalFlags,
+}
+
+#[cfg(target_os = "macos")]
+mod terminal_constants {
+    use super::TerminalFlags;
+    pub const BRKINT: TerminalFlags = 0x2;
+    pub const INPCK: TerminalFlags = 0x10;
+    pub const ISTRIP: TerminalFlags = 0x20;
+    pub const ICRNL: TerminalFlags = 0x100;
+    pub const IXON: TerminalFlags = 0x200;
+    pub const ONLCR: TerminalFlags = 0x2;
+    pub const CS8: TerminalFlags = 0x300;
+    pub const ECHO: TerminalFlags = 0x8;
+    pub const ISIG: TerminalFlags = 0x80;
+    pub const ICANON: TerminalFlags = 0x100;
+    pub const IEXTEN: TerminalFlags = 0x400;
+    pub const VMIN: usize = 16;
+    pub const VTIME: usize = 17;
+    pub const TIOCGWINSZ: u64 = 0x40087468;
+}
+
+#[cfg(target_os = "linux")]
+mod terminal_constants {
+    use super::TerminalFlags;
+    pub const BRKINT: TerminalFlags = 0o2;
+    pub const INPCK: TerminalFlags = 0o20;
+    pub const ISTRIP: TerminalFlags = 0o40;
+    pub const ICRNL: TerminalFlags = 0o400;
+    pub const IXON: TerminalFlags = 0o2000;
+    pub const ONLCR: TerminalFlags = 0o4;
+    pub const CS8: TerminalFlags = 0o60;
+    pub const ECHO: TerminalFlags = 0o10;
+    pub const ISIG: TerminalFlags = 0o1;
+    pub const ICANON: TerminalFlags = 0o2;
+    pub const IEXTEN: TerminalFlags = 0o100000;
+    pub const VMIN: usize = 6;
+    pub const VTIME: usize = 5;
+    pub const TIOCGWINSZ: u64 = 0x5413;
+}
+
+use terminal_constants::*;
+
+const STDIN: i32 = 0;
+const STDOUT: i32 = 1;
+const TCSADRAIN: i32 = 1;
+
+#[repr(C)]
+struct WindowSize {
+    rows: u16,
+    columns: u16,
+    width_pixels: u16,
+    height_pixels: u16,
+}
+
+static SAVED_TERMINAL: OnceLock<TerminalSettings> = OnceLock::new();
+
 unsafe extern "C" {
+    fn tcgetattr(descriptor: i32, settings: *mut TerminalSettings) -> i32;
+    fn tcsetattr(descriptor: i32, when: i32, settings: *const TerminalSettings) -> i32;
+    fn ioctl(descriptor: i32, request: u64, ...) -> i32;
     fn uname(out: *mut Utsname) -> i32;
     fn killpg(process_group: i32, signal: i32) -> i32;
     fn setsid() -> i32;
@@ -109,6 +190,46 @@ pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> Arc<AtomicI32> 
         }
     }
     received
+}
+
+pub fn enable_raw_mode() -> io::Result<()> {
+    let mut saved: TerminalSettings = unsafe { std::mem::zeroed() };
+    if unsafe { tcgetattr(STDIN, &mut saved) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut raw = saved;
+    raw.input_flags &= !(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
+    raw.output_flags |= ONLCR;
+    raw.control_flags |= CS8;
+    raw.local_flags &= !(ECHO | ICANON | IEXTEN | ISIG);
+    raw.control_characters[VMIN] = 1;
+    raw.control_characters[VTIME] = 0;
+    if unsafe { tcsetattr(STDIN, TCSADRAIN, &raw) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    SAVED_TERMINAL.get_or_init(|| saved);
+    Ok(())
+}
+
+pub fn restore_terminal() {
+    if let Some(saved) = SAVED_TERMINAL.get() {
+        unsafe {
+            tcsetattr(STDIN, TCSADRAIN, saved);
+        }
+    }
+}
+
+pub fn window_size() -> (u16, u16) {
+    let mut size = WindowSize {
+        rows: 0,
+        columns: 0,
+        width_pixels: 0,
+        height_pixels: 0,
+    };
+    if unsafe { ioctl(STDOUT, TIOCGWINSZ, &mut size) } == -1 {
+        return (0, 0);
+    }
+    (size.columns, size.rows)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
