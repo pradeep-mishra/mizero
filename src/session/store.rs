@@ -29,7 +29,7 @@ impl Meta {
         let mut map = self.as_read.clone();
         map.insert("id".into(), self.id.clone().into());
         map.insert("cwd".into(), self.cwd.clone().into());
-        map.insert("model".into(), normalize_numbers(&self.model));
+        map.insert("model".into(), self.model.clone());
         map.insert("createdAt".into(), self.created_at.clone().into());
         map.insert("turns".into(), self.turns.into());
         map.insert("inputTokens".into(), js_number(self.input_tokens));
