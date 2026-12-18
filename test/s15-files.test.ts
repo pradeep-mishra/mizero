@@ -39,7 +39,18 @@ function mutate(h: Harness, mutation: Mutation) {
     rmSync(join(dir, "transcript.last_good.json"), { force: true });
   }
   if (mutation === "unreadable meta.json") writeFileSync(join(dir, "meta.json"), "{not json");
+  if (mutation === "session folder read-only") chmodSync(dir, 0o555);
+  if (mutation === "meta.json reordered with an unknown key") {
+    const { id, ...rest } = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+    writeFileSync(join(dir, "meta.json"), JSON.stringify({ ...rest, extra: { kept: [1, "two"] }, id }, null, 2));
+  }
 }
+
+const ERROR_LINE = /^error: (.+)$/gm;
+const ERROR_MESSAGE = /^(\{[^\n]*"type":"error"[^\n]*"message":)"(?:[^"\\]|\\.)+"/gm;
+const maskParseMessage = (text: string) => text.replace(ERROR_LINE, "error: <parse message>").replace(ERROR_MESSAGE, '$1"<parse message>"');
+const ownHashMarked = (text: string | null, hash: string) =>
+  text?.replace(/("transcriptHash": ")([0-9a-f]*)(")/, (_all, open, value, close) => `${open}${value && value === hash ? "<sha256 of its own transcript.json>" : value}${close}`) ?? null;
 
 async function runCase(c: FileCase, bin: string, plant = "") {
   const h = await createHarness(JSON.parse(JSON.stringify(c.steps)));
@@ -49,37 +60,31 @@ async function runCase(c: FileCase, bin: string, plant = "") {
     writeFileSync(config, fill(configText, h));
     for (const dir of c.dirs ?? []) mkdirSync(join(h.work, dir), { recursive: true });
     const runs = [];
+    const pids: number[] = [];
     for (const [i, step] of c.runs.entries()) {
       if (step.before) mutate(h, step.before);
       const wrapper = join(h.root, `run-${i}.sh`);
       const exports = Object.entries(step.env ?? {}).map(([k, v]) => `export ${k}='${fill(v, h)}'\n`).join("");
-      writeFileSync(wrapper, `#!/bin/sh\n${step.unsetKey ? "unset MIZERO_API_KEY\n" : ""}${exports}'${bin}' "$@"\ncode=$?\n${plant}exit $code\n`);
+      const call = plant ? `'${bin}' "$@"\ncode=$?\n${plant}exit $code\n` : `exec '${bin}' "$@"\n`;
+      writeFileSync(wrapper, `#!/bin/sh\n${step.unsetKey ? "unset MIZERO_API_KEY\n" : ""}${exports}${call}`);
       chmodSync(wrapper, 0o755);
       const args = step.args.map((a) => (a === "__ID__" ? (idsOf(h)[0] ?? "none") : a));
-      const r = await h.run(args, { bin: wrapper, timeoutMs: 30000 });
-      runs.push({ stdout: mask(r.stdout, h), stderr: mask(r.stderr, h), status: r.status, signal: r.signal });
+      const pending = h.run(args, { bin: wrapper, timeoutMs: 30000 });
+      pids.push(pending.pid);
+      const r = await pending;
+      const shown = (text: string) => (c.parseMessage ? maskParseMessage(mask(text, h)) : mask(text, h));
+      runs.push({ stdout: shown(r.stdout), stderr: shown(r.stderr), status: r.status, signal: r.signal });
     }
     const sessions = idsOf(h).map((id) => {
       const dir = join(sessionsOf(h), id);
       const text = (name: string) => (existsSync(join(dir, name)) ? mask(readFileSync(join(dir, name), "utf8"), h) : null);
-      const json = (name: string) => {
-        const t = text(name);
-        if (t === null) return null;
-        try {
-          return JSON.parse(t);
-        } catch {
-          return t;
-        }
-      };
-      const meta = json("meta.json");
       const ownHash = existsSync(join(dir, "transcript.json")) ? createHash("sha256").update(readFileSync(join(dir, "transcript.json"))).digest("hex") : "";
       return {
         files: list(dir),
         transcript: text("transcript.json"),
         lastGood: text("transcript.last_good.json"),
-        metaKeys: meta && typeof meta === "object" ? Object.keys(meta) : null,
-        meta: meta && typeof meta === "object" ? { ...meta, transcriptHash: meta.transcriptHash === ownHash ? "<sha256 of its own transcript.json>" : meta.transcriptHash } : meta,
-        journal: (text("journal.jsonl") ?? "").split("\n").filter((l) => l),
+        meta: ownHashMarked(text("meta.json"), ownHash),
+        journal: (c.parseMessage ? maskParseMessage(text("journal.jsonl") ?? "") : (text("journal.jsonl") ?? "")).split("\n").filter((l) => l),
         outputs: Object.fromEntries(list(join(dir, "outputs")).map((name) => [name, mask(readFileSync(join(dir, "outputs", name), "utf8"), h)])),
         cwd: text("cwd"),
       };
@@ -95,8 +100,9 @@ async function runCase(c: FileCase, bin: string, plant = "") {
         body: JSON.parse(mask(q.body, h) || "null"),
       })),
     };
-    return { result, context: { cwd: h.work } };
+    return { result, context: { cwd: h.work, pids } };
   } finally {
+    for (const id of idsOf(h)) chmodSync(join(sessionsOf(h), id), 0o755);
     await h.cleanup();
   }
 }

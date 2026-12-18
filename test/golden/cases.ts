@@ -56,11 +56,11 @@ export const cases: Case[] = [
   { name: "stream split mid-line", steps: [{ text: "Split reply across chunks.", split: Array.from({ length: 80 }, (_, i) => (i + 1) * 3) }], args: prompt },
 ];
 
-export type Mutation = "break transcript.json" | "break both transcripts" | "unreadable meta.json" | "config.json is a folder";
+export type Mutation = "break transcript.json" | "break both transcripts" | "unreadable meta.json" | "config.json is a folder" | "session folder read-only" | "meta.json reordered with an unknown key";
 
 export type FileRun = { args: string[]; env?: Record<string, string>; unsetKey?: boolean; before?: Mutation };
 
-export type FileCase = { name: string; steps: Step[]; runs: FileRun[]; config?: Record<string, unknown> | string; dirs?: string[] };
+export type FileCase = { name: string; steps: Step[]; runs: FileRun[]; config?: Record<string, unknown> | string; dirs?: string[]; parseMessage?: boolean };
 
 const usage = (prompt_tokens: number, completion_tokens: number) => ({ prompt_tokens, completion_tokens });
 const calls = (...list: [string, string, number?][]): Step => ({
@@ -121,5 +121,19 @@ export const fileCases: FileCase[] = [
   { name: "resume: neither transcript valid", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "x"], before: "break both transcripts" }] },
   { name: "resume: neither transcript valid as --json", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "x", "--json"], before: "break both transcripts" }] },
   { name: "resume: an invalid transcript.json falls back to transcript.last_good.json", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"], before: "break transcript.json" }] },
+  { name: "resume: setup fails after the session folder is known", steps: [{ text: "ok" }], runs: [{ args: go }, { args: ["--resume", "-p", "next"], before: "session folder read-only" }] },
+  { name: "resume: meta.json key order and an unknown key are kept", steps: answered, runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"], before: "meta.json reordered with an unknown key" }] },
+  {
+    name: "a corrupt transcript.last_good.json then a 400 ends fatal",
+    steps: [calls(["c1", `echo '[{' > "$MIZERO_SESSION/transcript.last_good.json"`]), { status: 400, body: '{"error":{"message":"bad"}}' }],
+    runs: [{ args: go }],
+    parseMessage: true,
+  },
+  {
+    name: "a corrupt transcript.last_good.json then a 422 ends fatal as --json",
+    steps: [calls(["c1", `echo '[{' > "$MIZERO_SESSION/transcript.last_good.json"`]), { status: 422, body: '{"error":{"message":"bad"}}' }],
+    runs: [{ args: [...go, "--json"] }],
+    parseMessage: true,
+  },
   { name: "resume: a tool call, then --resume with a new model", steps: [calls(["call_r", "cd sub && pwd"]), ...answered], dirs: ["sub"], runs: [{ args: ["-p", "first"] }, { args: ["--resume", "-p", "again"], env: { MIZERO_MODEL: "m-resumed" } }] },
 ];
