@@ -1,0 +1,2956 @@
+{
+  "cases": [
+    {
+      "name": "plain-text",
+      "source": "hello world",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "hello world"
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "source": "",
+      "tokens": []
+    },
+    {
+      "name": "spaces-only",
+      "source": "   ",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "   "
+        }
+      ]
+    },
+    {
+      "name": "bare-url",
+      "source": "see https://example.com/a?b=1 now",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "see "
+        },
+        {
+          "kind": "link",
+          "href": "https://example.com/a?b=1",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/a?b=1"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " now"
+        }
+      ]
+    },
+    {
+      "name": "bare-url-trailing-period",
+      "source": "go to https://example.com/path.",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "go to "
+        },
+        {
+          "kind": "link",
+          "href": "https://example.com/path",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/path"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "name": "bare-url-trailing-comma",
+      "source": "https://example.com/a, then more",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com/a",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ", then more"
+        }
+      ]
+    },
+    {
+      "name": "bare-url-in-parens",
+      "source": "(https://example.com/a)",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "("
+        },
+        {
+          "kind": "link",
+          "href": "https://example.com/a",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ")"
+        }
+      ]
+    },
+    {
+      "name": "bare-url-with-underscore",
+      "source": "https://example.com/a_b_c",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com/a_b_c",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/a_b_c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bare-url-http",
+      "source": "http://example.com",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "http://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "http://example.com"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bare-url-alone",
+      "source": "https://example.com",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "www-address",
+      "source": "www.example.com",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "http://www.example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "www.example.com"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bare-email",
+      "source": "mail a@b.co please",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "mail "
+        },
+        {
+          "kind": "link",
+          "href": "mailto:a@b.co",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a@b.co"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " please"
+        }
+      ]
+    },
+    {
+      "name": "angle-autolink",
+      "source": "<https://example.com>",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "angle-autolink-in-sentence",
+      "source": "open <https://example.com/x?y=1> now",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "open "
+        },
+        {
+          "kind": "link",
+          "href": "https://example.com/x?y=1",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com/x?y=1"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " now"
+        }
+      ]
+    },
+    {
+      "name": "angle-autolink-mailto",
+      "source": "<mailto:a@b.co>",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "mailto:a@b.co",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "mailto:a@b.co"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "angle-email",
+      "source": "<a@b.co>",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "mailto:a@b.co",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a@b.co"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "angle-not-a-url",
+      "source": "<not a url>",
+      "tokens": [
+        {
+          "kind": "html",
+          "text": "<not a url>"
+        }
+      ]
+    },
+    {
+      "name": "link",
+      "source": "[text](https://example.com)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-with-title",
+      "source": "[text](https://example.com \"title\")",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-with-angle-destination",
+      "source": "[a](<b c>)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "b c",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-text-equals-address",
+      "source": "[https://example.com](https://example.com)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "https://example.com",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "https://example.com"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-emphasis-text",
+      "source": "[*a* and **b**](u)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " and "
+            },
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-code-text",
+      "source": "[`code`](u)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "u",
+          "tokens": [
+            {
+              "kind": "codespan",
+              "text": "code"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-empty-destination",
+      "source": "[a]()",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-unclosed",
+      "source": "[a](b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "[a](b"
+        }
+      ]
+    },
+    {
+      "name": "link-bracket-only",
+      "source": "[a]",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "[a]"
+        }
+      ]
+    },
+    {
+      "name": "link-undefined-reference",
+      "source": "[a][b]",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "[a][b]"
+        }
+      ]
+    },
+    {
+      "name": "link-adjacent",
+      "source": "[a](b)[c](d)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "b",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "link",
+          "href": "d",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-then-parens",
+      "source": "[a](b)(c)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "b",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "(c)"
+        }
+      ]
+    },
+    {
+      "name": "link-nested-brackets",
+      "source": "[[a](b)](c)",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "["
+        },
+        {
+          "kind": "link",
+          "href": "b",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "](c)"
+        }
+      ]
+    },
+    {
+      "name": "link-balanced-parens-destination",
+      "source": "[a](b(c)d)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "b(c)d",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-in-emphasis",
+      "source": "*[a](b)*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "link",
+              "href": "b",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "image",
+      "source": "![alt](u.png)",
+      "tokens": [
+        {
+          "kind": "image",
+          "href": "u.png",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "alt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "image-with-title",
+      "source": "![alt](u.png \"t\")",
+      "tokens": [
+        {
+          "kind": "image",
+          "href": "u.png",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "alt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "image-empty-alt",
+      "source": "![](u.png)",
+      "tokens": [
+        {
+          "kind": "image",
+          "href": "u.png",
+          "tokens": []
+        }
+      ]
+    },
+    {
+      "name": "image-in-link",
+      "source": "[![i](s.png)](l)",
+      "tokens": [
+        {
+          "kind": "link",
+          "href": "l",
+          "tokens": [
+            {
+              "kind": "image",
+              "href": "s.png",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "i"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "image-in-sentence",
+      "source": "a ![alt](u.png) b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a "
+        },
+        {
+          "kind": "image",
+          "href": "u.png",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "alt"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " b"
+        }
+      ]
+    },
+    {
+      "name": "escape-star",
+      "source": "\\*a\\*",
+      "tokens": [
+        {
+          "kind": "escape",
+          "text": "*"
+        },
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "escape",
+          "text": "*"
+        }
+      ]
+    },
+    {
+      "name": "escape-backslash",
+      "source": "a\\\\b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "escape",
+          "text": "\\"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "escape-underscore",
+      "source": "\\_a\\_",
+      "tokens": [
+        {
+          "kind": "escape",
+          "text": "_"
+        },
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "escape",
+          "text": "_"
+        }
+      ]
+    },
+    {
+      "name": "escape-bracket",
+      "source": "\\[a\\](b)",
+      "tokens": [
+        {
+          "kind": "escape",
+          "text": "["
+        },
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "escape",
+          "text": "]"
+        },
+        {
+          "kind": "text",
+          "text": "(b)"
+        }
+      ]
+    },
+    {
+      "name": "escape-backtick",
+      "source": "\\`a\\`",
+      "tokens": [
+        {
+          "kind": "escape",
+          "text": "`"
+        },
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "escape",
+          "text": "`"
+        }
+      ]
+    },
+    {
+      "name": "escape-non-punctuation",
+      "source": "\\a\\b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "\\a\\b"
+        }
+      ]
+    },
+    {
+      "name": "escape-trailing-backslash",
+      "source": "a\\",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a\\"
+        }
+      ]
+    },
+    {
+      "name": "escape-hash-and-gt",
+      "source": "\\# \\> \\< \\& \\|",
+      "tokens": [
+        {
+          "kind": "escape",
+          "text": "#"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "escape",
+          "text": ">"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "escape",
+          "text": "<"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "escape",
+          "text": "&"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "escape",
+          "text": "|"
+        }
+      ]
+    },
+    {
+      "name": "strike",
+      "source": "~~del~~",
+      "tokens": [
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "del"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "strike-with-emphasis",
+      "source": "~~a *b* c~~",
+      "tokens": [
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "strike-in-sentence",
+      "source": "a ~~b~~ c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a "
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "name": "strike-single-tilde",
+      "source": "~a~",
+      "tokens": [
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "strike-single-tilde-pair",
+      "source": "a ~b~ c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a "
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "name": "strike-triple-tilde",
+      "source": "~~~a~~~",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "~~~a~~~"
+        }
+      ]
+    },
+    {
+      "name": "strike-unclosed",
+      "source": "~~a",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "~~a"
+        }
+      ]
+    },
+    {
+      "name": "hard-break-spaces",
+      "source": "a  \nb",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "br"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "hard-break-three-spaces",
+      "source": "a   \nb",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "br"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "hard-break-backslash",
+      "source": "a\\\nb",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "br"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "soft-break-newline",
+      "source": "a\nb",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a\nb"
+        }
+      ]
+    },
+    {
+      "name": "soft-break-one-space",
+      "source": "a \nb",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a \nb"
+        }
+      ]
+    },
+    {
+      "name": "html-inline-tag",
+      "source": "<b>x</b>",
+      "tokens": [
+        {
+          "kind": "html",
+          "text": "<b>"
+        },
+        {
+          "kind": "text",
+          "text": "x"
+        },
+        {
+          "kind": "html",
+          "text": "</b>"
+        }
+      ]
+    },
+    {
+      "name": "html-inline-attributes",
+      "source": "<a href=\"x\">y</a>",
+      "tokens": [
+        {
+          "kind": "html",
+          "text": "<a href=\"x\">"
+        },
+        {
+          "kind": "text",
+          "text": "y"
+        },
+        {
+          "kind": "html",
+          "text": "</a>"
+        }
+      ]
+    },
+    {
+      "name": "html-inline-void",
+      "source": "a<br>b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "html",
+          "text": "<br>"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "html-inline-self-closing",
+      "source": "a<br/>b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "html",
+          "text": "<br/>"
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "html-comment",
+      "source": "a <!-- c --> b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a "
+        },
+        {
+          "kind": "html",
+          "text": "<!-- c -->"
+        },
+        {
+          "kind": "text",
+          "text": " b"
+        }
+      ]
+    },
+    {
+      "name": "html-inside-emphasis",
+      "source": "*<b>x</b>*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "html",
+              "text": "<b>"
+            },
+            {
+              "kind": "text",
+              "text": "x"
+            },
+            {
+              "kind": "html",
+              "text": "</b>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "html-less-than-space",
+      "source": "a < b > c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a < b > c"
+        }
+      ]
+    },
+    {
+      "name": "entity-named",
+      "source": "&amp; &lt; &gt; &copy;",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "&amp; &lt; &gt; &copy;"
+        }
+      ]
+    },
+    {
+      "name": "entity-numeric",
+      "source": "&#35; &#x41;",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "# A"
+        }
+      ]
+    },
+    {
+      "name": "entity-unknown",
+      "source": "&nosuchentity;",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "&nosuchentity;"
+        }
+      ]
+    },
+    {
+      "name": "entity-bare-ampersand",
+      "source": "a & b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a & b"
+        }
+      ]
+    },
+    {
+      "name": "entity-in-code",
+      "source": "`&amp;`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "&amp;"
+        }
+      ]
+    },
+    {
+      "name": "intraword-underscore",
+      "source": "snake_case_word",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "snake_case_word"
+        }
+      ]
+    },
+    {
+      "name": "intraword-underscore-pair",
+      "source": "a_b_c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a_b_c"
+        }
+      ]
+    },
+    {
+      "name": "dunder-name",
+      "source": "__init__",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "init"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "underscore-emphasis",
+      "source": "_a_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "underscore-strong",
+      "source": "__a__",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "underscore-leading-only",
+      "source": "_a",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_a"
+        }
+      ]
+    },
+    {
+      "name": "underscore-trailing-intraword",
+      "source": "_foo_bar",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_foo_bar"
+        }
+      ]
+    },
+    {
+      "name": "underscore-surrounded-by-spaces",
+      "source": "a _ b _ c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a _ b _ c"
+        }
+      ]
+    },
+    {
+      "name": "underscore-after-punctuation",
+      "source": "(_a_)",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "("
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ")"
+        }
+      ]
+    },
+    {
+      "name": "star-emphasis",
+      "source": "*a*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "star-strong",
+      "source": "**a**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "star-emphasis-in-sentence",
+      "source": "a *b* c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a "
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "name": "star-strong-in-sentence",
+      "source": "a **b** c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a "
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "name": "star-intraword",
+      "source": "a*b*c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "c"
+        }
+      ]
+    },
+    {
+      "name": "star-intraword-strong",
+      "source": "a**b**c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a"
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "c"
+        }
+      ]
+    },
+    {
+      "name": "star-spaced-arithmetic",
+      "source": "2 * 3 = 6",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "2 * 3 = 6"
+        }
+      ]
+    },
+    {
+      "name": "star-spaced-pair",
+      "source": "a * b * c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a * b * c"
+        }
+      ]
+    },
+    {
+      "name": "star-alone",
+      "source": "*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "*"
+        }
+      ]
+    },
+    {
+      "name": "star-double-alone",
+      "source": "**",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "**"
+        }
+      ]
+    },
+    {
+      "name": "star-quad-alone",
+      "source": "****",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "****"
+        }
+      ]
+    },
+    {
+      "name": "star-inner-spaces",
+      "source": "* a *",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "* a *"
+        }
+      ]
+    },
+    {
+      "name": "star-leading-space-inside",
+      "source": "*a *",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "*a *"
+        }
+      ]
+    },
+    {
+      "name": "star-trailing-space-inside",
+      "source": "* a*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "* a*"
+        }
+      ]
+    },
+    {
+      "name": "star-before-punctuation",
+      "source": "*(a)*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "(a)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "star-after-punctuation",
+      "source": "a*\"b\"*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a*\"b\"*"
+        }
+      ]
+    },
+    {
+      "name": "star-quoted-strong",
+      "source": "**\"a\"**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "\"a\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "star-unicode-quotes",
+      "source": "*“a”*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "“a”"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "star-cjk",
+      "source": "*字漢*語",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "字漢"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "語"
+        }
+      ]
+    },
+    {
+      "name": "star-emoji",
+      "source": "**👍**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "👍"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-triple-mixed-close",
+      "source": "***a**b*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-strong-then-em",
+      "source": "**a*b**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a*b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-em-then-strong",
+      "source": "*a**b*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a**b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-em-strong-inner",
+      "source": "*a **b** c*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-strong-em-inner",
+      "source": "**a *b* c**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-triple",
+      "source": "***a***",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-quintuple",
+      "source": "*****a*****",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "strong",
+                  "tokens": [
+                    {
+                      "kind": "text",
+                      "text": "a"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-quad",
+      "source": "****a****",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-triple-underscore",
+      "source": "___a___",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-mixed-delimiters",
+      "source": "**_a_**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-mixed-delimiters-reverse",
+      "source": "_**a**_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-mixed-star-underscore",
+      "source": "*_a_*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-rule-of-three",
+      "source": "*foo**bar**baz*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "foo"
+            },
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "bar"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": "baz"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-rule-of-three-b",
+      "source": "*foo**bar*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "foo**bar"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-rule-of-three-c",
+      "source": "**foo*bar*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "**foo"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "bar"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-rule-of-three-d",
+      "source": "***foo** bar*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "foo"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " bar"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-rule-of-three-e",
+      "source": "*foo **bar***",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "foo "
+            },
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "bar"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-adjacent-strong",
+      "source": "**a****b**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a****b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-adjacent-em",
+      "source": "*a**b*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a**b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-adjacent-pair",
+      "source": "*a*b*c*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "b"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-two-separate",
+      "source": "*a* *b*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-strong-after-em",
+      "source": "*a***b**",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-star-in-strong",
+      "source": "**a*b**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a*b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-strong-in-em-tight",
+      "source": "*a**b**c*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": "c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-nested-em-three-deep",
+      "source": "*a *b *c* d* e*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b "
+                },
+                {
+                  "kind": "em",
+                  "tokens": [
+                    {
+                      "kind": "text",
+                      "text": "c"
+                    }
+                  ]
+                },
+                {
+                  "kind": "text",
+                  "text": " d"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " e"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-nested-strong-two-deep",
+      "source": "**a **b** c**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "strong",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-star-then-underscore",
+      "source": "*a_b*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a_b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "run-underscore-then-star",
+      "source": "_a*b_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a*b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested-emphasis-link",
+      "source": "**bold [link](u) and *it***",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "bold "
+            },
+            {
+              "kind": "link",
+              "href": "u",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "link"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " and "
+            },
+            {
+              "kind": "em",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "it"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested-emphasis-code",
+      "source": "**a `b` c**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "codespan",
+              "text": "b"
+            },
+            {
+              "kind": "text",
+              "text": " c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested-emphasis-strike",
+      "source": "*a ~~b~~ c*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a "
+            },
+            {
+              "kind": "del",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": " c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unclosed-strong",
+      "source": "**unclosed",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "**unclosed"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-strong-mid",
+      "source": "a **b c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a **b c"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-em",
+      "source": "*unclosed",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "*unclosed"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-em-mid",
+      "source": "a *b c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a *b c"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-underscore",
+      "source": "_unclosed",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "_unclosed"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-underscore-strong",
+      "source": "__unclosed",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "__unclosed"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-backtick",
+      "source": "`unclosed",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "`unclosed"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-backtick-mid",
+      "source": "a `b c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a `b c"
+        }
+      ]
+    },
+    {
+      "name": "unclosed-strong-before-em",
+      "source": "**a *b*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "**a "
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unclosed-em-after-strong",
+      "source": "*a **b**",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "*a "
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "backtick-plain",
+      "source": "`a`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a"
+        }
+      ]
+    },
+    {
+      "name": "backtick-in-sentence",
+      "source": "run `ls -la` now",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "run "
+        },
+        {
+          "kind": "codespan",
+          "text": "ls -la"
+        },
+        {
+          "kind": "text",
+          "text": " now"
+        }
+      ]
+    },
+    {
+      "name": "backtick-double",
+      "source": "`` a`b ``",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a`b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-double-tight",
+      "source": "``a`b``",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a`b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-triple-inline",
+      "source": "```a``b```",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a``b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-strip-one-space",
+      "source": "` a `",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a"
+        }
+      ]
+    },
+    {
+      "name": "backtick-strip-one-pair-only",
+      "source": "`  a  `",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": " a "
+        }
+      ]
+    },
+    {
+      "name": "backtick-only-spaces",
+      "source": "`  `",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "  "
+        }
+      ]
+    },
+    {
+      "name": "backtick-space-one-side",
+      "source": "` a`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": " a"
+        }
+      ]
+    },
+    {
+      "name": "backtick-with-star",
+      "source": "`*a*`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "*a*"
+        }
+      ]
+    },
+    {
+      "name": "backtick-with-underscore",
+      "source": "`a_b_c`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a_b_c"
+        }
+      ]
+    },
+    {
+      "name": "backtick-with-link",
+      "source": "`[a](b)`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "[a](b)"
+        }
+      ]
+    },
+    {
+      "name": "backtick-with-html",
+      "source": "`<b>`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "<b>"
+        }
+      ]
+    },
+    {
+      "name": "backtick-with-escape",
+      "source": "`\\*`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "\\*"
+        }
+      ]
+    },
+    {
+      "name": "backtick-run-mismatch",
+      "source": "`` a ` b",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "`` a ` b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-run-mismatch-close",
+      "source": "` a ``",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "` a ``"
+        }
+      ]
+    },
+    {
+      "name": "backtick-two-spans",
+      "source": "`a` and `b`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a"
+        },
+        {
+          "kind": "text",
+          "text": " and "
+        },
+        {
+          "kind": "codespan",
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-adjacent-spans",
+      "source": "`a``b`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a``b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-newline-inside",
+      "source": "`a\nb`",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a b"
+        }
+      ]
+    },
+    {
+      "name": "backtick-alone",
+      "source": "`",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "`"
+        }
+      ]
+    },
+    {
+      "name": "backtick-pair-alone",
+      "source": "``",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "``"
+        }
+      ]
+    },
+    {
+      "name": "backtick-before-emphasis",
+      "source": "`a`*b*",
+      "tokens": [
+        {
+          "kind": "codespan",
+          "text": "a"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "backtick-inside-emphasis-delimiter",
+      "source": "*a`*`b*",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "kind": "codespan",
+              "text": "*"
+            },
+            {
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed-sentence",
+      "source": "Use **bold**, *italic*, `code`, [link](https://x.y) and ~~gone~~.",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "Use "
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "bold"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ", "
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "italic"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ", "
+        },
+        {
+          "kind": "codespan",
+          "text": "code"
+        },
+        {
+          "kind": "text",
+          "text": ", "
+        },
+        {
+          "kind": "link",
+          "href": "https://x.y",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "link"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " and "
+        },
+        {
+          "kind": "del",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "gone"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "name": "mixed-escapes-and-emphasis",
+      "source": "\\**a*\\*",
+      "tokens": [
+        {
+          "kind": "escape",
+          "text": "*"
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "escape",
+          "text": "*"
+        }
+      ]
+    },
+    {
+      "name": "mixed-cjk",
+      "source": "中文 **粗体** 及 `代码`",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "中文 "
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "粗体"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": " 及 "
+        },
+        {
+          "kind": "codespan",
+          "text": "代码"
+        }
+      ]
+    },
+    {
+      "name": "mixed-zwj-emoji",
+      "source": "👨‍👩‍👧 *family*",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "👨‍👩‍👧 "
+        },
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "family"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed-combining",
+      "source": "é **é**",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "é "
+        },
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "é"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed-flags-and-vs16",
+      "source": "🇯🇵 ❤️ `x`",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "🇯🇵 ❤️ "
+        },
+        {
+          "kind": "codespan",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "name": "mixed-control-caret",
+      "source": "a ^[ b ^A c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a ^[ b ^A c"
+        }
+      ]
+    },
+    {
+      "name": "mixed-url-and-emphasis",
+      "source": "**see https://example.com/a**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "see "
+            },
+            {
+              "kind": "link",
+              "href": "https://example.com/a",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "https://example.com/a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed-underscore-url-emphasis",
+      "source": "_https://example.com/a_b_",
+      "tokens": [
+        {
+          "kind": "em",
+          "tokens": [
+            {
+              "kind": "link",
+              "href": "https://example.com/a_b",
+              "tokens": [
+                {
+                  "kind": "text",
+                  "text": "https://example.com/a_b"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed-pipes",
+      "source": "a | b | c",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "a | b | c"
+        }
+      ]
+    },
+    {
+      "name": "mixed-heading-hash",
+      "source": "# not a heading here",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "# not a heading here"
+        }
+      ]
+    },
+    {
+      "name": "mixed-list-marker",
+      "source": "- item",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "- item"
+        }
+      ]
+    },
+    {
+      "name": "mixed-numbers",
+      "source": "1. one 2. two",
+      "tokens": [
+        {
+          "kind": "text",
+          "text": "1. one 2. two"
+        }
+      ]
+    },
+    {
+      "name": "mixed-long-delimiter-text",
+      "source": "**aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa**",
+      "tokens": [
+        {
+          "kind": "strong",
+          "tokens": [
+            {
+              "kind": "text",
+              "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
