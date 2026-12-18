@@ -1,7 +1,8 @@
 use crate::session::journal::journal;
 use crate::sys;
+pub use crate::sys::{SIGHUP, SIGWINCH};
 use serde_json::json;
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -32,6 +33,7 @@ pub enum Key {
     Esc,
 }
 
+const READ_EIO: i32 = 5;
 const PASTE_START: &str = "\x1b[200~";
 const PASTE_END: &str = "\x1b[201~";
 const BACKGROUND_REPLY: &str = "\x1b]11;rgb:";
@@ -182,25 +184,32 @@ struct Pending {
 
 pub fn start(
     on_key: impl Fn(Key) + Send + Sync + 'static,
-    on_end: impl FnOnce() + Send + 'static,
+    on_end: impl FnOnce(Option<String>) + Send + 'static,
+    on_signal: impl Fn(i32) + Send + 'static,
     query_background: bool,
     out: &mut impl Write,
 ) -> io::Result<()> {
     sys::enable_raw_mode()?;
+    sys::watch_signals(
+        &[sys::SIGTERM, sys::SIGINT, sys::SIGHUP, sys::SIGWINCH],
+        on_signal,
+    );
     let on_key = Arc::new(on_key);
     let pending = Arc::new(Mutex::new(Pending {
         tail: Vec::new(),
         reads: 0,
     }));
     thread::spawn(move || {
-        let mut stdin = io::stdin();
         let mut buffer = [0u8; 4096];
-        loop {
-            let count = match stdin.read(&mut buffer) {
-                Ok(0) => break,
+        let failure = loop {
+            let count = match sys::read_input(&mut buffer) {
+                Ok(0) => break None,
                 Ok(count) => count,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(_) => break,
+                Err(error) if error.raw_os_error() == Some(READ_EIO) => {
+                    break Some("read EIO".to_string());
+                }
+                Err(error) => break Some(error.to_string()),
             };
             let mut state = pending.lock().unwrap();
             state.tail.extend_from_slice(&buffer[..count]);
@@ -230,8 +239,8 @@ pub fn start(
                     }
                 });
             }
-        }
-        on_end();
+        };
+        on_end(failure);
     });
     let modify_other_keys = if io::stdout().is_terminal() {
         "\x1b[>4;1m"

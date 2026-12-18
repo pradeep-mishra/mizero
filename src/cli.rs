@@ -1,4 +1,5 @@
 use crate::headless;
+use crate::tui::app;
 use std::fmt;
 use std::io::IsTerminal;
 
@@ -63,14 +64,12 @@ fn check_usage(args: &[String], model: Option<&str>) -> Result<(), CliError> {
 fn start(args: &[String]) -> Result<i32, CliError> {
     let model = flag_value(args, "--model");
     check_usage(args, model)?;
-    let Some(at) = args.iter().position(|arg| arg == "-p") else {
-        return Err(CliError::Usage(
-            "the interactive terminal arrives in a later plan".to_string(),
-        ));
-    };
-    let json = args.iter().any(|arg| arg == "--json");
     let resume = flag_value(args, "--resume")
         .map(|value| if value.starts_with('-') { "" } else { value }.to_string());
+    let Some(at) = args.iter().position(|arg| arg == "-p") else {
+        return Ok(app::run(args, model.map(str::to_string), resume));
+    };
+    let json = args.iter().any(|arg| arg == "--json");
     Ok(headless::run(
         &args[at + 1],
         json,

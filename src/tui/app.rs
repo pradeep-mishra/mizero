@@ -1,0 +1,564 @@
+use super::input::Input;
+use super::look;
+use super::markdown::escape_controls;
+use super::renderer::{Cursor, Renderer, wrap, wrap_words};
+use super::terminal::{self, Key};
+use super::width::text_width;
+use crate::agent::compact::estimate;
+use crate::agent::status::format_tokens;
+use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
+use crate::config::{env_text, home_dir};
+use crate::headless::setup;
+use crate::session::journal::journal;
+use serde_json::{Map, Value, json};
+use std::collections::VecDeque;
+use std::io::{self, IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const SIGNAL_BASE: i32 = 128;
+const SPINNER_TICK: Duration = Duration::from_millis(80);
+
+enum AppEvent {
+    Key(Key),
+    Signal(i32),
+    Resize,
+    StdinEnded(Option<String>),
+    TurnDone(Box<Session>, Result<String, AgentError>),
+}
+
+struct Screen {
+    events: Sender<AppEvent>,
+}
+
+impl Screen {
+    fn check(&self, result: io::Result<usize>) -> io::Result<usize> {
+        if let Err(error) = &result {
+            if error.kind() == io::ErrorKind::BrokenPipe || error.raw_os_error() == Some(5) {
+                let _ = self.events.send(AppEvent::Signal(terminal::SIGHUP));
+            } else {
+                panic!("{error}");
+            }
+        }
+        result
+    }
+}
+
+impl Write for Screen {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.check(io::stdout().write(buf))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.check(io::stdout().flush().map(|_| 0)).map(|_| ())
+    }
+}
+
+type Drawer = Renderer<Screen, fn() -> (u16, u16)>;
+
+struct Shown {
+    model: String,
+    window: f64,
+    input: f64,
+    output: f64,
+    cwd: String,
+    last_input: f64,
+}
+
+impl Shown {
+    fn of(session: &Session) -> Shown {
+        Shown {
+            model: model_text(&session.model),
+            window: session.context_window,
+            input: session.meta.input_tokens,
+            output: session.meta.output_tokens,
+            cwd: session.cwd.to_string_lossy().into_owned(),
+            last_input: session.last_input_tokens,
+        }
+    }
+}
+
+fn model_text(model: &Value) -> String {
+    match model {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+pub fn tilde(path: &str, home: &str) -> String {
+    match path.strip_prefix(home) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_string(),
+    }
+}
+
+fn cut(text: &str, width: usize) -> String {
+    if text_width(text) <= width {
+        return text.to_string();
+    }
+    let mut kept = String::new();
+    for character in text.chars() {
+        let mut longer = kept.clone();
+        longer.push(character);
+        if text_width(&longer) >= width {
+            break;
+        }
+        kept = longer;
+    }
+    kept + look::ELLIPSIS
+}
+
+fn columns() -> usize {
+    terminal::size().0 as usize
+}
+
+fn screen_rows() -> usize {
+    terminal::size().1 as usize
+}
+
+fn luminance(reply: &str) -> Option<f64> {
+    let channels: Vec<f64> = reply
+        .split_once("rgb:")?
+        .1
+        .splitn(3, '/')
+        .map(|part| {
+            let word: String = part
+                .chars()
+                .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+                .collect();
+            let digits: String = word.chars().take_while(char::is_ascii_hexdigit).collect();
+            match u64::from_str_radix(&digits, 16) {
+                Ok(value) => value as f64 / (16f64.powi(word.len() as i32) - 1.0),
+                Err(_) => f64::NAN,
+            }
+        })
+        .collect();
+    if channels.len() < 3 {
+        return None;
+    }
+    Some(0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2])
+}
+
+struct App {
+    session: Option<Session>,
+    shown: Shown,
+    dir: PathBuf,
+    home: String,
+    used: f64,
+    abort: Arc<AtomicBool>,
+    queue: VecDeque<String>,
+    input: Input,
+    busy: bool,
+    spin_tick: usize,
+    gap: bool,
+    last: Option<String>,
+    started: bool,
+    renderer: Arc<Mutex<Drawer>>,
+    events: Sender<AppEvent>,
+}
+
+impl App {
+    fn status(&mut self, width: usize) -> String {
+        if self.shown.last_input != 0.0 {
+            self.used = self.shown.last_input;
+        }
+        let mut fields = vec![
+            format!(
+                "{}/{}",
+                format_tokens(self.used),
+                format_tokens(self.shown.window)
+            ),
+            self.shown.model.clone(),
+            format!(
+                "in {} out {}",
+                format_tokens(self.shown.input),
+                format_tokens(self.shown.output)
+            ),
+            escape_controls(&tilde(&self.shown.cwd, &self.home)),
+        ];
+        let mut lead = if self.busy { "esc to stop · " } else { "" };
+        let text = |lead: &str, fields: &[String]| format!("{lead}{}", fields.join(" · "));
+        while fields.len() > 1 && text_width(&text(lead, &fields)) > width {
+            fields.pop();
+        }
+        if text_width(&text(lead, &fields)) > width {
+            lead = "";
+        }
+        look::dim(&cut(&text(lead, &fields), width))
+    }
+
+    fn activity(&self, width: usize) -> String {
+        let frame = look::SPINNER[self.spin_tick % look::SPINNER.len()];
+        look::dim(&cut(&format!("  {frame} waiting for the model…"), width))
+    }
+
+    fn strip(&mut self, renderer: &Drawer, extra: usize) -> (Vec<String>, Cursor) {
+        let width = columns();
+        let height = screen_rows();
+        let view = self.input.view(width, height.saturating_sub(3).clamp(1, 8));
+        let room = height as isize - view.rows.len() as isize - 3;
+        let tail_rows = if self.busy && room >= 2 {
+            vec![String::new(), self.activity(width)]
+        } else {
+            Vec::new()
+        };
+        let base = tail_rows.len() + view.rows.len() + 3;
+        let pad = height.saturating_sub(renderer.shown() + extra + base);
+        let mut lines = vec![String::new(); pad];
+        lines.extend(tail_rows);
+        let row = lines.len() + 1 + view.row;
+        lines.push(look::rule(width));
+        lines.extend(view.rows);
+        lines.push(look::rule(width));
+        lines.push(self.status(width));
+        let cursor = Cursor {
+            row,
+            col: view.col,
+            hidden: false,
+        };
+        (lines, cursor)
+    }
+
+    fn draw(&mut self) {
+        let renderer = Arc::clone(&self.renderer);
+        let mut renderer = renderer.lock().unwrap();
+        let (lines, cursor) = self.strip(&renderer, 0);
+        renderer.set_live(&lines, Some(cursor));
+    }
+
+    fn commit(&mut self, lines: Vec<String>, bar: bool) {
+        let out = if (self.gap || (bar && self.started)) && self.last.as_deref() != Some("") {
+            [vec![String::new()], lines.clone()].concat()
+        } else {
+            lines.clone()
+        };
+        self.last = lines.last().cloned();
+        let width = columns();
+        let extra = out.iter().map(|line| wrap(line, width).len()).sum();
+        let renderer = Arc::clone(&self.renderer);
+        let mut renderer = renderer.lock().unwrap();
+        let (next, cursor) = self.strip(&renderer, extra);
+        renderer.commit(&out, &next, Some(cursor));
+        self.gap = bar;
+        self.started = true;
+    }
+
+    fn fail(&mut self, line: &str) {
+        let rows = wrap_words(
+            &format!("error: {}", escape_controls(line)),
+            8.max(columns().saturating_sub(2)),
+            false,
+        );
+        let mut lines = if self.gap {
+            Vec::new()
+        } else {
+            vec![String::new()]
+        };
+        let first = rows.first().map_or("", |row| row.get(6..).unwrap_or(""));
+        lines.push(format!(
+            "{}{}{first}",
+            look::bold(&look::red(look::ASSISTANT)),
+            look::bold(&look::red("error:"))
+        ));
+        lines.extend(rows.iter().skip(1).map(|row| format!("  {row}")));
+        lines.push(String::new());
+        self.commit(lines, false);
+    }
+
+    fn exit(&mut self, code: i32, reason: &str) -> ! {
+        self.abort.store(true, Ordering::SeqCst);
+        self.renderer.lock().unwrap().clear();
+        let _ = terminal::stop(&mut io::stdout());
+        journal(&self.dir, "end", json!({ "reason": reason }));
+        std::process::exit(code)
+    }
+
+    fn start_turn(&mut self) {
+        let Some(text) = self.queue.pop_front() else {
+            self.busy = false;
+            self.draw();
+            return;
+        };
+        self.busy = true;
+        let width = columns();
+        let rows: Vec<String> = text
+            .split('\n')
+            .enumerate()
+            .flat_map(|(index, line)| {
+                wrap(&escape_controls(line), width.saturating_sub(2).max(1))
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(part, row)| {
+                        let lead = if index > 0 || part > 0 {
+                            "  "
+                        } else {
+                            look::PROMPT
+                        };
+                        format!("{lead}{row}")
+                    })
+            })
+            .collect();
+        let bars = rows
+            .iter()
+            .map(|row| {
+                look::bar(&format!(
+                    "{row}{}",
+                    " ".repeat(width.saturating_sub(text_width(row)))
+                ))
+            })
+            .collect();
+        self.commit(bars, true);
+        self.abort = Arc::new(AtomicBool::new(false));
+        let session = self.session.take().expect("session between turns");
+        let abort = Arc::clone(&self.abort);
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let (session, result) = submit(session, &text, &|_| {}, abort, None);
+            let _ = events.send(AppEvent::TurnDone(Box::new(session), result));
+        });
+    }
+
+    fn finish_turn(&mut self, session: Session, result: Result<String, AgentError>) {
+        self.shown = Shown::of(&session);
+        if let Err(failure) = result
+            && !self.abort.load(Ordering::SeqCst)
+        {
+            let mut fields = Map::new();
+            let (kind, status, logged, shown) = match &failure {
+                AgentError::Provider(error) => (
+                    error.kind.as_str().to_string(),
+                    error.status,
+                    error.message.clone(),
+                    error_message(error),
+                ),
+                other => (
+                    "fatal".to_string(),
+                    None,
+                    other.to_string(),
+                    other.to_string(),
+                ),
+            };
+            fields.insert("kind".into(), kind.into());
+            if let Some(status) = status {
+                fields.insert("status".into(), status.into());
+            }
+            fields.insert("message".into(), logged.into());
+            journal(&session.dir, "error", Value::Object(fields));
+            self.session = Some(session);
+            self.fail(&shown);
+        } else {
+            self.session = Some(session);
+        }
+        self.start_turn();
+    }
+
+    fn on_key(&mut self, key: Key) {
+        let width = columns();
+        match key {
+            Key::CtrlC if self.input.text().is_empty() => {
+                let reason = if self.busy { "aborted" } else { "done" };
+                self.exit(0, reason)
+            }
+            Key::CtrlC => self.input.clear(),
+            Key::Osc(reply) => {
+                if let Some(value) = luminance(&reply) {
+                    look::set_background(value);
+                }
+            }
+            Key::Text(text) | Key::Paste(text) => self.input.insert(&text),
+            Key::AltEnter | Key::ShiftEnter => self.input.insert("\n"),
+            Key::Backspace => self.input.backspace(),
+            Key::Delete => self.input.remove(),
+            Key::Left => self.input.left(),
+            Key::Right => self.input.right(),
+            Key::Up => {
+                if !self.input.up(width, false) {
+                    self.input.previous();
+                }
+            }
+            Key::Down => {
+                if !self.input.down(width, false) {
+                    self.input.next();
+                }
+            }
+            Key::ShiftLeft => self.input.select_left(),
+            Key::ShiftRight => self.input.select_right(),
+            Key::ShiftUp => {
+                self.input.up(width, true);
+            }
+            Key::ShiftDown => {
+                self.input.down(width, true);
+            }
+            Key::Esc => {
+                if self.busy {
+                    self.abort.store(true, Ordering::SeqCst);
+                }
+            }
+            Key::CtrlO => {}
+            Key::Enter if self.input.text() == "/exit" => {
+                let reason = if self.busy { "aborted" } else { "done" };
+                self.exit(0, reason)
+            }
+            Key::Enter => {
+                if !self.input.text().is_empty() {
+                    let text = self.input.take();
+                    self.queue.push_back(text);
+                    if !self.busy {
+                        return self.start_turn();
+                    }
+                }
+            }
+        }
+        self.draw();
+    }
+}
+
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    match (
+        payload.downcast_ref::<&str>(),
+        payload.downcast_ref::<String>(),
+    ) {
+        (Some(text), _) => text.to_string(),
+        (_, Some(text)) => text.clone(),
+        _ => "Box<dyn Any>".to_string(),
+    }
+}
+
+fn fatal(message: &str, dir: &Path, renderer: &Mutex<Drawer>) -> ! {
+    let restore = || {
+        if let Ok(mut renderer) = renderer.try_lock() {
+            renderer.clear();
+        }
+    };
+    let code = terminal::fatal_exit(
+        message,
+        Some(dir),
+        restore,
+        &mut io::stdout(),
+        &mut io::stderr(),
+    );
+    std::process::exit(code)
+}
+
+pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i32 {
+    let mut known_dir = None;
+    let session = match setup(model, resume.clone(), true, &mut known_dir) {
+        Ok(session) => session,
+        Err(message) => {
+            let _ = writeln!(io::stderr(), "error: {message}");
+            return 1;
+        }
+    };
+    let used = if resume.is_some() {
+        estimate(&session.system, &session.messages).round()
+    } else {
+        0.0
+    };
+    let color = look::color_enabled(&env_text, args, io::stdout().is_terminal());
+    look::set_color(color);
+    let (events, received) = mpsc::channel();
+    let keys = events.clone();
+    let ended = events.clone();
+    let signals = events.clone();
+    let started = terminal::start(
+        move |key| {
+            let _ = keys.send(AppEvent::Key(key));
+        },
+        move |failure| {
+            let _ = ended.send(AppEvent::StdinEnded(failure));
+        },
+        move |number| {
+            let event = if number == terminal::SIGWINCH {
+                AppEvent::Resize
+            } else {
+                AppEvent::Signal(number)
+            };
+            let _ = signals.send(event);
+        },
+        color,
+        &mut io::stdout(),
+    );
+    if let Err(error) = started {
+        let _ = writeln!(io::stderr(), "error: {error}");
+        return 1;
+    }
+    let renderer: Arc<Mutex<Drawer>> = Arc::new(Mutex::new(Renderer::new(
+        Screen {
+            events: events.clone(),
+        },
+        terminal::size as fn() -> (u16, u16),
+    )));
+    let dir = session.dir.clone();
+    let hook_renderer = Arc::clone(&renderer);
+    let hook_dir = dir.clone();
+    std::panic::set_hook(Box::new(move |info| {
+        fatal(&panic_text(info.payload()), &hook_dir, &hook_renderer)
+    }));
+    let mut app = App {
+        shown: Shown::of(&session),
+        home: home_dir(&env_text).to_string_lossy().into_owned(),
+        used,
+        abort: Arc::new(AtomicBool::new(false)),
+        queue: VecDeque::new(),
+        input: Input::new(),
+        busy: false,
+        spin_tick: 0,
+        gap: false,
+        last: None,
+        started: false,
+        renderer,
+        events,
+        dir,
+        session: Some(session),
+    };
+    if resume.is_some() {
+        let id = app
+            .dir
+            .file_name()
+            .map_or(String::new(), |name| name.to_string_lossy().into_owned());
+        let turns = app.session.as_ref().map_or(0, |session| session.meta.turns);
+        let line = format!(
+            "resumed session {id} · {turns} turns · {}",
+            escape_controls(&tilde(&app.shown.cwd, &app.home))
+        );
+        app.commit(vec![look::dim(&cut(&line, columns()))], false);
+    }
+    app.draw();
+    let mut tick = Instant::now() + SPINNER_TICK;
+    loop {
+        let event = if app.busy {
+            match received.recv_timeout(tick.saturating_duration_since(Instant::now())) {
+                Ok(event) => event,
+                Err(RecvTimeoutError::Timeout) => {
+                    tick = Instant::now() + SPINNER_TICK;
+                    app.spin_tick += 1;
+                    app.draw();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return 1,
+            }
+        } else {
+            match received.recv() {
+                Ok(event) => event,
+                Err(_) => return 1,
+            }
+        };
+        match event {
+            AppEvent::Key(key) => {
+                let was_busy = app.busy;
+                app.on_key(key);
+                if app.busy && !was_busy {
+                    tick = Instant::now() + SPINNER_TICK;
+                }
+            }
+            AppEvent::Resize => app.draw(),
+            AppEvent::Signal(number) => app.exit(SIGNAL_BASE + number, "aborted"),
+            AppEvent::StdinEnded(None) => app.exit(SIGNAL_BASE + terminal::SIGHUP, "aborted"),
+            AppEvent::StdinEnded(Some(message)) => fatal(&message, &app.dir, &app.renderer),
+            AppEvent::TurnDone(session, result) => app.finish_turn(*session, result),
+        }
+    }
+}

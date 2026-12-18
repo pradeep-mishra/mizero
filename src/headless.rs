@@ -42,9 +42,10 @@ fn print_event(event: &AgentEvent, json: bool) -> bool {
     false
 }
 
-fn setup(
+pub fn setup(
     model: Option<String>,
     resume: Option<String>,
+    key_later: bool,
     known_dir: &mut Option<PathBuf>,
 ) -> Result<Session, String> {
     let home = home_dir(&env_text);
@@ -57,7 +58,9 @@ fn setup(
         &home,
     )
     .map_err(|error| error.to_string())?;
-    (loaded.auth)().map_err(|error| error.to_string())?;
+    if !key_later {
+        (loaded.auth)().map_err(|error| error.to_string())?;
+    }
     let config = loaded.config;
     let session = match &resume {
         None => {
@@ -172,9 +175,14 @@ fn aborted_exit(json: bool, signal: &AtomicI32) -> i32 {
 
 pub fn run(prompt: &str, json: bool, model: Option<String>, resume: Option<String>) -> i32 {
     let abort = Arc::new(AtomicBool::new(false));
-    let signal = sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort));
+    let signal = Arc::new(AtomicI32::new(0));
+    let (received, aborted) = (Arc::clone(&signal), Arc::clone(&abort));
+    sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], move |number| {
+        received.store(number, Ordering::SeqCst);
+        aborted.store(true, Ordering::SeqCst);
+    });
     let mut known_dir = None;
-    let session = match setup(model, resume, &mut known_dir) {
+    let session = match setup(model, resume, false, &mut known_dir) {
         Ok(session) => session,
         Err(_) if abort.load(Ordering::SeqCst) => {
             if let Some(dir) = &known_dir {

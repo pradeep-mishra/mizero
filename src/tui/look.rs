@@ -134,3 +134,13 @@ pub fn gutter() -> String {
 pub fn wrapped() -> String {
     dim("│ ↳ ")
 }
+
+pub fn color_enabled(env: &dyn Fn(&str) -> Option<String>, args: &[String], is_tty: bool) -> bool {
+    let set = |name: &str| env(name).is_some_and(|value| !value.is_empty());
+    let flag = |name: &str| args.iter().any(|arg| arg == name);
+    !(set("NO_COLOR") || flag("--no-color"))
+        && (set("FORCE_COLOR")
+            || flag("--color")
+            || (is_tty && env("TERM").as_deref() != Some("dumb"))
+            || set("CI"))
+}

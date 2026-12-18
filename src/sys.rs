@@ -2,8 +2,8 @@ use std::ffi::c_void;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 compile_error!("mizero supports macOS and Linux only");
@@ -116,12 +116,36 @@ struct WindowSize {
     height_pixels: u16,
 }
 
+#[repr(C)]
+struct PollRequest {
+    descriptor: i32,
+    events: i16,
+    returned: i16,
+}
+
+#[cfg(target_os = "macos")]
+type PollCount = u32;
+#[cfg(target_os = "linux")]
+type PollCount = u64;
+
+#[repr(C)]
+struct SignalSet {
+    bits: [u64; 16],
+}
+
+const POLLIN: i16 = 1;
+const SIGTTOU: i32 = 22;
+const SIG_BLOCK: i32 = if cfg!(target_os = "macos") { 1 } else { 0 };
+const SIG_UNBLOCK: i32 = if cfg!(target_os = "macos") { 2 } else { 1 };
+
 static SAVED_TERMINAL: OnceLock<TerminalSettings> = OnceLock::new();
 
 unsafe extern "C" {
     fn tcgetattr(descriptor: i32, settings: *mut TerminalSettings) -> i32;
     fn tcsetattr(descriptor: i32, when: i32, settings: *const TerminalSettings) -> i32;
     fn ioctl(descriptor: i32, request: u64, ...) -> i32;
+    fn poll(requests: *mut PollRequest, count: PollCount, timeout: i32) -> i32;
+    fn pthread_sigmask(how: i32, set: *const SignalSet, old: *mut SignalSet) -> i32;
     fn uname(out: *mut Utsname) -> i32;
     fn killpg(process_group: i32, signal: i32) -> i32;
     fn setsid() -> i32;
@@ -139,7 +163,9 @@ unsafe extern "C" {
     fn localtime_r(seconds: *const i64, out: *mut Tm) -> *mut Tm;
 }
 
+pub const SIGHUP: i32 = 1;
 pub const SIGINT: i32 = 2;
+pub const SIGWINCH: i32 = 28;
 pub const SIGTERM: i32 = 15;
 pub const SIGPIPE: i32 = 13;
 const SIG_DFL: usize = 0;
@@ -164,11 +190,10 @@ extern "C" fn record_signal(number: i32) {
     }
 }
 
-pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> Arc<AtomicI32> {
+pub fn watch_signals(signals: &[i32], on_signal: impl Fn(i32) + Send + 'static) {
     let mut descriptors = [0i32; 2];
-    let received = Arc::new(AtomicI32::new(0));
     if unsafe { pipe(descriptors.as_mut_ptr()) } == -1 {
-        return received;
+        return;
     }
     for descriptor in descriptors {
         unsafe {
@@ -176,12 +201,10 @@ pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> Arc<AtomicI32> 
         }
     }
     SIGNAL_PIPE_WRITER.store(descriptors[1], Ordering::SeqCst);
-    let reader_received = Arc::clone(&received);
     std::thread::spawn(move || {
         let mut byte = 0u8;
         while unsafe { read(descriptors[0], (&raw mut byte).cast(), 1) } == 1 {
-            reader_received.store(byte as i32, Ordering::SeqCst);
-            abort.store(true, Ordering::SeqCst);
+            on_signal(byte as i32);
         }
     });
     for number in signals {
@@ -189,7 +212,6 @@ pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> Arc<AtomicI32> 
             signal(*number, record_signal as extern "C" fn(i32) as usize);
         }
     }
-    received
 }
 
 pub fn enable_raw_mode() -> io::Result<()> {
@@ -213,9 +235,30 @@ pub fn enable_raw_mode() -> io::Result<()> {
 
 pub fn restore_terminal() {
     if let Some(saved) = SAVED_TERMINAL.get() {
+        let mut blocked = SignalSet { bits: [0; 16] };
+        blocked.bits[0] = 1 << (SIGTTOU - 1);
         unsafe {
+            pthread_sigmask(SIG_BLOCK, &blocked, std::ptr::null_mut());
             tcsetattr(STDIN, TCSADRAIN, saved);
+            pthread_sigmask(SIG_UNBLOCK, &blocked, std::ptr::null_mut());
         }
+    }
+}
+
+pub fn read_input(buffer: &mut [u8]) -> io::Result<usize> {
+    let mut request = PollRequest {
+        descriptor: STDIN,
+        events: POLLIN,
+        returned: 0,
+    };
+    unsafe {
+        poll(&mut request, 1, -1);
+    }
+    let count = unsafe { read(STDIN, buffer.as_mut_ptr().cast(), buffer.len()) };
+    if count < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(count as usize)
     }
 }
 
