@@ -19,15 +19,6 @@ impl ToolCall {
         map.insert("arguments".into(), self.arguments.clone().into());
         Value::Object(map)
     }
-
-    #[allow(dead_code)]
-    pub fn from_json(value: &Value) -> Option<ToolCall> {
-        Some(ToolCall {
-            id: value.get("id")?.as_str()?.to_string(),
-            name: value.get("name")?.as_str()?.to_string(),
-            arguments: value.get("arguments")?.as_str()?.to_string(),
-        })
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,39 +73,6 @@ impl Message {
         }
         Value::Object(map)
     }
-
-    #[allow(dead_code)]
-    pub fn from_json(value: &Value) -> Option<Message> {
-        let content = value.get("content")?.as_str()?.to_string();
-        match value.get("role")?.as_str()? {
-            "user" => Some(Message::User { content }),
-            "assistant" => {
-                let reasoning = match value.get("reasoning") {
-                    None => None,
-                    Some(text) => Some(text.as_str()?.to_string()),
-                };
-                let tool_calls = match value.get("toolCalls") {
-                    None => None,
-                    Some(list) => Some(
-                        list.as_array()?
-                            .iter()
-                            .map(ToolCall::from_json)
-                            .collect::<Option<Vec<_>>>()?,
-                    ),
-                };
-                Some(Message::Assistant {
-                    content,
-                    reasoning,
-                    tool_calls,
-                })
-            }
-            "tool" => Some(Message::Tool {
-                tool_call_id: value.get("toolCallId")?.as_str()?.to_string(),
-                content,
-            }),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -124,7 +82,6 @@ pub struct ToolSpec {
     pub parameters: Value,
 }
 
-#[allow(dead_code)]
 impl ToolSpec {
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
@@ -132,14 +89,6 @@ impl ToolSpec {
         map.insert("description".into(), self.description.clone().into());
         map.insert("parameters".into(), self.parameters.clone());
         Value::Object(map)
-    }
-
-    pub fn from_json(value: &Value) -> Option<ToolSpec> {
-        Some(ToolSpec {
-            name: value.get("name")?.as_str()?.to_string(),
-            description: value.get("description")?.as_str()?.to_string(),
-            parameters: value.get("parameters")?.clone(),
-        })
     }
 }
 
@@ -149,29 +98,6 @@ pub enum Finish {
     ToolCalls,
     Length,
     Other,
-}
-
-impl Finish {
-    #[allow(dead_code)]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Finish::Stop => "stop",
-            Finish::ToolCalls => "tool_calls",
-            Finish::Length => "length",
-            Finish::Other => "other",
-        }
-    }
-
-    #[allow(dead_code)]
-    fn from_name(name: &str) -> Option<Finish> {
-        match name {
-            "stop" => Some(Finish::Stop),
-            "tool_calls" => Some(Finish::ToolCalls),
-            "length" => Some(Finish::Length),
-            "other" => Some(Finish::Other),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -193,72 +119,6 @@ pub enum StreamEvent {
     Done {
         finish: Finish,
     },
-}
-
-impl StreamEvent {
-    #[allow(dead_code)]
-    pub fn to_json(&self) -> Value {
-        let mut map = Map::new();
-        match self {
-            StreamEvent::Text { delta } => {
-                map.insert("type".into(), "text".into());
-                map.insert("delta".into(), delta.clone().into());
-            }
-            StreamEvent::Reasoning { delta } => {
-                map.insert("type".into(), "reasoning".into());
-                map.insert("delta".into(), delta.clone().into());
-            }
-            StreamEvent::ToolCall { call } => {
-                map.insert("type".into(), "tool_call".into());
-                map.insert("call".into(), call.to_json());
-            }
-            StreamEvent::Usage {
-                input,
-                output,
-                cached_input,
-            } => {
-                map.insert("type".into(), "usage".into());
-                map.insert("input".into(), input.clone());
-                map.insert("output".into(), output.clone());
-                if let Some(cached) = cached_input {
-                    map.insert("cachedInput".into(), cached.clone());
-                }
-            }
-            StreamEvent::Done { finish } => {
-                map.insert("type".into(), "done".into());
-                map.insert("finish".into(), finish.as_str().into());
-            }
-        }
-        Value::Object(map)
-    }
-
-    #[allow(dead_code)]
-    pub fn from_json(value: &Value) -> Option<StreamEvent> {
-        let text = |key: &str| Some(value.get(key)?.as_str()?.to_string());
-        match value.get("type")?.as_str()? {
-            "text" => Some(StreamEvent::Text {
-                delta: text("delta")?,
-            }),
-            "reasoning" => Some(StreamEvent::Reasoning {
-                delta: text("delta")?,
-            }),
-            "tool_call" => Some(StreamEvent::ToolCall {
-                call: ToolCall::from_json(value.get("call")?)?,
-            }),
-            "usage" => Some(StreamEvent::Usage {
-                input: value.get("input").filter(|v| v.is_number())?.clone(),
-                output: value.get("output").filter(|v| v.is_number())?.clone(),
-                cached_input: value
-                    .get("cachedInput")
-                    .filter(|v| v.is_number() || v.is_null())
-                    .cloned(),
-            }),
-            "done" => Some(StreamEvent::Done {
-                finish: Finish::from_name(value.get("finish")?.as_str()?)?,
-            }),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -303,11 +163,11 @@ impl fmt::Display for ProviderError {
 impl std::error::Error for ProviderError {}
 
 pub struct Request {
-    pub model: String,
+    pub model: Value,
     pub system: String,
     pub messages: Vec<Message>,
     pub tools: Vec<ToolSpec>,
-    pub max_output_tokens: u64,
+    pub max_output_tokens: Value,
     pub abort: Arc<AtomicBool>,
 }
 

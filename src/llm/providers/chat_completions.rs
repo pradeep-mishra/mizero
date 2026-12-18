@@ -19,13 +19,6 @@ pub struct ChatCompletions {
     base_url: String,
     auth: Auth,
     cache_control: bool,
-    body_values: Option<BodyValues>,
-}
-
-#[derive(Clone)]
-pub struct BodyValues {
-    pub model: Value,
-    pub max_tokens: Value,
 }
 
 impl ChatCompletions {
@@ -34,13 +27,7 @@ impl ChatCompletions {
             base_url,
             auth,
             cache_control,
-            body_values: None,
         }
-    }
-
-    pub fn with_body_values(mut self, values: BodyValues) -> Self {
-        self.body_values = Some(values);
-        self
     }
 }
 
@@ -125,20 +112,16 @@ pub fn build_request_body(request: &Request, cache_control: bool) -> Value {
     let mut options = Map::new();
     options.insert("include_usage".into(), true.into());
     let mut body = Map::new();
-    body.insert("model".into(), request.model.clone().into());
+    body.insert("model".into(), request.model.clone());
     body.insert("stream".into(), true.into());
     body.insert("stream_options".into(), Value::Object(options));
-    body.insert("max_tokens".into(), request.max_output_tokens.into());
+    body.insert("max_tokens".into(), request.max_output_tokens.clone());
     body.insert("messages".into(), Value::Array(messages));
     if !request.tools.is_empty() {
         let tools = request.tools.iter().map(|tool| {
-            let mut function = Map::new();
-            function.insert("name".into(), tool.name.clone().into());
-            function.insert("description".into(), tool.description.clone().into());
-            function.insert("parameters".into(), tool.parameters.clone());
             let mut entry = Map::new();
             entry.insert("type".into(), "function".into());
-            entry.insert("function".into(), Value::Object(function));
+            entry.insert("function".into(), tool.to_json());
             Value::Object(entry)
         });
         body.insert("tools".into(), Value::Array(tools.collect()));
@@ -194,11 +177,11 @@ fn stream_failure(message: &str, body: Option<String>) -> ProviderError {
     }
 }
 
-pub fn classify_transport_error(_error: &ureq::Error) -> ProviderError {
+pub fn classify_transport_error() -> ProviderError {
     stream_failure("network error", None)
 }
 
-pub fn classify_body_error(_error: &std::io::Error) -> ProviderError {
+pub fn classify_body_error() -> ProviderError {
     stream_failure("stream interrupted", None)
 }
 
@@ -390,9 +373,9 @@ fn read_stream(
         let count = match reader.read(&mut chunk) {
             Ok(0) => break,
             Ok(count) => count,
-            Err(error) => {
+            Err(_) => {
                 if !request.abort.load(Ordering::SeqCst) {
-                    let _ = sender.send(Err(classify_body_error(&error)));
+                    let _ = sender.send(Err(classify_body_error()));
                 }
                 return;
             }
@@ -451,9 +434,9 @@ fn call_model(
         .send(body);
     let response = match response {
         Ok(response) => response,
-        Err(error) => {
+        Err(_) => {
             if !request.abort.load(Ordering::SeqCst) {
-                let _ = sender.send(Err(classify_transport_error(&error)));
+                let _ = sender.send(Err(classify_transport_error()));
             }
             return;
         }
@@ -480,7 +463,6 @@ impl Provider for ChatCompletions {
         let base_url = self.base_url.clone();
         let auth = Arc::clone(&self.auth);
         let cache_control = self.cache_control;
-        let body_values = self.body_values.clone();
         std::thread::spawn(move || {
             let authorization = match auth() {
                 Ok(authorization) => authorization,
@@ -495,12 +477,7 @@ impl Provider for ChatCompletions {
                     return;
                 }
             };
-            let mut body = build_request_body(&request, cache_control);
-            if let Some(values) = body_values {
-                body["model"] = values.model;
-                body["max_tokens"] = values.max_tokens;
-            }
-            let body = body.to_string();
+            let body = build_request_body(&request, cache_control).to_string();
             call_model(&base_url, &authorization, body, &request, &sender);
         });
         receiver

@@ -75,14 +75,12 @@ pub fn sha256_hex(data: &[u8]) -> String {
     state.iter().map(|word| format!("{word:08x}")).collect()
 }
 
-#[allow(dead_code)]
 fn is_valid_tool_call(call: &Value) -> bool {
     ["id", "name", "arguments"]
         .iter()
         .all(|key| call.get(key).is_some_and(Value::is_string))
 }
 
-#[allow(dead_code)]
 fn calls_include(message: &Value, id: &str) -> bool {
     message.get("role").and_then(Value::as_str) == Some("assistant")
         && message

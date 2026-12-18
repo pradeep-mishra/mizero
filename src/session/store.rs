@@ -1,6 +1,6 @@
 use crate::entropy;
 use crate::nodecompat::normalize_path;
-use crate::session::journal::{iso_time, now_ms};
+use crate::session::journal::{iso_time, js_number, now_ms};
 use crate::sys::{self, LocalTime};
 use serde_json::{Map, Value};
 use std::fs;
@@ -10,51 +10,28 @@ use std::path::{Path, PathBuf};
 pub struct Meta {
     pub id: String,
     pub cwd: String,
-    #[allow(dead_code)]
-    pub model: String,
+    pub model: Value,
     pub created_at: String,
     pub turns: u64,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
+    pub input_tokens: f64,
+    pub output_tokens: f64,
     pub transcript_hash: String,
     pub tracked_cwd: String,
 }
 
-pub struct JsonFields {
-    pub model: Value,
-    pub input_tokens: Value,
-    pub output_tokens: Value,
-}
-
 impl Meta {
-    #[allow(dead_code)]
     pub fn to_text(&self) -> String {
-        self.to_text_with(&JsonFields {
-            model: self.model.clone().into(),
-            input_tokens: self.input_tokens.into(),
-            output_tokens: self.output_tokens.into(),
-        })
-    }
-
-    pub fn to_text_with(&self, fields: &JsonFields) -> String {
         let mut map = Map::new();
         map.insert("id".into(), self.id.clone().into());
         map.insert("cwd".into(), self.cwd.clone().into());
-        map.insert("model".into(), fields.model.clone());
+        map.insert("model".into(), self.model.clone());
         map.insert("createdAt".into(), self.created_at.clone().into());
         map.insert("turns".into(), self.turns.into());
-        map.insert("inputTokens".into(), fields.input_tokens.clone());
-        map.insert("outputTokens".into(), fields.output_tokens.clone());
+        map.insert("inputTokens".into(), js_number(self.input_tokens));
+        map.insert("outputTokens".into(), js_number(self.output_tokens));
         map.insert("transcriptHash".into(), self.transcript_hash.clone().into());
         map.insert("trackedCwd".into(), self.tracked_cwd.clone().into());
         serde_json::to_string_pretty(&Value::Object(map)).unwrap_or_default()
-    }
-}
-
-pub fn display_text(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
     }
 }
 
@@ -97,8 +74,8 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     fs::rename(&staging, path)
 }
 
-pub fn save_meta_with(dir: &Path, meta: &Meta, fields: &JsonFields) -> io::Result<()> {
-    write_atomic(&dir.join("meta.json"), meta.to_text_with(fields).as_bytes())
+pub fn save_meta(dir: &Path, meta: &Meta) -> io::Result<()> {
+    write_atomic(&dir.join("meta.json"), meta.to_text().as_bytes())
 }
 
 pub fn create_session(cwd: &str, model: &Value) -> io::Result<(PathBuf, Meta)> {
@@ -108,20 +85,15 @@ pub fn create_session(cwd: &str, model: &Value) -> io::Result<(PathBuf, Meta)> {
     let meta = Meta {
         id,
         cwd: cwd.to_string(),
-        model: display_text(model),
+        model: model.clone(),
         created_at: iso_time(now_ms()),
         turns: 0,
-        input_tokens: 0,
-        output_tokens: 0,
+        input_tokens: 0.0,
+        output_tokens: 0.0,
         transcript_hash: String::new(),
         tracked_cwd: cwd.to_string(),
     };
-    let fields = JsonFields {
-        model: model.clone(),
-        input_tokens: 0.into(),
-        output_tokens: 0.into(),
-    };
-    save_meta_with(&dir, &meta, &fields)?;
+    save_meta(&dir, &meta)?;
     Ok((dir, meta))
 }
 

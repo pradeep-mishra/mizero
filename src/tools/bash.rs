@@ -26,7 +26,7 @@ pub struct BashCtx {
     pub cwd: RefCell<PathBuf>,
     pub turn: u32,
     pub call: u32,
-    pub timeout_s: u64,
+    pub timeout_s: f64,
     pub max_chars: usize,
     pub key_var: String,
     pub parent_env: Vec<(String, String)>,
@@ -188,13 +188,10 @@ fn spawn_error_text(error: &std::io::Error) -> String {
     }
 }
 
-#[allow(dead_code)]
-pub fn run_bash_detailed(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
-    let timeout_s = args.timeout_s.unwrap_or(ctx.timeout_s) as f64;
-    run_bash_for(args, ctx, timeout_s)
-}
-
-pub fn run_bash_for(args: BashArgs, ctx: &BashCtx, timeout_s: f64) -> BashOutcome {
+pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
+    let timeout_s = args
+        .timeout_s
+        .map_or(ctx.timeout_s, |seconds| seconds as f64);
     let dir = nearest_existing_directory(&ctx.cwd.borrow());
     let output_path = ctx
         .session_dir
@@ -312,11 +309,6 @@ pub fn run_bash_for(args: BashArgs, ctx: &BashCtx, timeout_s: f64) -> BashOutcom
         killed,
         path: output_path,
     }
-}
-
-#[allow(dead_code)]
-pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> String {
-    run_bash_detailed(args, ctx).content
 }
 
 #[cfg(test)]

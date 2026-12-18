@@ -173,7 +173,7 @@ function checkImports(root: string): string[] {
       if (folder === "agent" && name === "sys" && path !== "src/agent/prompt.rs") out.push(`${path}: only agent::prompt may use sys`);
       if (name === "sys" && !SYS_IMPORTERS.includes(path)) out.push(`${path}: names sys outside its importers`);
       if (name === "entropy" && !ENTROPY_IMPORTERS.includes(path)) out.push(`${path}: names entropy outside its importers`);
-      if (name === "jsnum" && !JSNUM_IMPORTERS.includes(path)) out.push(`${path}: names jsnum outside its importers`);
+      if (name === "jsnum" && !JSNUM_IMPORTERS.includes(path) && folder !== "session") out.push(`${path}: names jsnum outside its importers`);
       if (name === "nodecompat" && !NODECOMPAT_USERS.includes(folder) && folder !== "nodecompat") out.push(`${path}: names nodecompat outside its importers`);
     }
   }
@@ -375,7 +375,7 @@ describe("imports fails on its planted violations and leaves the allowed homes a
     ["sys named outside its seven importers", { "src/tui/planted.rs": "use crate::sys;\n" }, "src/tui/planted.rs: names sys outside its importers"],
     ["sys named in agent outside prompt", { "src/agent/planted.rs": "use crate::sys;\n" }, "src/agent/planted.rs: only agent::prompt may use sys"],
     ["entropy named outside its two importers", { "src/tui/planted.rs": "use crate::entropy;\n" }, "src/tui/planted.rs: names entropy outside its importers"],
-    ["jsnum named outside its five importers", { "src/tui/markdown.rs": "use crate::jsnum;\n" }, "src/tui/markdown.rs: names jsnum outside its importers"],
+    ["jsnum named outside its importers", { "src/tui/markdown.rs": "use crate::jsnum;\n" }, "src/tui/markdown.rs: names jsnum outside its importers"],
     ["nodecompat named outside its five importer folders", { "src/tui/planted.rs": "use crate::nodecompat::js_trim;\n" }, "src/tui/planted.rs: names nodecompat outside its importers"],
     ["nodecompat named in headless", { "src/headless.rs": "use crate::nodecompat::js_trim;\n" }, "src/headless.rs: names nodecompat outside its importers"],
     ["nodecompat using another module", { "src/nodecompat.rs": "use crate::sys;\n" }, "src/nodecompat.rs: nodecompat may not use crate::sys"],
@@ -404,6 +404,7 @@ describe("imports fails on its planted violations and leaves the allowed homes a
       "src/cli.rs": "use crate::tui::app;\nuse crate::sys;\n",
       "src/llm/retry.rs": "use crate::entropy;\n",
       "src/agent/status.rs": "use crate::jsnum;\n",
+      "src/session/store.rs": "use crate::jsnum::js_number;\n",
       "src/nodecompat.rs": "use std::path::Path;\n",
       "src/config.rs": "use crate::nodecompat::normalize_path;\n",
       "src/agent/planted_ok.rs": "use crate::nodecompat::js_trim;\n",

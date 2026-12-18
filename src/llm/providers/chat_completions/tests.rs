@@ -199,13 +199,13 @@ fn run_stream(sse_text: &str) -> (Vec<Value>, Option<ProviderError>) {
     let mut events = Vec::new();
     for payload in parser.feed(sse_text.as_bytes()) {
         let (batch, error) = merger.push_payload(&payload);
-        events.extend(batch.iter().map(|e| event_json(e)));
+        events.extend(batch.iter().map(event_json));
         if error.is_some() {
             return (events, error);
         }
     }
     let (batch, error) = merger.finish();
-    events.extend(batch.iter().map(|e| event_json(e)));
+    events.extend(batch.iter().map(event_json));
     (events, error)
 }
 

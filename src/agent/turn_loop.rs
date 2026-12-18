@@ -6,9 +6,9 @@ use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
 };
 use crate::session::journal::{journal, now_ms};
-use crate::session::store::{JsonFields, Meta, save_meta_with};
+use crate::session::store::{Meta, save_meta};
 use crate::session::transcript::{insert_tool_result, save_transcript};
-use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash_for};
+use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::fmt;
@@ -24,18 +24,15 @@ const CUT_OFF_NOTE: &str =
 
 pub struct Session {
     pub provider: Box<dyn Provider + Send>,
-    pub model: String,
-    pub model_value: Value,
+    pub model: Value,
     pub system: String,
     pub max_output_tokens: Value,
-    pub context_window: Value,
+    pub context_window: f64,
     pub messages: Vec<Message>,
     pub dir: PathBuf,
     pub cwd: PathBuf,
     pub turn: u64,
-    pub timeout_s: Value,
-    pub input_total: f64,
-    pub output_total: f64,
+    pub timeout_s: f64,
     pub max_chars: usize,
     pub key_var: Option<String>,
     pub meta: Meta,
@@ -132,7 +129,7 @@ fn ask(
         system: session.system.clone(),
         messages: session.messages.clone(),
         tools: vec![bash_spec()],
-        max_output_tokens: session.max_output_tokens.as_f64().unwrap_or(0.0) as u64,
+        max_output_tokens: session.max_output_tokens.clone(),
         abort: Arc::clone(abort),
     });
     let mut answer = Answer {
@@ -196,12 +193,7 @@ fn save_transcript_and_meta(session: &mut Session) -> Result<(), AgentError> {
     let io = |error: std::io::Error| AgentError::Io(error.to_string());
     session.meta.transcript_hash =
         save_transcript(&session.dir.join("transcript.json"), &session.messages).map_err(io)?;
-    let fields = JsonFields {
-        model: session.model_value.clone(),
-        input_tokens: js_number(session.input_total),
-        output_tokens: js_number(session.output_total),
-    };
-    save_meta_with(&session.dir, &session.meta, &fields).map_err(io)
+    save_meta(&session.dir, &session.meta).map_err(io)
 }
 
 fn note(content: String) -> BashOutcome {
@@ -251,7 +243,7 @@ fn run_tool(
         cwd: RefCell::new(session.cwd.clone()),
         turn: session.turn as u32,
         call: *call,
-        timeout_s: 0,
+        timeout_s: session.timeout_s,
         max_chars: session.max_chars,
         key_var: session.key_var.clone().unwrap_or_default(),
         parent_env: std::env::vars_os()
@@ -264,12 +256,7 @@ fn run_tool(
             .collect(),
         clock: Box::new(now_ms),
     };
-    let timeout_s = args
-        .timeout_s
-        .map_or(session.timeout_s.as_f64().unwrap_or(0.0), |seconds| {
-            seconds as f64
-        });
-    let outcome = run_bash_for(args, &ctx, timeout_s);
+    let outcome = run_bash(args, &ctx);
     session.cwd = ctx.cwd.into_inner();
     match outcome.fatal {
         Some(message) => Err(AgentError::Io(message)),
@@ -328,10 +315,8 @@ fn submit_turns(
             }
         };
         session.meta.turns = session.turn;
-        session.input_total += answer.input;
-        session.output_total += answer.output;
-        session.meta.input_tokens = session.input_total as u64;
-        session.meta.output_tokens = session.output_total as u64;
+        session.meta.input_tokens += answer.input;
+        session.meta.output_tokens += answer.output;
         save_transcript(
             &session.dir.join("transcript.last_good.json"),
             &session.messages,
@@ -396,9 +381,9 @@ fn submit_turns(
         let line = status_line(&StatusInput {
             turn: session.turn,
             context: answer.input,
-            window: session.context_window.as_f64().unwrap_or(0.0),
-            input: session.input_total,
-            output: session.output_total,
+            window: session.context_window,
+            input: session.meta.input_tokens,
+            output: session.meta.output_tokens,
             ms: started.elapsed().as_millis() as u64,
         });
         session.messages.push(Message::User {

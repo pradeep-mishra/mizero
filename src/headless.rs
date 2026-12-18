@@ -2,7 +2,7 @@ use crate::agent::events::AgentEvent;
 use crate::agent::prompt::{current_inputs, system_prompt};
 use crate::agent::turn_loop::{AgentError, Session, submit};
 use crate::config::{Flags, home_dir, load_config};
-use crate::llm::providers::chat_completions::{BodyValues, ChatCompletions};
+use crate::llm::providers::chat_completions::ChatCompletions;
 use crate::session::journal::journal;
 use crate::session::store::create_session;
 use serde_json::{Map, Value, json};
@@ -66,25 +66,18 @@ fn setup(model: Option<String>) -> Result<Session, String> {
         config.base_url,
         Arc::new(move || auth().map_err(|error| error.to_string())),
         config.cache_control,
-    )
-    .with_body_values(BodyValues {
-        model: config.model_value.clone(),
-        max_tokens: config.max_output_tokens.clone(),
-    });
+    );
     Ok(Session {
         provider: Box::new(provider),
-        model: config.model,
-        model_value: config.model_value,
+        model: config.model_value,
         system,
         max_output_tokens: config.max_output_tokens,
-        context_window: config.context_window,
+        context_window: config.context_window.as_f64().unwrap_or(0.0),
         messages: Vec::new(),
         dir,
         cwd,
         turn: 0,
-        timeout_s: config.bash_timeout_s,
-        input_total: 0.0,
-        output_total: 0.0,
+        timeout_s: config.bash_timeout_s.as_f64().unwrap_or(0.0),
         max_chars: config.tool_output_max_chars as usize,
         key_var: loaded.key_var,
         meta,
