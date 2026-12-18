@@ -213,6 +213,7 @@ fn run_tool(
     call: &mut u32,
     emit: &dyn Fn(AgentEvent),
     approve: Option<&dyn Fn(&str) -> bool>,
+    abort: &Arc<AtomicBool>,
 ) -> Result<(String, BashOutcome), AgentError> {
     let parsed = parse_bash_args(&tool_call.arguments);
     let (description, command) = match &parsed {
@@ -250,6 +251,7 @@ fn run_tool(
         timeout_s: session.timeout_s,
         max_chars: session.max_chars,
         key_var: session.key_var.clone().unwrap_or_default(),
+        abort: Arc::clone(abort),
         parent_env: std::env::vars_os()
             .filter_map(|(name, value)| {
                 Some((
@@ -334,7 +336,7 @@ fn submit_turns(
         save_transcript_and_meta(session)?;
         let mut call = 0;
         for tool_call in &answer.tool_calls {
-            let (command, outcome) = run_tool(session, tool_call, &mut call, emit, approve)?;
+            let (command, outcome) = run_tool(session, tool_call, &mut call, emit, approve, abort)?;
             session.meta.tracked_cwd = session.cwd.display().to_string();
             journal(
                 &session.dir,

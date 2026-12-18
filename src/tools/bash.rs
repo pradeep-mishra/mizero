@@ -7,6 +7,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const SIGKILL: i32 = 9;
@@ -28,6 +30,7 @@ pub struct BashCtx {
     pub timeout_s: f64,
     pub max_chars: f64,
     pub key_var: String,
+    pub abort: Arc<AtomicBool>,
     pub parent_env: Vec<(String, String)>,
     pub clock: Box<dyn Fn() -> u64>,
 }
@@ -133,6 +136,17 @@ fn spawn_error_text(error: &std::io::Error) -> String {
 }
 
 pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
+    if ctx.abort.load(Ordering::SeqCst) {
+        return BashOutcome {
+            cwd: ctx.cwd.clone(),
+            content: "[killed: aborted]".to_string(),
+            fatal: None,
+            exit: None,
+            seconds: 0.0,
+            killed: true,
+            path: PathBuf::new(),
+        };
+    }
     let timeout_s = args
         .timeout_s
         .map_or(ctx.timeout_s, |seconds| seconds as f64);
@@ -210,7 +224,9 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if !killed && Instant::now() >= deadline => {
+            Ok(None)
+                if !killed && (Instant::now() >= deadline || ctx.abort.load(Ordering::SeqCst)) =>
+            {
                 killed = true;
                 sys::kill_process_group(child.id(), SIGSTOP);
                 sys::kill_process_group(child.id(), SIGKILL);
@@ -243,7 +259,9 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         output_text.push('\n');
     }
     let exit = exit_label(status);
-    let tail = if killed {
+    let tail = if killed && ctx.abort.load(Ordering::SeqCst) {
+        "[killed: aborted]".to_string()
+    } else if killed {
         format!("[killed after {}s timeout]", js_number(timeout_s))
     } else {
         format!("[exit {exit}, {}s]", js_number(seconds))
