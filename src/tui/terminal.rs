@@ -216,7 +216,9 @@ pub fn start(
             let (keys, tail) = decode(&state.tail);
             state.tail = tail;
             state.reads += 1;
-            let wait = match state.tail.as_slice() {
+            let rest =
+                std::str::from_utf8(&state.tail).map_or_else(|error| error.valid_up_to(), str::len);
+            let wait = match &state.tail[..rest] {
                 [] => None,
                 b"\x1b" => Some(Duration::from_millis(50)),
                 _ => Some(Duration::from_millis(300)),
@@ -233,7 +235,7 @@ pub fn start(
                     thread::sleep(wait);
                     let mut state = pending.lock().unwrap();
                     if state.reads == read {
-                        state.tail.clear();
+                        state.tail.drain(..rest);
                         drop(state);
                         on_key(Key::Esc);
                     }

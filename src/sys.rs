@@ -136,7 +136,7 @@ struct SignalSet {
 const POLLIN: i16 = 1;
 const SIGTTOU: i32 = 22;
 const SIG_BLOCK: i32 = if cfg!(target_os = "macos") { 1 } else { 0 };
-const SIG_UNBLOCK: i32 = if cfg!(target_os = "macos") { 2 } else { 1 };
+const SIG_SETMASK: i32 = if cfg!(target_os = "macos") { 3 } else { 2 };
 
 static SAVED_TERMINAL: OnceLock<TerminalSettings> = OnceLock::new();
 
@@ -236,11 +236,12 @@ pub fn enable_raw_mode() -> io::Result<()> {
 pub fn restore_terminal() {
     if let Some(saved) = SAVED_TERMINAL.get() {
         let mut blocked = SignalSet { bits: [0; 16] };
+        let mut old = SignalSet { bits: [0; 16] };
         blocked.bits[0] = 1 << (SIGTTOU - 1);
         unsafe {
-            pthread_sigmask(SIG_BLOCK, &blocked, std::ptr::null_mut());
+            pthread_sigmask(SIG_BLOCK, &blocked, &mut old);
             tcsetattr(STDIN, TCSADRAIN, saved);
-            pthread_sigmask(SIG_UNBLOCK, &blocked, std::ptr::null_mut());
+            pthread_sigmask(SIG_SETMASK, &old, std::ptr::null_mut());
         }
     }
 }
