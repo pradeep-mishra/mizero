@@ -1,0 +1,540 @@
+{
+  "cases": [
+    {
+      "command": "cat f",
+      "class": "read"
+    },
+    {
+      "command": "cat a b",
+      "class": "read"
+    },
+    {
+      "command": "head -n 3 f",
+      "class": "read"
+    },
+    {
+      "command": "tail f",
+      "class": "read"
+    },
+    {
+      "command": "tail -f log",
+      "class": "read"
+    },
+    {
+      "command": "sed -n 1,5p f",
+      "class": "read"
+    },
+    {
+      "command": "less f",
+      "class": "read"
+    },
+    {
+      "command": "bat f",
+      "class": "read"
+    },
+    {
+      "command": "grep x f",
+      "class": "search"
+    },
+    {
+      "command": "rg x .",
+      "class": "search"
+    },
+    {
+      "command": "find . -name x",
+      "class": "search"
+    },
+    {
+      "command": "fd x",
+      "class": "search"
+    },
+    {
+      "command": "ls",
+      "class": "search"
+    },
+    {
+      "command": "ls -la",
+      "class": "search"
+    },
+    {
+      "command": "sed -i s/a/b/ f",
+      "class": "shell"
+    },
+    {
+      "command": "sed s/a/b/ f",
+      "class": "shell"
+    },
+    {
+      "command": "sed",
+      "class": "shell"
+    },
+    {
+      "command": "sed -n",
+      "class": "read"
+    },
+    {
+      "command": "sed  -n 1p f",
+      "class": "read"
+    },
+    {
+      "command": "sed -nE p f",
+      "class": "shell"
+    },
+    {
+      "command": "sed -n1p f",
+      "class": "shell"
+    },
+    {
+      "command": "sed\t-n 1p f",
+      "class": "shell"
+    },
+    {
+      "command": "echo hi",
+      "class": "shell"
+    },
+    {
+      "command": "true",
+      "class": "shell"
+    },
+    {
+      "command": "printf x",
+      "class": "shell"
+    },
+    {
+      "command": "npm test",
+      "class": "shell"
+    },
+    {
+      "command": "make",
+      "class": "shell"
+    },
+    {
+      "command": "rm -rf x",
+      "class": "shell"
+    },
+    {
+      "command": "git status",
+      "class": "shell"
+    },
+    {
+      "command": "  cat f",
+      "class": "read"
+    },
+    {
+      "command": "   ls",
+      "class": "search"
+    },
+    {
+      "command": "\tcat f",
+      "class": "shell"
+    },
+    {
+      "command": "\t ls -l",
+      "class": "shell"
+    },
+    {
+      "command": "  sed -n 1p f",
+      "class": "read"
+    },
+    {
+      "command": "  sed -i s/a/b/ f",
+      "class": "shell"
+    },
+    {
+      "command": "cat a | grep b",
+      "class": "read"
+    },
+    {
+      "command": "cat f | wc -l",
+      "class": "read"
+    },
+    {
+      "command": "head f | sed s/a/b/",
+      "class": "read"
+    },
+    {
+      "command": "grep -r x . | head",
+      "class": "search"
+    },
+    {
+      "command": "echo cat | cat",
+      "class": "shell"
+    },
+    {
+      "command": "echo a | cat",
+      "class": "shell"
+    },
+    {
+      "command": "ls | wc -l",
+      "class": "search"
+    },
+    {
+      "command": "ls|wc -l",
+      "class": "search"
+    },
+    {
+      "command": "cat|grep x",
+      "class": "read"
+    },
+    {
+      "command": "cat f|grep x",
+      "class": "read"
+    },
+    {
+      "command": "|cat f",
+      "class": "shell"
+    },
+    {
+      "command": " | cat f",
+      "class": "shell"
+    },
+    {
+      "command": "wc -l f | cat",
+      "class": "shell"
+    },
+    {
+      "command": "find . | xargs rm",
+      "class": "search"
+    },
+    {
+      "command": "cd sub && cat f",
+      "class": "shell"
+    },
+    {
+      "command": "FOO=1 cat f",
+      "class": "shell"
+    },
+    {
+      "command": "cat f && ls",
+      "class": "read"
+    },
+    {
+      "command": "cat f; ls",
+      "class": "read"
+    },
+    {
+      "command": "ls; rm x",
+      "class": "shell"
+    },
+    {
+      "command": "cat f || true",
+      "class": "read"
+    },
+    {
+      "command": "(cat f)",
+      "class": "shell"
+    },
+    {
+      "command": "{ cat f; }",
+      "class": "shell"
+    },
+    {
+      "command": "catx f",
+      "class": "shell"
+    },
+    {
+      "command": "grepx x",
+      "class": "shell"
+    },
+    {
+      "command": "lsx",
+      "class": "shell"
+    },
+    {
+      "command": "cats",
+      "class": "shell"
+    },
+    {
+      "command": "bats",
+      "class": "shell"
+    },
+    {
+      "command": "heads f",
+      "class": "shell"
+    },
+    {
+      "command": "CAT f",
+      "class": "shell"
+    },
+    {
+      "command": "Cat f",
+      "class": "shell"
+    },
+    {
+      "command": "LS",
+      "class": "shell"
+    },
+    {
+      "command": "Grep x",
+      "class": "shell"
+    },
+    {
+      "command": "cat",
+      "class": "read"
+    },
+    {
+      "command": "head",
+      "class": "read"
+    },
+    {
+      "command": "tail",
+      "class": "read"
+    },
+    {
+      "command": "less",
+      "class": "read"
+    },
+    {
+      "command": "bat",
+      "class": "read"
+    },
+    {
+      "command": "grep",
+      "class": "search"
+    },
+    {
+      "command": "rg",
+      "class": "search"
+    },
+    {
+      "command": "find",
+      "class": "search"
+    },
+    {
+      "command": "fd",
+      "class": "search"
+    },
+    {
+      "command": "",
+      "class": "shell"
+    },
+    {
+      "command": " ",
+      "class": "shell"
+    },
+    {
+      "command": "   ",
+      "class": "shell"
+    },
+    {
+      "command": "\t",
+      "class": "shell"
+    },
+    {
+      "command": "\n",
+      "class": "shell"
+    },
+    {
+      "command": " \n ",
+      "class": "shell"
+    },
+    {
+      "command": "cat a\necho b",
+      "class": "shell"
+    },
+    {
+      "command": "cat\nf",
+      "class": "shell"
+    },
+    {
+      "command": "\u001b[31mcat a",
+      "class": "shell"
+    },
+    {
+      "command": "cat\u0000f",
+      "class": "shell"
+    },
+    {
+      "command": "cat f",
+      "class": "shell"
+    },
+    {
+      "command": "ls\u0007",
+      "class": "shell"
+    },
+    {
+      "command": "echo a\r",
+      "class": "shell"
+    },
+    {
+      "command": "cat f\r\n",
+      "class": "shell"
+    },
+    {
+      "command": "/bin/cat f",
+      "class": "shell"
+    },
+    {
+      "command": "./ls",
+      "class": "shell"
+    },
+    {
+      "command": "~/bin/cat f",
+      "class": "shell"
+    },
+    {
+      "command": "'cat' f",
+      "class": "shell"
+    },
+    {
+      "command": "\"cat\" f",
+      "class": "shell"
+    },
+    {
+      "command": "$(cat f)",
+      "class": "shell"
+    },
+    {
+      "command": "`cat f`",
+      "class": "shell"
+    },
+    {
+      "command": "cat> f",
+      "class": "shell"
+    },
+    {
+      "command": "cat>f",
+      "class": "shell"
+    },
+    {
+      "command": "cat<f",
+      "class": "shell"
+    },
+    {
+      "command": "ls>out",
+      "class": "shell"
+    },
+    {
+      "command": "cat f",
+      "class": "read"
+    },
+    {
+      "command": "cat　f",
+      "class": "read"
+    },
+    {
+      "command": " cat f",
+      "class": "read"
+    },
+    {
+      "command": "ls -l",
+      "class": "search"
+    },
+    {
+      "command": "　ls",
+      "class": "search"
+    },
+    {
+      "command": "catf",
+      "class": "shell"
+    },
+    {
+      "command": "cat f",
+      "class": "shell"
+    },
+    {
+      "command": "cat f",
+      "class": "read"
+    },
+    {
+      "command": "﻿cat f",
+      "class": "read"
+    },
+    {
+      "command": "cat﻿f",
+      "class": "read"
+    },
+    {
+      "command": "cat f﻿",
+      "class": "read"
+    },
+    {
+      "command": "cat f",
+      "class": "read"
+    },
+    {
+      "command": " ls",
+      "class": "search"
+    },
+    {
+      "command": "᠎cat f",
+      "class": "shell"
+    },
+    {
+      "command": "cat​f",
+      "class": "shell"
+    },
+    {
+      "command": "env cat f",
+      "class": "shell"
+    },
+    {
+      "command": "time cat f",
+      "class": "shell"
+    },
+    {
+      "command": "sudo ls",
+      "class": "shell"
+    },
+    {
+      "command": "xargs cat",
+      "class": "shell"
+    },
+    {
+      "command": "nl f",
+      "class": "shell"
+    },
+    {
+      "command": "wc f",
+      "class": "shell"
+    },
+    {
+      "command": "tac f",
+      "class": "shell"
+    },
+    {
+      "command": "more f",
+      "class": "shell"
+    },
+    {
+      "command": "view f",
+      "class": "shell"
+    },
+    {
+      "command": "zcat f",
+      "class": "shell"
+    },
+    {
+      "command": "head -c 5 f | tail -c 2",
+      "class": "read"
+    },
+    {
+      "command": "find . -name '*.rs' | head",
+      "class": "search"
+    },
+    {
+      "command": "grep -rn 'a|b' src",
+      "class": "search"
+    },
+    {
+      "command": "grep 'a|b' f",
+      "class": "search"
+    },
+    {
+      "command": "echo 'a|b' | cat",
+      "class": "shell"
+    },
+    {
+      "command": "ls -la | grep x | wc -l",
+      "class": "search"
+    },
+    {
+      "command": "cat f | sed -i s/a/b/",
+      "class": "read"
+    },
+    {
+      "command": "sed -n 1p f | sed -i s/a/b/ g",
+      "class": "read"
+    }
+  ]
+}
