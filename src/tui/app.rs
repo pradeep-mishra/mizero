@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -329,21 +329,15 @@ impl App {
         {
             let mut fields = Map::new();
             let (kind, status, logged, shown) = match &failure {
-                AgentError::Provider(error)
-                    if error.kind == ErrorKind::Fatal && error.status.is_none() =>
-                {
-                    (
-                        "fatal".to_string(),
-                        None,
-                        error.message.clone(),
-                        error.message.clone(),
-                    )
-                }
                 AgentError::Provider(error) => (
                     error.kind.as_str().to_string(),
                     error.status,
                     error.message.clone(),
-                    error_message(error),
+                    if error.kind == ErrorKind::Fatal && error.status.is_none() {
+                        error.message.clone()
+                    } else {
+                        error_message(error)
+                    },
                 ),
                 other => (
                     "fatal".to_string(),
@@ -539,11 +533,15 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         } else {
             Duration::MAX
         };
-        let Ok(event) = received.recv_timeout(wait) else {
-            tick = Instant::now() + SPINNER_TICK;
-            app.spin_tick += 1;
-            app.draw();
-            continue;
+        let event = match received.recv_timeout(wait) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => {
+                tick = Instant::now() + SPINNER_TICK;
+                app.spin_tick += 1;
+                app.draw();
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => app.exit(1, "error"),
         };
         match event {
             AppEvent::Key(key) => {

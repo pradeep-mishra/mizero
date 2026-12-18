@@ -191,51 +191,165 @@ const STRING_WIDTH_DIFFERENCES: [(char, char, usize); 60] = [
     ('\u{1d25f}', '\u{1d281}', 1),
 ];
 
-fn string_width_difference(character: char) -> Option<usize> {
+const ZWJ: char = '\u{200d}';
+const VS15: char = '\u{fe0e}';
+const VS16: char = '\u{fe0f}';
+const MODIFIER: char = '\u{1f3fb}';
+const TEXT_STYLE_WIDE: [char; 6] = [
+    '\u{3030}',
+    '\u{303d}',
+    '\u{3297}',
+    '\u{3299}',
+    '\u{1f202}',
+    '\u{1f237}',
+];
+
+fn is_prepended_mark(character: char) -> bool {
+    matches!(
+        character,
+        '\u{600}'
+            ..='\u{605}'
+                | '\u{6dd}'
+                | '\u{890}'
+                | '\u{891}'
+                | '\u{8e2}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+    )
+}
+
+fn is_hangul(character: char) -> bool {
+    matches!(character, '\u{1100}'..='\u{11ff}' | '\u{a960}'..='\u{a97c}' | '\u{ac00}'..='\u{d7a3}' | '\u{d7b0}'..='\u{d7c6}' | '\u{d7cb}'..='\u{d7fb}')
+}
+
+fn is_regional_indicator(character: char) -> bool {
+    ('\u{1f1e6}'..='\u{1f1ff}').contains(&character)
+}
+
+fn is_modifier(character: char) -> bool {
+    ('\u{1f3fb}'..='\u{1f3ff}').contains(&character)
+}
+
+fn is_modifier_base(character: char) -> bool {
+    character.width().unwrap_or(0) > 0 && format!("{character}{MODIFIER}").width() == 2
+}
+
+fn is_pictographic(character: char) -> bool {
+    format!("\u{1f600}{ZWJ}{character}").graphemes(true).count() == 1
+        && format!("a{character}").graphemes(true).count() == 2
+}
+
+fn code_point_width(character: char) -> usize {
     STRING_WIDTH_DIFFERENCES
         .iter()
         .find(|(first, last, _)| (*first..=*last).contains(&character))
-        .map(|(_, _, width)| *width)
+        .map_or(character.width().unwrap_or(0), |(_, _, width)| *width)
 }
 
-fn hangul_width(character: char) -> Option<usize> {
-    match character {
-        '\u{1100}'..='\u{115f}' | '\u{a960}'..='\u{a97c}' | '\u{ac00}'..='\u{d7a3}' => Some(2),
-        '\u{1160}'..='\u{11ff}' | '\u{d7b0}'..='\u{d7c6}' | '\u{d7cb}'..='\u{d7fb}' => Some(1),
-        _ => None,
+fn stray_modifiers(characters: &[char], from: usize) -> usize {
+    (from..characters.len())
+        .filter(|&at| {
+            is_modifier(characters[at])
+                && characters[at - 1] != ZWJ
+                && !is_modifier_base(characters[at - 1])
+        })
+        .count()
+}
+
+fn is_emoji_presentation(character: char) -> bool {
+    is_modifier(character)
+        || (character.width() == Some(2)
+            && is_pictographic(character)
+            && !TEXT_STYLE_WIDE.contains(&character))
+}
+
+fn starts_with_emoji(characters: &[char]) -> bool {
+    match characters {
+        [first, ..] if is_regional_indicator(*first) || is_emoji_presentation(*first) => true,
+        [first, VS16, ..] => {
+            TEXT_STYLE_WIDE.contains(first)
+                || (first.width() == Some(1) && format!("{first}{VS16}").width() == 2)
+        }
+        [first, second, ..] => is_modifier(*second) && is_modifier_base(*first),
+        _ => false,
     }
+}
+
+fn zwj_sequence_end(characters: &[char]) -> Option<usize> {
+    characters
+        .windows(2)
+        .position(|pair| pair[0] == ZWJ && is_pictographic(pair[1]))
+        .map(|at| at + 2)
+}
+
+fn cluster_width(characters: &[char]) -> usize {
+    let marks = characters
+        .iter()
+        .take_while(|character| is_prepended_mark(**character))
+        .count();
+    if marks > 0 {
+        let rest = &characters[marks..];
+        let rest_width = cluster_width(rest);
+        let visible = &rest[rest
+            .iter()
+            .position(|character| code_point_width(*character) > 0)
+            .unwrap_or(rest.len())..];
+        let wide = rest_width >= 2
+            && (code_point_width(visible[0]) == 2
+                || starts_with_emoji(visible)
+                || zwj_sequence_end(visible).is_some());
+        return if wide { rest_width } else { marks + rest_width };
+    }
+    let Some(start) = characters
+        .iter()
+        .position(|character| code_point_width(*character) > 0)
+    else {
+        return 0;
+    };
+    let visible = &characters[start..];
+    let first = characters[0];
+    if is_hangul(first) {
+        let width = first.width().unwrap_or(0).max(1);
+        return width + stray_modifiers(characters, 1) * 2;
+    }
+    if let [first, VS15, ..] = visible
+        && u32::from(*first) < 0x10000
+        && is_emoji_presentation(*first)
+    {
+        return 1;
+    }
+    if starts_with_emoji(visible) {
+        return 2 + stray_modifiers(visible, 1) * 2;
+    }
+    if let Some(end) = zwj_sequence_end(visible) {
+        return 2 + stray_modifiers(visible, end) * 2;
+    }
+    visible
+        .iter()
+        .take_while(|character| **character != ZWJ)
+        .map(|character| code_point_width(*character))
+        .sum()
 }
 
 fn grapheme_width(grapheme: &str) -> usize {
-    let mut characters = grapheme.chars();
-    let Some(first) = characters.next() else {
-        return 0;
-    };
-    if grapheme
-        .chars()
-        .all(|character| character.width().is_none())
-    {
-        return 0;
-    }
-    if characters.next().is_none() {
-        if let Some(width) = string_width_difference(first) {
-            return width;
-        }
-    } else if let Some(width) = hangul_width(first) {
-        return width;
-    }
-    if ('\u{1f1e6}'..='\u{1f1ff}').contains(&first) {
-        return 2;
-    }
-    grapheme.chars().fold(grapheme.width(), |width, character| {
-        string_width_difference(character).map_or(width, |wanted| {
-            (width + wanted).saturating_sub(character.width().unwrap_or(0))
-        })
-    })
+    cluster_width(&grapheme.chars().collect::<Vec<_>>())
+}
+
+fn is_kirat_rai_vowel(character: char) -> bool {
+    ('\u{16d63}'..='\u{16d6a}').contains(&character)
 }
 
 pub fn text_width(text: &str) -> usize {
-    strip_ansi(text).graphemes(true).map(grapheme_width).sum()
+    let mut previous = None;
+    let text: String = strip_ansi(text)
+        .chars()
+        .filter(|character| {
+            let run = is_kirat_rai_vowel(*character) && previous.is_some_and(is_kirat_rai_vowel);
+            previous = Some(*character);
+            !run
+        })
+        .collect();
+    text.graphemes(true).map(grapheme_width).sum()
 }
 
 pub fn graphemes(text: &str) -> Vec<&str> {
