@@ -1,6 +1,7 @@
 use crate::entropy;
+use crate::jsnum::js_number;
 use crate::nodecompat::normalize_path;
-use crate::session::journal::{iso_time, js_number, now_ms};
+use crate::session::journal::{iso_time, now_ms};
 use crate::sys::{self, LocalTime};
 use serde_json::{Map, Value};
 use std::fs;
