@@ -42,6 +42,7 @@ test.each([400, 422])("a %i after a good model call restores the last good messa
   expect(text(third[0].content)).toBe("go");
   expect(text(third[1].content)).toBe(rejectedNote(status));
   const types = x.journal.map((e) => e.type);
+  expect(lines(x.r.stderr)).toContain("the provider rejected the request; restored the last good transcript");
   expect(x.journal.find((e) => e.type === "revert")).toMatchObject({ reason: "rejected_input" });
   expect(types.indexOf("error")).toBeLessThan(types.indexOf("revert"));
   expect(x.invariant).toBe(false);
