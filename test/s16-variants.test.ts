@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSyn
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { Step } from "./fake-server";
-import { createHarness } from "./harness";
+import { createHarness, leftover } from "./harness";
 
 const harnesses: { cleanup(): Promise<void>; home: string }[] = [];
 
@@ -58,7 +58,7 @@ test("SIGINT during a sleep tool call exits 130, journals end aborted and leaves
   const r = await run;
   expect(r.status).toBe(130);
   await waitFor(() => spawnSync("pgrep", ["-f", h.marker]).status === 1);
-  expect(spawnSync("pgrep", ["-g", String(run.pid)]).status).toBe(1);
+  expect(leftover(String(run.pid), "-g")).toBe(false);
   expect(journal(h).at(-1)).toMatchObject({ type: "end", reason: "aborted" });
 }, 30000);
 

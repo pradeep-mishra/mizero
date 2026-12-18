@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, expect, test } from "vitest";
 import type { Step } from "./fake-server";
-import { createHarness } from "./harness";
+import { createHarness, leftover } from "./harness";
 
 const harnesses: { cleanup(): Promise<void> }[] = [];
 
@@ -42,7 +42,7 @@ test.each([
   expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(0);
   spawnSync("pkill", ["-f", h.marker]);
   for (let i = 0; i < 40 && spawnSync("pgrep", ["-f", h.marker]).status === 0; i++) await new Promise((res) => setTimeout(res, 50));
-  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+  expect(leftover(h.marker)).toBe(false);
 }, 20000);
 
 test.each([

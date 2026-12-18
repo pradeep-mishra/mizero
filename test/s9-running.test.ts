@@ -1,10 +1,9 @@
-import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import stringWidth from "string-width";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Step } from "./fake-server";
-import { createHarness } from "./harness";
+import { createHarness, leftover } from "./harness";
 import { drive } from "./pty";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
@@ -34,9 +33,9 @@ let plainRun: Awaited<ReturnType<typeof go>>;
 let longRun: Awaited<ReturnType<typeof go>>;
 let resized: Awaited<ReturnType<typeof go>>;
 let partial: Awaited<ReturnType<typeof go>>;
-let partialLeft: number | null = null;
+let partialLeft: boolean | null = null;
 let aborted: Awaited<ReturnType<typeof go>>;
-let leftover: number | null = null;
+let markerLeft: boolean | null = null;
 
 beforeAll(async () => {
   const during = [{ until: "running sleep" }, { after: 200 }, { until: "zzend", after: 300 }];
@@ -48,7 +47,7 @@ beforeAll(async () => {
   const steps5 = [...start, { until: "running sleep 5" }, { after: 400, send: "\x1b" }, { after: 1200 }, ...finish];
   const r5 = await drive(h5, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols: 100, rows: 46, timeoutMs: 30000, steps: steps5 });
   partial = { h: h5, r: r5, steps: steps5 };
-  partialLeft = spawnSync("pgrep", ["-f", "sleep 5." + id]).status;
+  partialLeft = leftover("sleep 5." + id);
   const slow: Step = {};
   const h = await createHarness([slow, { text: "zzend" }]);
   hs.push(h);
@@ -56,7 +55,7 @@ beforeAll(async () => {
   const steps = [...start, { until: "running sleep" }, { after: 400, send: "\x1b" }, { after: 1200 }, ...finish];
   const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols: 100, rows: 46, timeoutMs: 30000, steps });
   aborted = { h, r, steps };
-  leftover = spawnSync("pgrep", ["-f", h.marker]).status;
+  markerLeft = leftover(h.marker);
 }, 120000);
 
 afterAll(async () => {
@@ -186,7 +185,7 @@ test("path 4: when the run ends the running row becomes the summary and no spinn
   expect(ls.filter((l) => /^  (Read|Ran|Searched) /.test(l))).toEqual(["  Ran 1 shell command"]);
   expect(ls.some((l) => l.includes("running"))).toBe(false);
   expect(spinners(ls)).toBe(0);
-  expect(spawnSync("pgrep", ["-f", `sleep 1.${id}`]).status).toBe(1);
+  expect(leftover(`sleep 1.${id}`)).toBe(false);
 });
 
 test("path 8: Esc mid-run commits the summary of the calls so far, then the stopped line, then idle, and nothing is left running", () => {
@@ -201,7 +200,7 @@ test("path 8: Esc mid-run commits the summary of the calls so far, then the stop
   expect(/^─+$/.test(ls[n - 4]!) && ls[n - 3] === "❯" && /^─+$/.test(ls[n - 2]!) && !ls[n - 1]!.includes("esc to stop")).toBe(true);
   expect(ls.some((l) => l.includes("running"))).toBe(false);
   expect(spinners(ls)).toBe(0);
-  expect(leftover).toBe(1);
+  expect(markerLeft).toBe(false);
 });
 
 test("path 8: Esc during the first of three calls counts only the call that started: '  Ran 1 shell command', then the stopped line", () => {
@@ -212,5 +211,5 @@ test("path 8: Esc during the first of three calls counts only the call that star
   const line = ls.indexOf(stopped);
   expect(line).toBeGreaterThan(summary);
   expect(line - summary).toBeLessThanOrEqual(2);
-  expect(partialLeft).toBe(1);
+  expect(partialLeft).toBe(false);
 });

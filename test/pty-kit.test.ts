@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
 import { afterEach, expect, test } from "vitest";
-import { createHarness } from "./harness";
+import { createHarness, leftover } from "./harness";
 import { drive, frames, reverseCells, screen } from "./pty";
 
 const harnesses: { cleanup(): Promise<void> }[] = [];
@@ -107,7 +106,7 @@ test("drive ends at timeoutMs and kills the child when the awaited text never ap
   expect(r.timedOut).toBe(false);
   expect(r.marks).toEqual([]);
   expect(r.exit).not.toBe(0);
-  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+  expect(leftover(h.marker)).toBe(false);
 }, 10000);
 
 const filled = "a\r\nb\r\nc\r\nd\r\ne\x1b[3A";

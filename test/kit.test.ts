@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { Step } from "./fake-server";
+import { leftover } from "./harness";
 
 const servers: { close(): Promise<void> }[] = [];
 const harnesses: { cleanup(): Promise<void> }[] = [];
@@ -236,7 +237,7 @@ test("harness catches a leftover marker process and cleanup kills it", async () 
   await sh(h, `${h.marker} >/dev/null 2>&1 &`);
   await expect(h.verify()).rejects.toThrow(/leftover/);
   await h.cleanup().catch(() => {});
-  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+  expect(leftover(h.marker)).toBe(false);
 });
 
 test("harness removes $R after saving evidence", async () => {
@@ -312,6 +313,40 @@ test.each([
   });
 });
 
+const fakePgrep = (body: string) => {
+  const bin = mkdtempSync(join(tmpdir(), "kit-bin-"));
+  dirs.push(bin);
+  writeFileSync(join(bin, "pgrep"), `#!/bin/sh\necho call >> "$0.calls"\n${body}\n`, { mode: 0o755 });
+  return { bin, calls: () => readFileSync(join(bin, "pgrep.calls"), "utf8").split("\n").filter((l) => l).length };
+};
+
+test("harness leftover check passes when pgrep exits 3 once and then 1", async () => {
+  const h = await harness();
+  const pgrep = fakePgrep('[ -e "$0.seen" ] && exit 1\n: > "$0.seen"\nexit 3');
+  await withEnv({ PATH: pgrep.bin }, async () => {
+    await expect(h.verify()).resolves.toBeUndefined();
+  });
+  expect(pgrep.calls()).toBe(2);
+});
+
+test("harness leftover check fails after 5 tries when pgrep always exits 3, naming status and stderr", async () => {
+  const h = await harness();
+  const pgrep = fakePgrep('echo "pgrep: Cannot get process list" >&2\nexit 3');
+  await withEnv({ PATH: pgrep.bin }, async () => {
+    await expect(h.verify()).rejects.toThrow(/leftover check failed: pgrep status 3 signal null error null stderr "pgrep: Cannot get process list\\n"/);
+  });
+  expect(pgrep.calls()).toBe(5);
+});
+
+test("harness leftover check names the error code when pgrep is missing", async () => {
+  const h = await harness();
+  const bin = mkdtempSync(join(tmpdir(), "kit-bin-"));
+  dirs.push(bin);
+  await withEnv({ PATH: bin }, async () => {
+    await expect(h.verify()).rejects.toThrow(/leftover check failed: pgrep status null signal null error ENOENT/);
+  });
+});
+
 test("harness fails verify after a run killed by the timeout", async () => {
   const h = await harness();
   const r = await h.run(["-c", "sleep 5"], { bin: "/bin/sh", timeoutMs: 200 });
@@ -324,7 +359,7 @@ test("harness timeout kills the whole process group and run returns promptly", a
   const t0 = Date.now();
   await h.run(["-c", `${h.marker} & ${h.marker}`], { bin: "/bin/sh", timeoutMs: 300 });
   expect(Date.now() - t0).toBeLessThan(3000);
-  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+  expect(leftover(h.marker)).toBe(false);
 }, 15000);
 
 test("harness child env has no MIZERO_* but the canary, and no colour variables", async () => {
@@ -400,7 +435,7 @@ test("harness default limit kills a hung run before vitest's own timeout", async
   const r = await h.run(["-c", h.marker], { bin: "/bin/sh" });
   expect(Date.now() - t0).toBeLessThan(5000);
   expect(r.timedOut).toBe(true);
-  expect(spawnSync("pgrep", ["-f", h.marker]).status).toBe(1);
+  expect(leftover(h.marker)).toBe(false);
   await expect(h.verify()).rejects.toThrow(/hung/);
 });
 

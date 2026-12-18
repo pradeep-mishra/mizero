@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { leftover } from "./harness";
 
 const { capped } = vi.hoisted(() => ({
   capped: (real: any, sizeOf: (p: any) => number) => (p: any, o?: any) => {
@@ -72,7 +73,7 @@ async function run(dir: string, args: string, turn = 1, call = 1, extra: { cwd?:
   expect(typeof r.content).toBe("string");
   expect(r.content.includes(CANARY)).toBe(false);
   for (const f of files(home)) expect(readFileSync(f).includes(CANARY)).toBe(false);
-  expect(spawnSync("pgrep", ["-f", marker]).status).toBe(1);
+  expect(leftover(marker)).toBe(false);
   return r;
 }
 

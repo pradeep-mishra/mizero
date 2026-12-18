@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, readFileSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { createHarness } from "./harness";
@@ -12,6 +12,18 @@ afterEach(async () => {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+async function openWhenReaderWaits(fifo: string) {
+  const end = Date.now() + 10000;
+  for (;;) {
+    try {
+      return openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENXIO" || Date.now() > end) throw e;
+      await sleep(20);
+    }
+  }
+}
+
 async function duringSetup(signal: "SIGINT" | "SIGTERM", json: boolean, config: "valid" | "invalid") {
   const h = await createHarness([{ text: "late answer" }]);
   harnesses.push(h);
@@ -19,11 +31,10 @@ async function duringSetup(signal: "SIGINT" | "SIGTERM", json: boolean, config: 
   rmSync(file);
   spawnSync("mkfifo", [file]);
   const run = h.run(["-p", "go", ...(json ? ["--json"] : [])], { timeoutMs: 15000 });
-  await sleep(700);
+  const fd = await openWhenReaderWaits(file);
   run.kill(signal);
   await sleep(300);
   const text = config === "valid" ? JSON.stringify({ baseURL: h.server.url, apiKey: h.canary, cacheControl: false }) : "{bad";
-  const fd = openSync(file, "r+");
   writeSync(fd, text);
   closeSync(fd);
   const r = await run;
@@ -32,6 +43,7 @@ async function duringSetup(signal: "SIGINT" | "SIGTERM", json: boolean, config: 
   const journal = ids.length ? readFileSync(join(root, ids[0], "journal.jsonl"), "utf8").split("\n").filter((l) => l).map((l) => JSON.parse(l)) : [];
   return {
     stdout: r.stdout,
+    stderr: r.stderr,
     status: r.status,
     requests: h.server.requests.length,
     journal: journal.map((e) => (e.type === "end" ? `end:${e.reason}` : e.type)),
@@ -51,6 +63,7 @@ test.each([
   const result = await duringSetup(signal, json, config);
   expect(result).toEqual({
     stdout: json ? '{"type":"error","kind":"aborted","message":"aborted"}\n' : "",
+    stderr: "",
     status: signal === "SIGINT" ? 130 : 143,
     requests: 0,
     journal: config === "valid" ? ["start", "end:aborted"] : [],

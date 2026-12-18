@@ -15,6 +15,7 @@ export type Case = {
 
 const bash = (id: string, command: string): Step => ({ toolCalls: [{ id, name: "bash", arguments: JSON.stringify({ command, description: "Run a shell command" }) }] });
 const failure = (status: number, retryAfter?: string): Step => ({ status, headers: retryAfter === undefined ? undefined : { "retry-after": retryAfter }, body: '{"error":{"message":"server error"}}' });
+const rejected = (status: number): Step => ({ status, body: '{"error":{"message":"invalid message"}}' });
 const fiveTimes = (step: () => Step) => Array.from({ length: 5 }, step);
 const pieces = ["a\n", "b\n", "c\n", "d\n", "e\n"];
 const slow: Step = { text: "late answer", delayMs: 10000 };
@@ -50,5 +51,7 @@ export const cases: Case[] = [
   { name: "closed stdout: --json into head -c 1", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
   { name: "closed stdout: --json 401 into head -c 1", steps: [{ status: 401, body: '{"error":{"message":"No auth credentials found","code":401}}' }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
   { name: "closed stdout: --json always 500 into head -c 1", steps: fiveTimes(() => failure(500, "1")), args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
+  { name: "400 after a tool call restores the last good transcript", steps: [bash("call_ls", "ls | wc -l"), rejected(400), { text: "Recovered fine." }], args: prompt },
+  { name: "422 after a tool call restores the last good transcript as --json", steps: [bash("call_ls", "ls | wc -l"), rejected(422), { text: "Recovered fine." }], args: [...prompt, "--json"] },
   { name: "stream split mid-line", steps: [{ text: "Split reply across chunks.", split: Array.from({ length: 80 }, (_, i) => (i + 1) * 3) }], args: prompt },
 ];

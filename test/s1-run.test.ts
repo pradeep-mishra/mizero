@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { Step } from "./fake-server";
-import { createHarness } from "./harness";
+import { createHarness, leftover } from "./harness";
 
 const harnesses: { cleanup(): Promise<void> }[] = [];
 
@@ -80,7 +80,7 @@ test("path 7: SIGINT during a slow reply exits 130 with no leftover process", as
   const r = await run;
   expect(r.status).toBe(130);
   expect(r.timedOut).toBe(false);
-  expect(spawnSync("pgrep", ["-g", String(run.pid)]).status).toBe(1);
+  expect(leftover(String(run.pid), "-g")).toBe(false);
 }, 20000);
 
 test("path 7: SIGINT while a bash call runs exits 130 and kills the command", async () => {
@@ -128,7 +128,7 @@ test("path 7: SIGTERM while a bash call runs kills the command and mizero exits"
   expect(r.timedOut).toBe(false);
   expect(r.status === 143 || r.signal === "SIGTERM").toBe(true);
   await waitFor(() => spawnSync("pgrep", ["-f", h.marker]).status === 1);
-  expect(spawnSync("pgrep", ["-g", String(run.pid)]).status).toBe(1);
+  expect(leftover(String(run.pid), "-g")).toBe(false);
 }, 20000);
 
 test("path 7: --json stopped by SIGINT during a slow reply exits 130 ending with an error event", async () => {

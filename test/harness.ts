@@ -13,6 +13,19 @@ const files = (dir: string): string[] =>
     return e.isDirectory() ? files(p) : e.isFile() ? [p] : [];
   });
 
+const pauseMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export function leftover(pattern: string, flag = "-f"): boolean {
+  let last = spawnSync("pgrep", [flag, pattern], { encoding: "utf8", timeout: 5000 });
+  for (let attempt = 1; attempt < 5 && last.status !== 0 && last.status !== 1; attempt++) {
+    pauseMs(100);
+    last = spawnSync("pgrep", [flag, pattern], { encoding: "utf8", timeout: 5000 });
+  }
+  if (last.status === 0 || last.status === 1) return last.status === 0;
+  const code = (last.error as NodeJS.ErrnoException | undefined)?.code ?? null;
+  throw new Error(`leftover check failed: pgrep status ${last.status} signal ${last.signal} error ${code} stderr ${JSON.stringify(last.stderr ?? "")}`);
+}
+
 export async function createHarness(script: Step[] = []) {
   const root = mkdtempSync(join(tmpdir(), "mizero-kit-"));
   const home = join(root, "home");
@@ -78,9 +91,11 @@ export async function createHarness(script: Step[] = []) {
     if (runs.some((r) => r.timedOut)) problems.push("a run hung past its timeout");
     if (server.requests.some((r) => r.extra)) problems.push("a request arrived after the script ran out");
     if (server.requests.some((r) => r.invariant)) problems.push("invariant: server answered a pairing violation");
-    const p = spawnSync("pgrep", ["-f", marker]).status;
-    if (p === 0) problems.push("leftover process matching marker");
-    else if (p !== 1) problems.push("leftover check failed: pgrep did not report none");
+    try {
+      if (leftover(marker)) problems.push("leftover process matching marker");
+    } catch (e) {
+      problems.push((e as Error).message);
+    }
     if (problems.length) throw new Error(problems.join("; "));
   };
 
