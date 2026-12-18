@@ -49,6 +49,6 @@ export const cases: Case[] = [
   { name: "closed stdout: plain into head -c 1", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go"], reader: "head -c 1 >/dev/null" },
   { name: "closed stdout: --json into head -c 1", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
   { name: "closed stdout: --json 401 into head -c 1", steps: [{ status: 401, body: '{"error":{"message":"No auth credentials found","code":401}}' }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
-  { name: "closed stdout: --json always 500 into head -c 1", steps: fiveTimes(() => failure(500, "0")), args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
+  { name: "closed stdout: --json always 500 into head -c 1", steps: fiveTimes(() => failure(500, "1")), args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
   { name: "stream split mid-line", steps: [{ text: "Split reply across chunks.", split: Array.from({ length: 80 }, (_, i) => (i + 1) * 3) }], args: prompt },
 ];

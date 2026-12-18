@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -79,6 +80,21 @@ if (rust) {
   const ignored = results.reduce((sum, m) => sum + Number(m[3]), 0);
   if (cargoTest.status !== 0 || cargoCount === 0 || ignored > 0) {
     console.log(`cargo test: failed (exit ${cargoTest.status}, ${cargoCount} passed, ${ignored} ignored)`);
+    failed = true;
+  }
+}
+
+if (rust && !env.MIZERO_TS_BIN) {
+  const goldenDir = env.GOLDEN_TS_DIR || join(tmpdir(), "mizero-golden-eb77c45");
+  mkdirSync(goldenDir, { recursive: true });
+  const golden = spawnSync("node", [join(repo, "test", "golden", "build-ts.mjs")], {
+    cwd: repo,
+    encoding: "utf8",
+    env: { ...env, GOLDEN_TS_DIR: goldenDir },
+  });
+  if (golden.status === 0) env.MIZERO_TS_BIN = golden.stdout.trim().split("\n").pop();
+  else {
+    console.log(golden.status === 2 ? "golden: registry unreachable" : `golden: build-ts.mjs exited ${golden.status}: ${golden.stderr}`);
     failed = true;
   }
 }
