@@ -1,0 +1,13 @@
+[package]
+name = "mizero"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls"] }
+unicode-segmentation = "=1.14.0"
+unicode-width = "=0.2.3"
+
+[profile.release]
+strip = true
