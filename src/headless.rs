@@ -13,17 +13,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const ABORTED_BASE: i32 = 128;
-static STDOUT_CLOSED: AtomicBool = AtomicBool::new(false);
-const CLOSED_PIPE_EXIT: i32 = 141;
+const SIGPIPE: i32 = 13;
 
-fn print_event(event: &AgentEvent, json: bool) {
+fn print_event(event: &AgentEvent, json: bool) -> bool {
     if json {
-        if let Err(error) = writeln!(std::io::stdout(), "{}", event.to_json())
-            && error.kind() == std::io::ErrorKind::BrokenPipe
-        {
-            STDOUT_CLOSED.store(true, Ordering::SeqCst);
-        }
-        return;
+        return writeln!(std::io::stdout(), "{}", event.to_json())
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::BrokenPipe);
     }
     match event {
         AgentEvent::ToolStart { command, .. } => {
@@ -44,6 +39,7 @@ fn print_event(event: &AgentEvent, json: bool) {
         }
         _ => {}
     }
+    false
 }
 
 fn setup(model: Option<String>) -> Result<Session, String> {
@@ -128,22 +124,12 @@ fn report_failure(
 }
 
 pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
-    let code = run_prompt(prompt, json, model);
-    if json && STDOUT_CLOSED.load(Ordering::SeqCst) {
-        CLOSED_PIPE_EXIT
-    } else {
-        code
-    }
-}
-
-fn run_prompt(prompt: &str, json: bool, model: Option<String>) -> i32 {
     let session = match setup(model) {
         Ok(session) => session,
         Err(message) => {
             return report_failure(None, "fatal", None, &message, message.clone(), json);
         }
     };
-    let emit = |event: AgentEvent| print_event(&event, json);
     let abort = Arc::new(AtomicBool::new(false));
     let signal = match sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort)) {
         Ok(signal) => signal,
@@ -152,7 +138,13 @@ fn run_prompt(prompt: &str, json: bool, model: Option<String>) -> i32 {
             return report_failure(None, "fatal", None, &message, message.clone(), json);
         }
     };
-    let (session, outcome) = submit(session, prompt, &emit, abort, None);
+    let emit = |event: AgentEvent| {
+        if print_event(&event, json) {
+            signal.store(SIGPIPE, Ordering::SeqCst);
+            abort.store(true, Ordering::SeqCst);
+        }
+    };
+    let (session, outcome) = submit(session, prompt, &emit, Arc::clone(&abort), None);
     match outcome {
         Ok(reply) => {
             journal(&session.dir, "end", json!({ "reason": "done" }));
