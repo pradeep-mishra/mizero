@@ -18,6 +18,7 @@ const orphanRun = fileURLToPath(new URL("./orphan_run.py", import.meta.url));
 const plans = {
   exit: { steps: [{ ...ready, termios: true }, { send: "/exit" }, { after: 300, send: "\r" }] },
   ctrlC: { steps: [{ ...ready, send: "\x03" }] },
+  sigint: { steps: [{ ...ready, signal: constants.signals.SIGINT }] },
   sigterm: { steps: [{ ...ready, signal: constants.signals.SIGTERM }] },
   sighup: { steps: [{ ...ready, signal: constants.signals.SIGHUP }] },
   stdinEnd: { extra: "stdin" as const, steps: [{ ...ready, closeExtra: true }] },
@@ -93,6 +94,14 @@ test("after each of those exits the last bytes show the cursor and reset modifyO
     const r = runs[name];
     expect([name, lastBytes(r).includes("\x1b[?25h"), lastBytes(r).includes("\x1b[>4;0m"), screen(r.stdout, cols, rows).cursorVisible]).toEqual([name, true, true, true]);
   }
+});
+
+test("SIGINT from outside exits 130 with ECHO and ICANON back on, the cursor shown, modifyOtherKeys reset and the journal ending aborted", () => {
+  const r = runs.sigint;
+  expect(restored(r)).toEqual({ exit: 130, icanon: true, echo: true });
+  expect([lastBytes(r).includes("\x1b[?25h"), lastBytes(r).includes("\x1b[>4;0m"), screen(r.stdout, cols, rows).cursorVisible]).toEqual([true, true, true]);
+  expect(r.stdout).not.toContain("error:");
+  expect(journals.sigint.at(-1)).toMatchObject({ type: "end", reason: "aborted" });
 });
 
 test("a stdout write error after the window's output side closed (EIO) exits 129 with the terminal back in cooked mode", () => {

@@ -21,6 +21,9 @@ const plans = {
   twelveLines: { cols: 100, rows: 46, steps: [ready, ...typed.flatMap((text, i) => [{ send: text }, ...(i < 11 ? [{ after: 80, send: "\x1b\r" }] : [])]), { after: 600 }, { send: "\x03" }, ...exit] },
   narrow: { cols: 40, rows: 12, steps: [ready, ...exit] },
   fiveRows: { cols: 40, rows: 5, steps: [ready, ...exit] },
+  splitChar: { cols: 40, rows: 12, steps: [ready, { sendHex: "e4b8" }, { after: 500, sendHex: "ad" }, { after: 600, send: "\x03" }, ...exit] },
+  escSplitChar: { cols: 40, rows: 12, steps: [ready, { sendHex: "1be4b8" }, { after: 150, sendHex: "ad" }, { after: 600, send: "\x03" }, ...exit] },
+  escSplitLate: { cols: 40, rows: 12, steps: [ready, { sendHex: "1be4b8" }, { after: 400, sendHex: "ad" }, { after: 600, send: "\x03" }, ...exit] },
 };
 type Name = keyof typeof plans;
 const names = Object.keys(plans) as Name[];
@@ -118,4 +121,22 @@ test("no recording uses the alternate screen or a mouse mode, and each sets modi
     for (const mode of ["?1049h", "?1000h", "?1002h", "?1003h", "?1006h"]) expect([name, out.includes(`\x1b[${mode}`)]).toEqual([name, false]);
     expect([name, out.split("\x1b[>4;1m").length - 1, out.indexOf("\x1b[>4;1m") < out.indexOf("❯"), out.split("\x1b[>4;0m").length - 1]).toEqual([name, 1, true, 1]);
   }
+});
+
+test("a character whose UTF-8 bytes arrive 500 ms apart (e4 b8, then ad) is typed whole: ❯ 中 with the cursor at column 4", () => {
+  const v = before("splitChar", 3);
+  expect(v.lines.slice(-4)).toEqual(strip(40, "0/400k · anthropic/claude-opus-5.5").map((line) => (line === "❯" ? "❯ 中" : line)));
+  expect(v.cursor).toEqual({ row: 9, col: 4 });
+});
+
+test("a lone Esc followed by the first two bytes of a character, then the last byte 150 ms later, types the character whole: ❯ 中 with the cursor at column 4", () => {
+  const v = before("escSplitChar", 3);
+  expect(v.lines.slice(-4)).toEqual(strip(40, "0/400k · anthropic/claude-opus-5.5").map((line) => (line === "❯" ? "❯ 中" : line)));
+  expect(v.cursor).toEqual({ row: 9, col: 4 });
+});
+
+test("when the Esc timer fires while the first two bytes of a character are held, those bytes are kept: the last byte 400 ms later types ❯ 中 with the cursor at column 4", () => {
+  const v = before("escSplitLate", 3);
+  expect(v.lines.slice(-4)).toEqual(strip(40, "0/400k · anthropic/claude-opus-5.5").map((line) => (line === "❯" ? "❯ 中" : line)));
+  expect(v.cursor).toEqual({ row: 9, col: 4 });
 });

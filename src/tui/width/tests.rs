@@ -22,6 +22,9 @@ fn the_corpus_covers_every_captured_group() {
         "controls",
         "escapes",
         "invisible",
+        "indic",
+        "hangul",
+        "arabic",
         "mixed",
     ] {
         assert!(
@@ -29,7 +32,7 @@ fn the_corpus_covers_every_captured_group() {
             "group {group}"
         );
     }
-    assert!(cases.len() >= 80);
+    assert!(cases.len() >= 120);
 }
 
 #[test]
@@ -74,4 +77,33 @@ fn graphemes_equal_the_intl_segmenter_split_for_every_corpus_text() {
             .collect();
         assert_eq!(graphemes(text), expected, "{} {text:?}", case["group"]);
     }
+}
+
+#[test]
+fn text_width_equals_string_width_for_every_single_code_point() {
+    let golden: Value = serde_json::from_str(WIDTH).unwrap();
+    let runs = golden["sweep"].as_array().unwrap();
+    assert!(runs.len() > 100);
+    let mut differ = Vec::new();
+    for (i, run) in runs.iter().enumerate() {
+        let start = run[0].as_u64().unwrap() as u32;
+        let width = run[1].as_u64().unwrap() as usize;
+        let end = runs
+            .get(i + 1)
+            .map_or(0x110000, |next| next[0].as_u64().unwrap() as u32);
+        for code in start..end {
+            if let Some(c) = char::from_u32(code) {
+                let got = text_width(&c.to_string());
+                if got != width {
+                    differ.push(format!("U+{code:04X} {got} vs {width}"));
+                }
+            }
+        }
+    }
+    assert!(
+        differ.is_empty(),
+        "{} code points differ: {:?}",
+        differ.len(),
+        &differ[..differ.len().min(40)]
+    );
 }

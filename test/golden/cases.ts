@@ -140,7 +140,7 @@ export const fileCases: FileCase[] = [
 
 export type TuiStep = { until?: string; after?: number; send?: string; cols?: number; rows?: number; quiet?: boolean };
 
-export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; before?: string[]; server?: Step[] };
+export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; before?: string[]; server?: Step[]; noKey?: boolean };
 
 const key = { left: "\x1b[D", right: "\x1b[C", up: "\x1b[A", down: "\x1b[B", backspace: "\x7f", delete: "\x1b[3~", shiftLeft: "\x1b[1;2D", shiftRight: "\x1b[1;2C", shiftUp: "\x1b[1;2A", shiftDown: "\x1b[1;2B", altEnter: "\x1b\r", ctrlC: "\x03" };
 const ready: TuiStep = { until: "❯ ", after: 400 };
@@ -189,6 +189,7 @@ export const tuiCases: TuiCase[] = [
     steps: [ready, press("a long line of input that wraps when the window gets narrow, then unwraps again"), look, { after: 200, cols: 40, rows: 12 }, look, { after: 200, cols: 100, rows: 24 }, look, ...leave],
   },
   { name: "--resume at 160 columns", cols: 160, rows: 20, args: ["--resume"], before: ["-p", "first"], server: [{ text: "first answer" }], steps: [{ ...ready, quiet: true }, ...exitNow] },
+  { name: "no API key: a submitted turn shows the error block", cols: 100, rows: 20, noKey: true, steps: [ready, press("hi"), press("\r"), { after: 1500, quiet: true }, ...exitNow] },
   { name: "--resume at 40 columns", cols: 40, rows: 12, args: ["--resume"], before: ["-p", "first"], server: [{ text: "first answer" }], steps: [{ ...ready, quiet: true }, ...exitNow] },
 ];
 

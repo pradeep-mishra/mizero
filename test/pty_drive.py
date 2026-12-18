@@ -101,6 +101,8 @@ while time.time() < deadline:
                 out_fd = None if out_fd == extra_fd else out_fd
             if "send" in s:
                 os.write(key_fd, s["send"].encode())
+            if "sendHex" in s:
+                os.write(key_fd, bytes.fromhex(s["sendHex"]))
             if s.get("hangup"):
                 hung_up = True
                 os.close(fd)

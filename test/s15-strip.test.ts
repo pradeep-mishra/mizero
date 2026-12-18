@@ -52,8 +52,9 @@ async function runCase(c: TuiCase, bin: string, side: string) {
   const out = join(base, c.name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, ""), side);
   try {
     if (c.before) await h.run(c.before, { bin, timeoutMs: 20000 });
+    if (c.noKey) writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url, cacheControl: false }));
     const steps = c.steps.map(({ quiet: _, ...s }) => s);
-    const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", bin, ...(c.args ?? [])], cols: c.cols, rows: c.rows, steps, timeoutMs: 30000 });
+    const r = await drive(h, { bin: "env", args: [...(c.noKey ? ["-u", "MIZERO_API_KEY"] : []), "TERM=xterm-256color", bin, ...(c.args ?? [])], cols: c.cols, rows: c.rows, steps, timeoutMs: 30000 });
     const sizes: Size[] = [{ at: 0, cols: c.cols, rows: c.rows }];
     const at = (index: number) => sizes.filter((s, i) => i === 0 || s.at < index).map((s, i) => ({ ...s, at: i ? r.marks[s.at]! : 0 }));
     c.steps.forEach((s, i) => (s.cols || s.rows) && sizes.push({ at: i, cols: s.cols ?? c.cols, rows: s.rows ?? c.rows }));
@@ -95,6 +96,7 @@ describe("the TUI rows at quiet points are the TS rows", () => {
   test.each(tuiCases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const { a, b, verdict } = await both(c, rustBin);
     expect([a.fired, a.exit, a.quiet.length]).toEqual([true, 0, c.steps.filter((s) => s.quiet).length]);
+    if (c.noKey) expect(a.quiet[0].lines).toContain("● error: no API key: set apiKey in ~/.mizero/config.json or MIZERO_API_KEY");
     expect([b.fired, b.exit]).toEqual([true, 0]);
     expect(verdict.equal ? "equal" : verdict.message).toBe("equal");
   }, 120000);
