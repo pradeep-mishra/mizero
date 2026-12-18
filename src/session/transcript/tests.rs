@@ -143,3 +143,45 @@ fn insert_tool_result_places_each_result_as_the_golden_does() {
         assert_eq!(to_values(&list), case["result"], "{}", case["name"]);
     }
 }
+
+const SESSION: &str = include_str!("../../../test/golden/session.json");
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("mizero-transcript-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn the_hash_kept_in_meta_json_is_the_sha256_of_the_written_transcript() {
+    let golden: Value = serde_json::from_str(SESSION).unwrap();
+    let case = &golden["transcript"];
+    let dir = scratch("meta-hash");
+    let path = dir.join("transcript.json");
+    let hash = save_transcript(&path, &messages(&case["messages"])).unwrap();
+    let written = std::fs::read(&path).unwrap();
+    assert_eq!(written, case["text"].as_str().unwrap().as_bytes());
+    assert_eq!(hash, sha256_hex(&written));
+    assert_eq!(hash, case["hash"].as_str().unwrap());
+    let meta = crate::session::store::Meta {
+        id: "20261218-120304-abcd".to_string(),
+        cwd: "<ROOT>/work".to_string(),
+        model: serde_json::json!("anthropic/claude-opus-5.5"),
+        created_at: "2026-12-18T12:03:04.567Z".to_string(),
+        turns: 1,
+        input_tokens: 0.0,
+        output_tokens: 0.0,
+        transcript_hash: hash,
+        tracked_cwd: "<ROOT>/work".to_string(),
+    };
+    crate::session::store::save_meta(&dir, &meta).unwrap();
+    let meta_text = std::fs::read_to_string(dir.join("meta.json")).unwrap();
+    assert_eq!(meta_text, case["metaText"].as_str().unwrap());
+    let stored: Value = serde_json::from_str(&meta_text).unwrap();
+    assert_eq!(
+        stored["transcriptHash"].as_str().unwrap(),
+        sha256_hex(&std::fs::read(&path).unwrap())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
