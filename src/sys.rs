@@ -1,6 +1,9 @@
+use std::ffi::c_void;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 compile_error!("mizero supports macOS and Linux only");
@@ -41,7 +44,58 @@ unsafe extern "C" {
     fn uname(out: *mut Utsname) -> i32;
     fn killpg(process_group: i32, signal: i32) -> i32;
     fn setsid() -> i32;
+    fn signal(number: i32, handler: usize) -> usize;
+    fn pipe(descriptors: *mut i32) -> i32;
+    fn fcntl(descriptor: i32, command: i32, argument: i32) -> i32;
+    fn write(descriptor: i32, buffer: *const c_void, count: usize) -> isize;
+    fn read(descriptor: i32, buffer: *mut c_void, count: usize) -> isize;
     fn localtime_r(seconds: *const i64, out: *mut Tm) -> *mut Tm;
+}
+
+pub const SIGINT: i32 = 2;
+pub const SIGTERM: i32 = 15;
+const F_SETFD: i32 = 2;
+const FD_CLOEXEC: i32 = 1;
+
+static SIGNAL_PIPE_WRITER: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn record_signal(number: i32) {
+    let byte = number as u8;
+    unsafe {
+        write(
+            SIGNAL_PIPE_WRITER.load(Ordering::SeqCst),
+            (&raw const byte).cast(),
+            1,
+        );
+    }
+}
+
+pub fn watch_signals(signals: &[i32], abort: Arc<AtomicBool>) -> io::Result<Arc<AtomicI32>> {
+    let mut descriptors = [0i32; 2];
+    if unsafe { pipe(descriptors.as_mut_ptr()) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    for descriptor in descriptors {
+        unsafe {
+            fcntl(descriptor, F_SETFD, FD_CLOEXEC);
+        }
+    }
+    SIGNAL_PIPE_WRITER.store(descriptors[1], Ordering::SeqCst);
+    let received = Arc::new(AtomicI32::new(0));
+    let reader_received = Arc::clone(&received);
+    std::thread::spawn(move || {
+        let mut byte = 0u8;
+        while unsafe { read(descriptors[0], (&raw mut byte).cast(), 1) } == 1 {
+            reader_received.store(byte as i32, Ordering::SeqCst);
+            abort.store(true, Ordering::SeqCst);
+        }
+    });
+    for number in signals {
+        unsafe {
+            signal(*number, record_signal as extern "C" fn(i32) as usize);
+        }
+    }
+    Ok(received)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

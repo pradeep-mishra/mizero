@@ -5,17 +5,24 @@ use crate::config::{Flags, env_text, home_dir, load_config};
 use crate::llm::providers::chat_completions::ChatCompletions;
 use crate::session::journal::journal;
 use crate::session::store::create_session;
+use crate::sys;
 use serde_json::{Map, Value, json};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-const ABORTED_EXIT: i32 = 130;
+const ABORTED_BASE: i32 = 128;
+static STDOUT_CLOSED: AtomicBool = AtomicBool::new(false);
+const CLOSED_PIPE_EXIT: i32 = 141;
 
 fn print_event(event: &AgentEvent, json: bool) {
     if json {
-        let _ = writeln!(std::io::stdout(), "{}", event.to_json());
+        if let Err(error) = writeln!(std::io::stdout(), "{}", event.to_json())
+            && error.kind() == std::io::ErrorKind::BrokenPipe
+        {
+            STDOUT_CLOSED.store(true, Ordering::SeqCst);
+        }
         return;
     }
     match event {
@@ -121,6 +128,15 @@ fn report_failure(
 }
 
 pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
+    let code = run_prompt(prompt, json, model);
+    if json && STDOUT_CLOSED.load(Ordering::SeqCst) {
+        CLOSED_PIPE_EXIT
+    } else {
+        code
+    }
+}
+
+fn run_prompt(prompt: &str, json: bool, model: Option<String>) -> i32 {
     let session = match setup(model) {
         Ok(session) => session,
         Err(message) => {
@@ -128,13 +144,15 @@ pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
         }
     };
     let emit = |event: AgentEvent| print_event(&event, json);
-    let (session, outcome) = submit(
-        session,
-        prompt,
-        &emit,
-        Arc::new(AtomicBool::new(false)),
-        None,
-    );
+    let abort = Arc::new(AtomicBool::new(false));
+    let signal = match sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort)) {
+        Ok(signal) => signal,
+        Err(error) => {
+            let message = error.to_string();
+            return report_failure(None, "fatal", None, &message, message.clone(), json);
+        }
+    };
+    let (session, outcome) = submit(session, prompt, &emit, abort, None);
     match outcome {
         Ok(reply) => {
             journal(&session.dir, "end", json!({ "reason": "done" }));
@@ -156,7 +174,7 @@ pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
                     true,
                 );
             }
-            ABORTED_EXIT
+            ABORTED_BASE + signal.load(Ordering::SeqCst)
         }
         Err(AgentError::Provider(error)) => {
             let message = error_message(&error);
