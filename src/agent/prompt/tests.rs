@@ -144,3 +144,78 @@ fn an_empty_home_reads_agents_from_the_relative_dot_mizero_folder() {
     assert_eq!(text, root.local(find("plain")["output"].as_str().unwrap()));
     assert!(!text.contains("From the passwd home."));
 }
+
+const DATE: &str = include_str!("../../../test/golden/date.json");
+
+fn command_output(program: &str, args: &[&str]) -> String {
+    let out = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{program}");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn the_date_is_written_in_en_ca_form_as_the_golden() {
+    let golden: Value = serde_json::from_str(DATE).unwrap();
+    let cases = golden["enCA"].as_array().unwrap();
+    assert_eq!(cases.len(), 6);
+    for case in cases {
+        let at = &case["localTime"];
+        let number = |key: &str| at[key].as_u64().unwrap();
+        let local = crate::sys::LocalTime {
+            year: number("year") as i32,
+            month: number("month") as u32,
+            day: number("day") as u32,
+            hour: number("hour") as u32,
+            minute: number("minute") as u32,
+            second: number("second") as u32,
+        };
+        assert_eq!(local_date(&local), case["text"].as_str().unwrap());
+    }
+}
+
+#[test]
+fn todays_date_comes_from_the_local_clock() {
+    let before = command_output("date", &["+%Y-%m-%d"]);
+    let today = local_date(&crate::sys::local_time(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64,
+    ));
+    let after = command_output("date", &["+%Y-%m-%d"]);
+    assert!(
+        today == before || today == after,
+        "{today} {before} {after}"
+    );
+}
+
+#[test]
+fn the_release_comes_from_the_kernel_as_uname_prints_it() {
+    assert_eq!(crate::sys::os_release(), command_output("uname", &["-r"]));
+    let platform = platform_name(std::env::consts::OS);
+    let expected = command_output("uname", &["-s"]).to_lowercase();
+    assert_eq!(platform, expected);
+}
+
+#[test]
+fn the_golden_prompt_is_at_most_500_tokens_by_utf16_chars_over_four() {
+    let golden = golden();
+    let plain = golden["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "plain")
+        .unwrap();
+    let root = Root::new("size");
+    place_files(&root, plain);
+    let text = system_prompt(&inputs(&root, plain));
+    let expected = root.local(plain["output"].as_str().unwrap());
+    assert_eq!(text, expected);
+    let units = text.encode_utf16().count();
+    assert_eq!(units, expected.encode_utf16().count());
+    assert!(units.div_ceil(4) <= 500, "{} tokens", units.div_ceil(4));
+    assert!(units.div_ceil(4) >= 300, "{} tokens", units.div_ceil(4));
+}

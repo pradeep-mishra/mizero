@@ -1,0 +1,70 @@
+{
+  "enCA": [
+    {
+      "localTime": {
+        "year": 2026,
+        "month": 12,
+        "day": 18,
+        "hour": 12,
+        "minute": 0,
+        "second": 0
+      },
+      "text": "2026-12-18"
+    },
+    {
+      "localTime": {
+        "year": 2026,
+        "month": 1,
+        "day": 5,
+        "hour": 6,
+        "minute": 7,
+        "second": 8
+      },
+      "text": "2026-01-05"
+    },
+    {
+      "localTime": {
+        "year": 2027,
+        "month": 9,
+        "day": 9,
+        "hour": 0,
+        "minute": 0,
+        "second": 0
+      },
+      "text": "2027-09-09"
+    },
+    {
+      "localTime": {
+        "year": 2030,
+        "month": 10,
+        "day": 1,
+        "hour": 23,
+        "minute": 59,
+        "second": 59
+      },
+      "text": "2030-10-01"
+    },
+    {
+      "localTime": {
+        "year": 2026,
+        "month": 12,
+        "day": 31,
+        "hour": 23,
+        "minute": 59,
+        "second": 59
+      },
+      "text": "2026-12-31"
+    },
+    {
+      "localTime": {
+        "year": 2028,
+        "month": 2,
+        "day": 29,
+        "hour": 9,
+        "minute": 30,
+        "second": 0
+      },
+      "text": "2028-02-29"
+    }
+  ]
+}
