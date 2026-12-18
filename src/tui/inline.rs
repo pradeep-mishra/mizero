@@ -1,11 +1,11 @@
 use std::sync::OnceLock;
 
-use characters::{is_punctuation_or_symbol, is_space};
+use characters::{is_letter_or_number, is_punctuation_or_symbol, is_space};
 use regex::Regex;
 
-mod characters;
+pub mod characters;
 mod patterns;
-mod regex;
+pub mod regex;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +27,7 @@ pub enum Kind {
 pub struct Token {
     pub kind: Kind,
     pub text: String,
+    pub raw: String,
     pub href: Option<String>,
     pub tokens: Vec<Token>,
 }
@@ -36,18 +37,25 @@ impl Token {
         Token {
             kind,
             text,
+            raw: String::new(),
             href: None,
             tokens: Vec::new(),
         }
     }
 
-    fn container(kind: Kind, href: Option<String>, tokens: Vec<Token>) -> Token {
+    fn container(kind: Kind, href: Option<String>, text: String, tokens: Vec<Token>) -> Token {
         Token {
             kind,
-            text: String::new(),
+            text,
+            raw: String::new(),
             href,
             tokens,
         }
+    }
+
+    fn with_raw(mut self, raw: &[char]) -> Token {
+        self.raw = raw.iter().collect();
+        self
     }
 }
 
@@ -70,6 +78,7 @@ struct Rules {
     text: Regex,
     code_or_escape: Regex,
     block_skip: Regex,
+    table: Regex,
     numeric_reference: Regex,
     numeric_reference_or_ampersand: Regex,
 }
@@ -95,25 +104,142 @@ fn rules() -> &'static Rules {
         text: Regex::new(patterns::TEXT),
         code_or_escape: Regex::new(patterns::CODE_OR_ESCAPE),
         block_skip: Regex::new(patterns::BLOCK_SKIP),
+        table: Regex::new(patterns::TABLE),
         numeric_reference: Regex::new(patterns::NUMERIC_REFERENCE),
         numeric_reference_or_ampersand: Regex::new(patterns::NUMERIC_REFERENCE_OR_AMPERSAND),
     })
 }
 
-pub fn lex_inline(source: &str) -> Vec<Token> {
-    let characters: Vec<char> = source
+fn normalized(source: &str) -> Vec<char> {
+    source
         .replace("\r\n", "\n")
         .replace('\r', "\n")
         .chars()
-        .collect();
-    Lexer {
-        rules: rules(),
-        in_link: false,
-        in_raw_block: false,
-        link_emitted: false,
-        link_paren_possible: true,
+        .collect()
+}
+
+pub fn lex_inline(source: &str) -> Vec<Token> {
+    Lexer::new().inline_tokens(&normalized(source))
+}
+
+pub struct Table {
+    pub header: Vec<Vec<Token>>,
+    pub rows: Vec<Vec<Vec<Token>>>,
+}
+
+fn is_cell_content(character: char) -> bool {
+    !matches!(character, ' ' | '\t' | '\r' | '\n')
+}
+
+fn split_cells(row: &[char], count: usize) -> Vec<Vec<char>> {
+    let mut spaced = Vec::with_capacity(row.len() * 2);
+    for (index, &character) in row.iter().enumerate() {
+        if character == '|' {
+            let backslashes = row[..index]
+                .iter()
+                .rev()
+                .take_while(|&&c| c == '\\')
+                .count();
+            if backslashes % 2 == 0 {
+                spaced.push(' ');
+            }
+        }
+        spaced.push(character);
     }
-    .inline_tokens(&characters)
+    let mut cells: Vec<Vec<char>> = vec![Vec::new()];
+    let mut index = 0;
+    while index < spaced.len() {
+        if spaced[index] == ' ' && spaced.get(index + 1) == Some(&'|') {
+            cells.push(Vec::new());
+            index += 2;
+        } else {
+            cells.last_mut().unwrap().push(spaced[index]);
+            index += 1;
+        }
+    }
+    if !cells[0].iter().any(|&c| is_cell_content(c)) {
+        cells.remove(0);
+    }
+    if cells
+        .last()
+        .is_some_and(|cell| !cell.iter().any(|&c| is_cell_content(c)))
+    {
+        cells.pop();
+    }
+    if count > 0 {
+        cells.resize(count, Vec::new());
+    }
+    cells
+        .iter()
+        .map(|cell| {
+            let Some(start) = cell.iter().position(|&c| is_cell_content(c)) else {
+                return Vec::new();
+            };
+            let end = cell.iter().rposition(|&c| is_cell_content(c)).unwrap() + 1;
+            let mut text = Vec::new();
+            let mut at = start;
+            while at < end {
+                if cell[at] == '\\' && cell.get(at + 1) == Some(&'|') && at + 1 < end {
+                    at += 1;
+                }
+                text.push(cell[at]);
+                at += 1;
+            }
+            text
+        })
+        .collect()
+}
+
+pub fn lex_table(source: &str) -> Option<Table> {
+    let characters = normalized(source);
+    if characters.starts_with(&[' '; 4]) {
+        return None;
+    }
+    let found = rules().table.find_at(&characters, 0)?;
+    let delimiter = found.text(&characters, 2)?;
+    if !delimiter.iter().any(|&c| c == ':' || c == '|') {
+        return None;
+    }
+    let header = split_cells(found.text(&characters, 1)?, 0);
+    let mut alignment = delimiter;
+    if alignment.first() == Some(&'|') {
+        alignment = &alignment[1..];
+    }
+    let trailing = alignment.iter().rev().take_while(|&&c| c == ' ').count();
+    if alignment.len() > trailing && alignment[alignment.len() - trailing - 1] == '|' {
+        alignment = &alignment[..alignment.len() - trailing - 1];
+    }
+    if header.len() != alignment.iter().filter(|&&c| c == '|').count() + 1 {
+        return None;
+    }
+    let mut body: Vec<char> = found.text(&characters, 3).unwrap_or(&[]).to_vec();
+    let mut lines: Vec<Vec<char>> = Vec::new();
+    if body.iter().any(|&c| is_cell_content(c)) {
+        if let Some(last_break) = body.iter().rposition(|&c| c == '\n')
+            && body[last_break + 1..]
+                .iter()
+                .all(|&c| c == ' ' || c == '\t')
+        {
+            body.truncate(last_break);
+        }
+        lines = body.split(|&c| c == '\n').map(<[char]>::to_vec).collect();
+    }
+    let mut lexer = Lexer::new();
+    let mut cells = |texts: Vec<Vec<char>>| -> Vec<Vec<Token>> {
+        texts
+            .iter()
+            .map(|text| {
+                lexer.in_raw_block = false;
+                lexer.inline_tokens(text)
+            })
+            .collect()
+    };
+    let header = cells(header);
+    let rows = lines
+        .iter()
+        .map(|line| cells(split_cells(line, header.len())))
+        .collect();
+    Some(Table { header, rows })
 }
 
 struct Closers {
@@ -247,6 +373,16 @@ struct Lexer {
 }
 
 impl Lexer {
+    fn new() -> Lexer {
+        Lexer {
+            rules: rules(),
+            in_link: false,
+            in_raw_block: false,
+            link_emitted: false,
+            link_paren_possible: true,
+        }
+    }
+
     fn inline_tokens(&mut self, source: &[char]) -> Vec<Token> {
         let outer = self.link_paren_possible;
         self.link_paren_possible = source.contains(&')');
@@ -280,25 +416,30 @@ impl Lexer {
             }
             carry = false;
             if let Some((token, used)) = self.escape(rest) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some((token, used)) = self.tag(rest) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some((token, used)) = self.link(rest) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some(character) = self.reference(rest) {
                 match tokens.last_mut() {
-                    Some(last) if last.kind == Kind::Text => last.text.push(character),
+                    Some(last) if last.kind == Kind::Text => {
+                        last.text.push(character);
+                        last.raw.push(character);
+                    }
                     _ => {
-                        tokens.push(Token::leaf(Kind::Text, character.to_string()));
+                        tokens.push(
+                            Token::leaf(Kind::Text, character.to_string()).with_raw(&rest[..1]),
+                        );
                         last_escaped = false;
                     }
                 }
@@ -319,10 +460,12 @@ impl Lexer {
                         Some(last)
                             if last.kind == Kind::Text && last_escaped == self.in_raw_block =>
                         {
-                            last.text.push_str(&text)
+                            last.text.push_str(&text);
+                            last.raw.push_str(&text);
                         }
                         _ => {
-                            tokens.push(Token::leaf(Kind::Text, text));
+                            tokens
+                                .push(Token::leaf(Kind::Text, text.clone()).with_raw(&rest[..run]));
                             last_escaped = self.in_raw_block;
                         }
                     }
@@ -334,34 +477,34 @@ impl Lexer {
             }
             if let Some((token, used)) = self.emphasis(rest, &masked, position, &closers, previous)
             {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some((token, used)) = self.code_span(rest) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some((token, used)) = self.line_break(rest) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some((token, used)) = self.strike(rest, &masked, position, &closers, previous) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if let Some((token, used)) = self.autolink(rest) {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
             if !self.in_link
                 && let Some((token, used)) = self.url(rest)
             {
-                tokens.push(token);
+                tokens.push(token.with_raw(&rest[..used]));
                 position += used;
                 continue;
             }
@@ -378,13 +521,20 @@ impl Lexer {
             if let Some(&last_character) = raw.last()
                 && last_character != '_'
             {
-                previous = Some(last_character);
+                previous = Some(if last_character > '\u{ffff}' {
+                    '\u{e000}'
+                } else {
+                    last_character
+                });
             }
             carry = true;
             match tokens.last_mut() {
-                Some(last) if last.kind == Kind::Text => last.text.push_str(&text),
+                Some(last) if last.kind == Kind::Text => {
+                    last.text.push_str(&text);
+                    last.raw.extend(raw);
+                }
                 _ => {
-                    tokens.push(Token::leaf(Kind::Text, text));
+                    tokens.push(Token::leaf(Kind::Text, text).with_raw(raw));
                     last_escaped = self.in_raw_block;
                 }
             }
@@ -604,7 +754,10 @@ impl Lexer {
             self.link_emitted = true;
         }
         let kind = if is_image { Kind::Image } else { Kind::Link };
-        Some((Token::container(kind, Some(href), tokens), end))
+        Some((
+            Token::container(kind, Some(href), text.iter().collect(), tokens),
+            end,
+        ))
     }
 
     fn link_label(&self, label: &[char]) -> Vec<char> {
@@ -675,7 +828,7 @@ impl Lexer {
         } else {
             previous.is_some_and(boundary)
         };
-        if opener.range(4).is_some() && previous.is_some_and(char::is_alphanumeric) {
+        if opener.range(4).is_some() && previous.is_some_and(is_letter_or_number) {
             return None;
         }
         let punctuated = opener.range(1).is_some() || opener.range(3).is_some();
@@ -741,8 +894,12 @@ impl Lexer {
             if raw.len() < 2 * depth {
                 return None;
             }
-            let inner = self.inline_tokens(&raw[depth..raw.len() - depth]);
-            return Some((Token::container(kind, None, inner), end));
+            let inner_source = &raw[depth..raw.len() - depth];
+            let inner = self.inline_tokens(inner_source);
+            return Some((
+                Token::container(kind, None, inner_source.iter().collect(), inner),
+                end,
+            ));
         }
         None
     }
@@ -799,8 +956,12 @@ impl Lexer {
             if raw.len() < 2 * opener_length {
                 return None;
             }
-            let inner = self.inline_tokens(&raw[opener_length..raw.len() - opener_length]);
-            return Some((Token::container(Kind::Del, None, inner), end));
+            let inner_source = &raw[opener_length..raw.len() - opener_length];
+            let inner = self.inline_tokens(inner_source);
+            return Some((
+                Token::container(Kind::Del, None, inner_source.iter().collect(), inner),
+                end,
+            ));
         }
         None
     }
@@ -832,7 +993,10 @@ impl Lexer {
             return None;
         }
         let found = self.rules.line_break.find_at(rest, 0)?;
-        Some((Token::container(Kind::Br, None, Vec::new()), found.end()))
+        Some((
+            Token::container(Kind::Br, None, String::new(), Vec::new()),
+            found.end(),
+        ))
     }
 
     fn autolink(&self, rest: &[char]) -> Option<(Token, usize)> {
@@ -881,6 +1045,8 @@ impl Lexer {
     }
 
     fn autolinked(text: String, href: String) -> Token {
-        Token::container(Kind::Link, Some(href), vec![Token::leaf(Kind::Text, text)])
+        let mut inner = Token::leaf(Kind::Text, text.clone());
+        inner.raw = text.clone();
+        Token::container(Kind::Link, Some(href), text, vec![inner])
     }
 }

@@ -392,6 +392,12 @@ impl Parser {
         match self.take() {
             '(' => self.group(),
             '[' => self.class(),
+            '.' => Node::Class(Class {
+                items: ['\n', '\r', '\u{2028}', '\u{2029}']
+                    .map(|c| Item::Range(c, c))
+                    .into(),
+                negated: true,
+            }),
             '^' => Node::Start,
             '$' => Node::End,
             '\\' => self.escape(),
