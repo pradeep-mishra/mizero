@@ -222,7 +222,7 @@ fn the_fatal_path_restores_shows_the_cursor_prints_one_error_line_journals_and_r
     let mut err = Vec::new();
     let status = fatal_exit(
         "boom went the thing",
-        Some(dir.as_path()),
+        dir.as_path(),
         || restored += 1,
         &mut out,
         &mut err,
@@ -258,16 +258,4 @@ fn the_fatal_path_restores_shows_the_cursor_prints_one_error_line_journals_and_r
     assert!(is_iso_time(lines[0]["t"].as_str().unwrap()));
     assert!(is_iso_time(lines[1]["t"].as_str().unwrap()));
     fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn the_fatal_path_without_a_session_folder_still_restores_prints_and_returns_one() {
-    let mut restored = 0;
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let status = fatal_exit("early", None, || restored += 1, &mut out, &mut err);
-    assert_eq!(status, 1);
-    assert_eq!(restored, 1);
-    assert!(String::from_utf8(out).unwrap().contains("\x1b[?25h"));
-    assert_eq!(String::from_utf8(err).unwrap(), "error: early\n");
 }
