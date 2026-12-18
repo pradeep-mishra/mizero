@@ -424,6 +424,33 @@ fn classify_equals_the_golden_for_every_status_body_and_header() {
 }
 
 #[test]
+fn the_overflow_separator_is_one_javascript_dot() {
+    let kind = |body: &str| classify(400, body, None).kind;
+    for yes in [
+        "context length",
+        "context_length",
+        "CONTEXT-LENGTH",
+        "context\tlength",
+        "context\u{85}length",
+        "context\u{a0}length",
+        "contextélength",
+    ] {
+        assert_eq!(kind(yes), ErrorKind::Overflow, "{yes:?}");
+    }
+    for no in [
+        "contextlength",
+        "context\nlength",
+        "context\rlength",
+        "context\u{2028}length",
+        "context\u{2029}length",
+        "context\u{1F600}length",
+        "context  length",
+    ] {
+        assert_eq!(kind(no), ErrorKind::RejectedInput, "{no:?}");
+    }
+}
+
+#[test]
 fn the_named_status_classes() {
     let kind = |status: u16, body: &str| classify(status, body, None).kind;
     assert_eq!(kind(429, "x"), ErrorKind::Retryable);

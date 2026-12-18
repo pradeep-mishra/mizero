@@ -107,3 +107,16 @@ fn whole_seconds_never_print_a_decimal_point() {
     assert_eq!(two, "{\"seconds\":2}");
     assert!(!two.contains("2.0"));
 }
+
+#[test]
+fn whole_floats_print_in_full_up_to_the_javascript_limit() {
+    let expected = [
+        (9007199254740992.0, "9007199254740992"),
+        (1e16, "10000000000000000"),
+        (123456789012345680.0, "123456789012345680"),
+        (1e18, "1000000000000000000"),
+    ];
+    for (value, text) in expected {
+        assert_eq!(js_number(value).to_string(), text, "{value}");
+    }
+}

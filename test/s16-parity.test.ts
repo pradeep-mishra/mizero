@@ -1,5 +1,6 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { platform, release } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -19,6 +20,7 @@ async function scenario<T>(name: string, steps: Step[], body: (h: H, s: { sessio
   const sessions = join(h.home, ".mizero", "sessions");
   const session = () => join(sessions, readdirSync(sessions)[0]!);
   const rawJournal = () => readFileSync(join(session(), "journal.jsonl"), "utf8").split("\n").filter((l) => l);
+  const mizero = join(h.home, ".mizero");
   try {
     return await body(h, {
       session,
@@ -29,6 +31,7 @@ async function scenario<T>(name: string, steps: Step[], body: (h: H, s: { sessio
       system: () => JSON.parse(h.server.requests[0]!.body).messages[0].content,
     });
   } finally {
+    chmodSync(mizero, 0o700);
     if (existsSync(sessions))
       for (const id of readdirSync(sessions)) {
         const outputs = join(sessions, id, "outputs");
@@ -76,6 +79,50 @@ async function againstRaw(name: string, respond: () => { status: number; type: s
       return { stdout: r.stdout, stderr: r.stderr, status: r.status };
     } finally {
       await server.close();
+    }
+  });
+}
+
+const okStream = (text = "ok") =>
+  `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] })}\n\n` +
+  `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n` +
+  "data: [DONE]\n\n";
+
+type Logged = { method: string; url: string; authorization: string | undefined; body: string };
+
+async function againstRoutes(
+  name: string,
+  handler: (req: IncomingMessage, body: string, res: ServerResponse) => void,
+  basePath = "/v1",
+  configureWith?: (h: H, url: string) => void,
+) {
+  return scenario(name, [], async (h, s) => {
+    const log: Logged[] = [];
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf8");
+        log.push({ method: req.method ?? "", url: req.url ?? "", authorization: req.headers.authorization, body });
+        handler(req, body, res);
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      if (configureWith) configureWith(h, origin + basePath);
+      else writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: origin + basePath, apiKey: h.canary, cacheControl: false }));
+      const r = await h.run(["-p", "hi"], { timeoutMs: 20000 });
+      const sessionDir = s.session();
+      const files = {
+        meta: readFileSync(join(sessionDir, "meta.json"), "utf8"),
+        journal: s.rawJournal(),
+        system: log.length ? JSON.parse(log[0]!.body).messages?.[0]?.content ?? "" : "",
+      };
+      return { result: { stdout: r.stdout, stderr: r.stderr, status: r.status }, log, files, canary: h.canary };
+    } finally {
+      server.close();
+      server.closeAllConnections();
     }
   });
 }
@@ -257,4 +304,163 @@ describe("headless parity with the TypeScript build", () => {
       },
       (h) => writeFileSync(join(h.home, ".mizero", "AGENTS.md"), "Global."),
     ));
+
+  test.each([
+    [301, "GET"],
+    [302, "GET"],
+    [303, "GET"],
+    [307, "POST"],
+    [308, "POST"],
+  ])("12: a baseURL answering %s is followed and keeps authorization on the same origin", async (code, method) => {
+    const seen = await againstRoutes(`redirect-${code}`, (req, _body, res) => {
+      if (req.url!.startsWith("/old")) {
+        res.writeHead(code, { location: "/v1/chat/completions" });
+        res.end();
+      } else {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(okStream());
+      }
+    }, "/old");
+    expect(seen.result).toEqual({ stdout: "ok\n", stderr: "", status: 0 });
+    expect(seen.log.map((x) => [x.method, x.url, x.authorization === `Bearer ${seen.canary}`, x.body.length > 0])).toEqual([
+      ["POST", "/old/chat/completions", true, true],
+      [method, "/v1/chat/completions", true, method === "POST"],
+    ]);
+  });
+
+  test("13: whole floats written raw in config and on the wire print as integers, and index 0 then 0.0 merges", async () => {
+    const frames = [
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"bash","arguments":""}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0.0,"function":{"arguments":"{\\"command\\":\\"echo hi\\",\\"description\\":\\"d\\"}"}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      'data: {"choices":[],"usage":{"prompt_tokens":1e3,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":5.0}}}\n\n',
+      "data: [DONE]\n\n",
+    ].join("");
+    let calls = 0;
+    const seen = await againstRoutes(
+      "raw-numbers",
+      (_req, _body, res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(calls++ === 0 ? frames : okStream("fin"));
+      },
+      "/v1",
+      (h, url) => writeFileSync(join(h.home, ".mizero", "config.json"), `{"baseURL":"${url}","apiKey":"${h.canary}","cacheControl":false,"maxOutputTokens":32000.0,"model":1.0}`),
+    );
+    expect(seen.result).toEqual({ stdout: "fin\n", stderr: "$ echo hi\n", status: 0 });
+    expect(seen.log).toHaveLength(2);
+    expect(seen.log[0]!.body.startsWith('{"model":1,"stream":true,"stream_options":{"include_usage":true},"max_tokens":32000,')).toBe(true);
+    expect(seen.files.meta).toContain('"model": 1,');
+    expect(seen.files.meta).toContain('"inputTokens": 1000,');
+    expect(seen.files.meta).toContain('"outputTokens": 2,');
+    const rows = seen.files.journal.map((l) => l.replace(/^\{"t":"[^"]+",/, "{"));
+    expect(rows[0]).toMatch(/^\{"type":"start","model":1,/);
+    expect(rows).toContain('{"type":"usage","input":1000,"output":2,"cachedInput":5}');
+    expect(seen.files.system).toContain("\n- Model: 1\n");
+  });
+
+  test("13: huge whole usage counts print in full in meta", async () => {
+    const stream = okStream().replace("data: [DONE]", 'data: {"choices":[],"usage":{"prompt_tokens":1e16,"completion_tokens":1e20}}\n\ndata: [DONE]');
+    const seen = await againstRoutes("usage-1e16", (_req, _body, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end(stream);
+    });
+    expect(seen.result).toEqual({ stdout: "ok\n", stderr: "", status: 0 });
+    expect(seen.files.meta).toContain('"inputTokens": 10000000000000000,');
+    expect(seen.files.meta).toContain('"outputTokens": 100000000000000000000,');
+  });
+
+  test.each([
+    [100.5, (path: string) => `${"x".repeat(50)}\n[200 bytes truncated; full output: ${path}]\n${"x".repeat(50)}\n[exit 0, <s>]`],
+    [-10, () => "[exit 0, <s>]"],
+  ])("14: toolOutputMaxChars %s cuts as the TypeScript build cuts", (limit, expected) =>
+    scenario(
+      `max-chars-${limit}`,
+      [bash("c1", "head -c 300 /dev/zero | tr '\\0' x"), ok()],
+      async (h, s) => {
+        const r = await h.run(["-p", "x"], { timeoutMs: 15000 });
+        expect({ stdout: r.stdout, status: r.status }).toEqual({ stdout: "ok\n", status: 0 });
+        const content: string = s.transcript()[2].content;
+        expect(content.replace(/\[exit 0, \d+(?:\.\d)?s\]$/, "[exit 0, <s>]")).toBe(expected(join(s.session(), "outputs", "t001_c1.txt")));
+      },
+      configure({ toolOutputMaxChars: limit }),
+    ));
+
+  test("15: an unwritable session folder fails with the Node wording on stderr and in the journal", () =>
+    scenario("errno-session-dir", [bash("c1", 'chmod 500 "$MIZERO_SESSION"'), bash("c2", "echo hi"), ok()], async (h, s) => {
+      const r = await h.run(["-p", "x"], { timeoutMs: 15000 });
+      const dir = s.session();
+      const tmp = (text: string) => text.replace(/\.\d+\.tmp'/g, ".<pid>.tmp'");
+      expect({ stdout: r.stdout, stderr: tmp(r.stderr), status: r.status }).toEqual({
+        stdout: "",
+        stderr: `$ chmod 500 "$MIZERO_SESSION"\nerror: EACCES: permission denied, open '${dir}/transcript.json.<pid>.tmp'\n`,
+        status: 1,
+      });
+      chmodSync(dir, 0o700);
+      const rows = s.journal().map(({ t, ...rest }) => rest);
+      expect(rows.slice(-2).map((x) => ({ ...x, message: x.message && tmp(x.message) }))).toEqual([
+        { type: "error", kind: "fatal", message: `EACCES: permission denied, open '${dir}/transcript.json.<pid>.tmp'` },
+        { type: "end", reason: "error" },
+      ]);
+    }));
+
+  test("15: a read-only ~/.mizero fails with the Node mkdir wording", () =>
+    scenario("errno-mkdir", [ok()], async (h) => {
+      const r = await h.run(["-p", "x"], { bin: wrapper(h, 'chmod 500 "$HOME/.mizero"'), timeoutMs: 15000 });
+      expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({
+        stdout: "",
+        stderr: `error: EACCES: permission denied, mkdir '${h.home}/.mizero/sessions'\n`,
+        status: 1,
+      });
+    }));
+
+  test("15: a removed working folder fails with the Node uv_cwd wording", () =>
+    scenario("errno-cwd", [ok()], async (h) => {
+      const r = await h.run(["-p", "x"], { bin: wrapper(h, 'mkdir "$HOME/gone" && cd "$HOME/gone" && rmdir "$HOME/gone"'), timeoutMs: 15000 });
+      expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({
+        stdout: "",
+        stderr: "error: ENOENT: process.cwd failed with error no such file or directory, the current working directory was likely removed without changing the working directory, uv_cwd\n",
+        status: 1,
+      });
+    }));
+
+  test("16: a 400 error body over 10 MB that ends in context length exceeded is an overflow", async () => {
+    const body = Buffer.concat([Buffer.alloc(11 * 1024 * 1024, 120), Buffer.from(" context length exceeded")]);
+    const r = await againstRaw("huge-error-body", () => ({ status: 400, type: "application/json", body }));
+    expect(r).toEqual({
+      stdout: "",
+      stderr: "error: the conversation is too long for the model; start a new run with a shorter prompt\n",
+      status: 1,
+    });
+  }, 60000);
+
+  test("17: a key variable named like a harness variable is removed from the child", () =>
+    scenario(
+      "key-var-ci",
+      [bash("c1", 'echo "CI=${CI-unset}"'), ok()],
+      async (h, s) => {
+        const r = await h.run(["-p", "x"], { bin: wrapper(h, "export CI=secret\nunset MIZERO_API_KEY"), timeoutMs: 15000 });
+        expect({ stdout: r.stdout, status: r.status }).toEqual({ stdout: "ok\n", status: 0 });
+        expect(s.transcript()[2].content.replace(/\[exit 0, \d+(?:\.\d)?s\]$/, "[exit 0, <s>]")).toBe("CI=unset\n[exit 0, <s>]");
+      },
+      (h) => writeFileSync(join(h.home, ".mizero", "config.json"), JSON.stringify({ baseURL: h.server.url, apiKey: "$CI", cacheControl: false })),
+    ));
+
+  test("18: the OS line does not depend on PATH holding uname", () =>
+    scenario("os-line-path", [ok()], async (h, s) => {
+      const only = join(h.root, "only-node");
+      mkdirSync(only);
+      symlinkSync(process.execPath, join(only, "node"));
+      const r = await h.run(["-p", "x"], { bin: wrapper(h, `export PATH='${only}'`), timeoutMs: 15000 });
+      expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({ stdout: "ok\n", stderr: "", status: 0 });
+      expect(s.system()).toContain(`\n- OS: ${platform()} ${release()}\n`);
+    }));
+
+  test("19: a 400 body with an emoji between context and length is a rejected input", async () => {
+    const r = await againstRaw("emoji-error-body", () => ({ status: 400, type: "application/json", body: Buffer.from("context\u{1F600}length") }));
+    expect(r).toEqual({
+      stdout: "",
+      stderr: "error: the provider rejected the request (HTTP 400); check model and baseURL in ~/.mizero/config.json\n",
+      status: 1,
+    });
+  });
 });
