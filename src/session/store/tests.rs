@@ -82,17 +82,18 @@ fn random_bytes_supply_the_four_hex_digits() {
 fn meta_text_equals_the_golden_with_key_order() {
     let golden = golden();
     let case = &golden["sessionIds"][0];
-    let meta = Meta {
-        id: case["id"].as_str().unwrap().to_string(),
-        cwd: "<ROOT>/work".to_string(),
-        model: serde_json::json!("anthropic/claude-opus-5.5"),
-        created_at: "<ISO>".to_string(),
-        turns: 0,
-        input_tokens: 0.0,
-        output_tokens: 0.0,
-        transcript_hash: String::new(),
-        tracked_cwd: "<ROOT>/work".to_string(),
-    };
+    let meta = Meta::from_json(&serde_json::json!({
+        "id": case["id"],
+        "cwd": "<ROOT>/work",
+        "model": "anthropic/claude-opus-5.5",
+        "createdAt": "<ISO>",
+        "turns": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "transcriptHash": "",
+        "trackedCwd": "<ROOT>/work",
+    }))
+    .unwrap();
     assert_eq!(meta.to_text(), case["metaText"].as_str().unwrap());
 }
 
@@ -133,21 +134,6 @@ fn session_golden() -> Value {
     serde_json::from_str(SESSION).unwrap()
 }
 
-fn meta_from(value: &Value) -> Meta {
-    let text = |key: &str| value[key].as_str().unwrap().to_string();
-    Meta {
-        id: text("id"),
-        cwd: text("cwd"),
-        model: value["model"].clone(),
-        created_at: text("createdAt"),
-        turns: value["turns"].as_u64().unwrap() as _,
-        input_tokens: value["inputTokens"].as_f64().unwrap(),
-        output_tokens: value["outputTokens"].as_f64().unwrap(),
-        transcript_hash: text("transcriptHash"),
-        tracked_cwd: text("trackedCwd"),
-    }
-}
-
 fn keys(text: &str) -> Vec<String> {
     let value: Value = serde_json::from_str(text).unwrap();
     value.as_object().unwrap().keys().cloned().collect()
@@ -173,7 +159,7 @@ fn meta_json_keys_and_text_equal_the_golden() {
     for case in cases {
         let expected = case["text"].as_str().unwrap();
         assert_eq!(keys(expected), order);
-        let meta = meta_from(&case["meta"]);
+        let meta = Meta::from_json(&case["meta"]).unwrap();
         assert_eq!(meta.to_text(), expected);
         save_meta(&dir, &meta).unwrap();
         assert_eq!(fs::read_to_string(dir.join("meta.json")).unwrap(), expected);

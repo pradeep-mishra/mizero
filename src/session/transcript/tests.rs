@@ -164,17 +164,18 @@ fn the_hash_kept_in_meta_json_is_the_sha256_of_the_written_transcript() {
     assert_eq!(written, case["text"].as_str().unwrap().as_bytes());
     assert_eq!(hash, sha256_hex(&written));
     assert_eq!(hash, case["hash"].as_str().unwrap());
-    let meta = crate::session::store::Meta {
-        id: "20261218-120304-abcd".to_string(),
-        cwd: "<ROOT>/work".to_string(),
-        model: serde_json::json!("anthropic/claude-opus-5.5"),
-        created_at: "2026-12-18T12:03:04.567Z".to_string(),
-        turns: 1,
-        input_tokens: 0.0,
-        output_tokens: 0.0,
-        transcript_hash: hash,
-        tracked_cwd: "<ROOT>/work".to_string(),
-    };
+    let meta = crate::session::store::Meta::from_json(&serde_json::json!({
+        "id": "20261218-120304-abcd",
+        "cwd": "<ROOT>/work",
+        "model": "anthropic/claude-opus-5.5",
+        "createdAt": "2026-12-18T12:03:04.567Z",
+        "turns": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "transcriptHash": hash,
+        "trackedCwd": "<ROOT>/work",
+    }))
+    .unwrap();
     crate::session::store::save_meta(&dir, &meta).unwrap();
     let meta_text = std::fs::read_to_string(dir.join("meta.json")).unwrap();
     assert_eq!(meta_text, case["metaText"].as_str().unwrap());
