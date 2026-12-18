@@ -1,3 +1,4 @@
+pub mod compact;
 pub mod events;
 pub mod prompt;
 pub mod status;

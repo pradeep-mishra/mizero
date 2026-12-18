@@ -1,3 +1,4 @@
+use crate::agent::compact::compact;
 use crate::agent::events::AgentEvent;
 use crate::agent::status::{StatusInput, status_line};
 use crate::jsnum::{js_number, normalize_numbers};
@@ -41,6 +42,7 @@ pub struct Session {
 pub enum AgentError {
     Provider(ProviderError),
     Io(String),
+    Compaction(String),
     Aborted,
 }
 
@@ -48,7 +50,7 @@ impl fmt::Display for AgentError {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             AgentError::Provider(error) => write!(out, "{}", error_message(error)),
-            AgentError::Io(message) => write!(out, "{message}"),
+            AgentError::Io(message) | AgentError::Compaction(message) => write!(out, "{message}"),
             AgentError::Aborted => write!(out, "aborted"),
         }
     }
@@ -270,6 +272,95 @@ fn run_tool(
     }
 }
 
+fn record_retry(dir: &Path, emit: &dyn Fn(AgentEvent), info: &RetryInfo) {
+    let mut fields = Map::new();
+    fields.insert("kind".into(), info.kind.as_str().into());
+    fields.insert("attempt".into(), info.attempt.into());
+    fields.insert("waitMs".into(), js_number(info.wait_ms));
+    if let Some(status) = info.status {
+        fields.insert("status".into(), status.into());
+    }
+    journal(dir, "retry", Value::Object(fields));
+    emit(AgentEvent::Retry {
+        kind: info.kind,
+        attempt: info.attempt,
+        wait_ms: info.wait_ms,
+        status: info.status,
+    });
+}
+
+fn summarize(
+    session: &Session,
+    abort: &Arc<AtomicBool>,
+    emit: &dyn Fn(AgentEvent),
+    messages: Vec<Message>,
+) -> Result<String, AgentError> {
+    let outcome = with_retry(
+        || {
+            let receiver = session.provider.stream(Request {
+                model: normalize_numbers(&session.model),
+                system: session.system.clone(),
+                messages: messages.clone(),
+                tools: Vec::new(),
+                max_output_tokens: normalize_numbers(&session.max_output_tokens),
+                abort: Arc::clone(abort),
+            });
+            let mut text = String::new();
+            loop {
+                if abort.load(Ordering::SeqCst) {
+                    return Err(fatal("aborted"));
+                }
+                match receiver.recv_timeout(POLL) {
+                    Ok(event) => {
+                        if let StreamEvent::Text { delta } = event? {
+                            text.push_str(&delta);
+                        }
+                    }
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Disconnected) => return Ok(text),
+                }
+            }
+        },
+        &|| abort.load(Ordering::SeqCst),
+        &mut random_jitter,
+        &mut |wait_ms| sleep_unless_aborted(wait_ms, abort),
+        &mut |info| record_retry(&session.dir, emit, info),
+    );
+    outcome.map_err(|error| match error {
+        RetryError::Aborted => AgentError::Aborted,
+        RetryError::Failed(_) if abort.load(Ordering::SeqCst) => AgentError::Aborted,
+        RetryError::Failed(error) => AgentError::Provider(error),
+    })
+}
+
+fn shrink(
+    session: &mut Session,
+    reason: &str,
+    abort: &Arc<AtomicBool>,
+    emit: &dyn Fn(AgentEvent),
+) -> Result<bool, AgentError> {
+    let compacted = compact(&session.messages, session.context_window, &mut |messages| {
+        summarize(session, abort, emit, messages)
+    })?;
+    let Some(compacted) = compacted else {
+        return Ok(false);
+    };
+    session.messages = compacted.messages;
+    save_transcript_and_meta(session)?;
+    journal(
+        &session.dir,
+        "compact",
+        json!({ "reason": reason, "before": compacted.before, "after": compacted.after }),
+    );
+    emit(AgentEvent::Notice {
+        text: format!(
+            "compacted the conversation: {} messages to {}",
+            compacted.before, compacted.after
+        ),
+    });
+    Ok(true)
+}
+
 fn submit_turns(
     session: &mut Session,
     text: &str,
@@ -286,23 +377,9 @@ fn submit_turns(
     let mut can_revert = false;
     loop {
         session.turn += 1;
+        let mut tried: Vec<ErrorKind> = Vec::new();
         let answer = loop {
-            let on_retry = |info: &RetryInfo| {
-                let mut fields = Map::new();
-                fields.insert("kind".into(), info.kind.as_str().into());
-                fields.insert("attempt".into(), info.attempt.into());
-                fields.insert("waitMs".into(), js_number(info.wait_ms));
-                if let Some(status) = info.status {
-                    fields.insert("status".into(), status.into());
-                }
-                journal(&session.dir, "retry", Value::Object(fields));
-                emit(AgentEvent::Retry {
-                    kind: info.kind,
-                    attempt: info.attempt,
-                    wait_ms: info.wait_ms,
-                    status: info.status,
-                });
-            };
+            let on_retry = |info: &RetryInfo| record_retry(&session.dir, emit, info);
             let outcome = with_retry(
                 || ask(session, abort, emit),
                 &|| abort.load(Ordering::SeqCst),
@@ -318,32 +395,46 @@ fn submit_turns(
             if abort.load(Ordering::SeqCst) {
                 return Err(AgentError::Aborted);
             }
-            let (Some(good), ErrorKind::RejectedInput, Some(status), true) =
-                (&last_good, error.kind, error.status, can_revert)
-            else {
+            if tried.contains(&error.kind) {
                 return Err(AgentError::Provider(error));
+            }
+            let revert = match (&last_good, error.kind, error.status, can_revert) {
+                (Some(good), ErrorKind::RejectedInput, Some(status), true) => {
+                    Some((good.clone(), status))
+                }
+                _ => None,
             };
+            tried.push(error.kind);
+            if revert.is_none()
+                && !(error.kind == ErrorKind::Overflow && shrink(session, "overflow", abort, emit)?)
+            {
+                return Err(AgentError::Provider(error));
+            }
             let mut fields = Map::new();
             fields.insert("kind".into(), error.kind.as_str().into());
-            fields.insert("status".into(), status.into());
+            if let Some(status) = error.status {
+                fields.insert("status".into(), status.into());
+            }
             fields.insert("message".into(), error.message.clone().into());
             journal(&session.dir, "error", Value::Object(fields));
-            session.messages = good.clone();
-            session.messages.push(Message::User {
+            if let Some((good, status)) = revert {
+                session.messages = good;
+                session.messages.push(Message::User {
                 content: format!(
                     "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
                 ),
             });
-            save_transcript_and_meta(session)?;
-            journal(
-                &session.dir,
-                "revert",
-                json!({ "reason": "rejected_input" }),
-            );
-            emit(AgentEvent::Notice {
-                text: "the provider rejected the request; restored the last good transcript"
-                    .to_string(),
-            });
+                save_transcript_and_meta(session)?;
+                journal(
+                    &session.dir,
+                    "revert",
+                    json!({ "reason": "rejected_input" }),
+                );
+                emit(AgentEvent::Notice {
+                    text: "the provider rejected the request; restored the last good transcript"
+                        .to_string(),
+                });
+            }
             can_revert = false;
         };
         can_revert = true;
