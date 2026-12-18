@@ -1,6 +1,8 @@
+use crate::jsnum::normalize_numbers;
 use crate::llm::types::Message;
 use crate::session::store::write_atomic;
 use serde_json::Value;
+use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -93,7 +95,6 @@ fn calls_include(message: &Value, id: &str) -> bool {
             })
 }
 
-#[allow(dead_code)]
 pub fn is_message_list(value: &Value) -> bool {
     let Some(list) = value.as_array() else {
         return false;
@@ -122,8 +123,23 @@ pub fn is_message_list(value: &Value) -> bool {
     })
 }
 
+pub fn read_message_list(path: &Path) -> Option<Vec<Message>> {
+    let bytes = fs::read(path).ok()?;
+    let value: Value = serde_json::from_str(&String::from_utf8_lossy(&bytes)).ok()?;
+    if !is_message_list(&value) {
+        return None;
+    }
+    value.as_array()?.iter().map(Message::from_json).collect()
+}
+
+pub fn last_good(dir: &Path) -> Option<Vec<Message>> {
+    read_message_list(&dir.join("transcript.last_good.json"))
+}
+
 pub fn transcript_text(messages: &[Message]) -> String {
-    let list = Value::Array(messages.iter().map(Message::to_json).collect());
+    let list = normalize_numbers(&Value::Array(
+        messages.iter().map(Message::to_json).collect(),
+    ));
     serde_json::to_string_pretty(&list).unwrap_or_default()
 }
 
@@ -134,14 +150,17 @@ pub fn save_transcript(path: &Path, messages: &[Message]) -> io::Result<String> 
 }
 
 pub fn insert_tool_result(messages: &mut Vec<Message>, result: Message) {
-    let Message::Tool { tool_call_id, .. } = &result else {
+    let Message::Tool { tool_call_id, .. } = result.plain() else {
         return;
     };
-    let owner = messages.iter().rposition(|earlier| matches!(earlier, Message::Assistant { tool_calls: Some(calls), .. } if calls.iter().any(|call| call.id == *tool_call_id)));
+    let owner = messages.iter().rposition(|earlier| matches!(earlier.plain(), Message::Assistant { tool_calls: Some(calls), .. } if calls.iter().any(|call| call.id == *tool_call_id)));
     let Some(mut at) = owner else {
         return;
     };
-    while matches!(messages.get(at + 1), Some(Message::Tool { .. })) {
+    while matches!(
+        messages.get(at + 1).map(Message::plain),
+        Some(Message::Tool { .. })
+    ) {
         at += 1;
     }
     messages.insert(at + 1, result);

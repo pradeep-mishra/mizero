@@ -18,6 +18,7 @@ fn units(text: &str) -> f64 {
 fn token_estimate(message: &Message) -> f64 {
     let length = match message {
         Message::User { content } | Message::Tool { content, .. } => units(content),
+        Message::Loaded { parsed, .. } => return token_estimate(parsed),
         Message::Assistant {
             content,
             tool_calls,
@@ -46,7 +47,12 @@ pub fn tail_start(messages: &[Message], budget: f64) -> usize {
         kept += token_estimate(&messages[index - 1]);
         index -= 1;
     }
-    while index > 0 && matches!(messages.get(index), Some(Message::Tool { .. })) {
+    while index > 0
+        && matches!(
+            messages.get(index).map(Message::plain),
+            Some(Message::Tool { .. })
+        )
+    {
         index -= 1;
     }
     index

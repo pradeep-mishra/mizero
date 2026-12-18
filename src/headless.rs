@@ -4,7 +4,8 @@ use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
 use crate::config::{Flags, env_text, home_dir, load_config};
 use crate::llm::providers::chat_completions::ChatCompletions;
 use crate::session::journal::journal;
-use crate::session::store::create_session;
+use crate::session::store::{LoadedSession, create_session, load_session, save_meta};
+use crate::session::transcript::save_transcript;
 use crate::sys;
 use serde_json::{Map, Value, json};
 use std::io::Write;
@@ -41,7 +42,7 @@ fn print_event(event: &AgentEvent, json: bool) -> bool {
     false
 }
 
-fn setup(model: Option<String>) -> Result<Session, String> {
+fn setup(model: Option<String>, resume: Option<String>) -> Result<Session, String> {
     let home = home_dir(&env_text);
     let loaded = load_config(
         Flags {
@@ -54,13 +55,41 @@ fn setup(model: Option<String>) -> Result<Session, String> {
     .map_err(|error| error.to_string())?;
     (loaded.auth)().map_err(|error| error.to_string())?;
     let config = loaded.config;
-    let (dir, meta) =
-        create_session(&home, &config.model_value).map_err(|error| error.to_string())?;
-    let cwd = PathBuf::from(&meta.cwd);
+    let session = match &resume {
+        None => {
+            let (dir, meta) =
+                create_session(&home, &config.model_value).map_err(|error| error.to_string())?;
+            LoadedSession {
+                dir,
+                meta,
+                messages: Vec::new(),
+                notice: String::new(),
+            }
+        }
+        Some(id) => load_session(&home, Some(id.as_str()).filter(|id| !id.is_empty()))
+            .map_err(|error| error.to_string())?,
+    };
+    if !session.notice.is_empty() {
+        let _ = writeln!(std::io::stderr(), "{}", session.notice);
+    }
+    let LoadedSession {
+        dir,
+        mut meta,
+        messages,
+        ..
+    } = session;
+    let cwd = PathBuf::from(&meta.tracked_cwd);
+    if resume.is_some() {
+        let io = |error: std::io::Error| error.to_string();
+        meta.model = config.model_value.clone();
+        meta.transcript_hash =
+            save_transcript(&dir.join("transcript.json"), &messages).map_err(io)?;
+        save_meta(&dir, &meta).map_err(io)?;
+    }
     journal(
         &dir,
         "start",
-        json!({ "model": config.model_value, "cwd": meta.tracked_cwd, "resumed": false }),
+        json!({ "model": config.model_value, "cwd": meta.tracked_cwd, "resumed": resume.is_some() }),
     );
     let system = system_prompt(&current_inputs(
         &cwd,
@@ -79,10 +108,10 @@ fn setup(model: Option<String>) -> Result<Session, String> {
         system,
         max_output_tokens: config.max_output_tokens,
         context_window: config.context_window.as_f64().unwrap_or(0.0),
-        messages: Vec::new(),
+        messages,
         dir,
         cwd,
-        turn: 0,
+        turn: meta.turns,
         timeout_s: config.bash_timeout_s.as_f64().unwrap_or(0.0),
         max_chars: config.tool_output_max_chars.as_f64().unwrap_or(0.0),
         key_var: loaded.key_var,
@@ -135,10 +164,10 @@ fn aborted_exit(json: bool, signal: &AtomicI32) -> i32 {
     ABORTED_BASE + signal.load(Ordering::SeqCst)
 }
 
-pub fn run(prompt: &str, json: bool, model: Option<String>) -> i32 {
+pub fn run(prompt: &str, json: bool, model: Option<String>, resume: Option<String>) -> i32 {
     let abort = Arc::new(AtomicBool::new(false));
     let signal = sys::watch_signals(&[sys::SIGINT, sys::SIGTERM], Arc::clone(&abort));
-    let session = match setup(model) {
+    let session = match setup(model, resume) {
         Ok(session) => session,
         Err(_) if abort.load(Ordering::SeqCst) => return aborted_exit(json, &signal),
         Err(message) => {

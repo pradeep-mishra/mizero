@@ -1,9 +1,12 @@
 use crate::entropy;
 use crate::jsnum::{js_number, normalize_numbers};
+use crate::llm::types::Message;
 use crate::nodecompat::{create_dir_all, current_dir, node_error, normalize_path};
 use crate::session::journal::{iso_time, now_ms};
+use crate::session::transcript::{last_good, read_message_list};
 use crate::sys::{self, LocalTime};
 use serde_json::{Map, Value};
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -34,6 +37,59 @@ impl Meta {
         map.insert("trackedCwd".into(), self.tracked_cwd.clone().into());
         serde_json::to_string_pretty(&Value::Object(map)).unwrap_or_default()
     }
+
+    pub fn from_json(value: &Value) -> Option<Meta> {
+        let text = |key: &str| value.get(key)?.as_str().map(str::to_string);
+        let number = |key: &str| value.get(key)?.as_f64();
+        Some(Meta {
+            id: text("id")?,
+            cwd: text("cwd")?,
+            model: value.get("model")?.clone(),
+            created_at: text("createdAt")?,
+            turns: value.get("turns")?.as_u64()?,
+            input_tokens: number("inputTokens")?,
+            output_tokens: number("outputTokens")?,
+            transcript_hash: text("transcriptHash")?,
+            tracked_cwd: text("trackedCwd")?,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub enum SessionError {
+    NothingToResume(PathBuf),
+    UnknownName { id: String, root: PathBuf },
+    UnreadableMeta(String),
+    InvalidTranscripts(String),
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            SessionError::NothingToResume(root) => {
+                write!(out, "no session to resume in {}", root.display())
+            }
+            SessionError::UnknownName { id, root } => {
+                write!(out, "no session named {id} in {}", root.display())
+            }
+            SessionError::UnreadableMeta(id) => {
+                write!(out, "session {id} has no readable meta.json")
+            }
+            SessionError::InvalidTranscripts(id) => write!(
+                out,
+                "session {id} has no valid transcript.json or transcript.last_good.json"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+pub struct LoadedSession {
+    pub dir: PathBuf,
+    pub meta: Meta,
+    pub messages: Vec<Message>,
+    pub notice: String,
 }
 
 pub fn session_id_from(time: &LocalTime, random: &[u8]) -> String {
@@ -91,6 +147,45 @@ pub fn create_session(home: &Path, model: &Value) -> io::Result<(PathBuf, Meta)>
     };
     save_meta(&dir, &meta)?;
     Ok((dir, meta))
+}
+
+pub fn load_session(home: &Path, id: Option<&str>) -> Result<LoadedSession, SessionError> {
+    let root = sessions_root(home);
+    let mut ids: Vec<String> = fs::read_dir(&root)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    let Some(name) = id.map(str::to_string).or_else(|| ids.last().cloned()) else {
+        return Err(SessionError::NothingToResume(root));
+    };
+    if !ids.contains(&name) {
+        return Err(SessionError::UnknownName { id: name, root });
+    }
+    let dir = root.join(&name);
+    let meta = fs::read(dir.join("meta.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_str(&String::from_utf8_lossy(&bytes)).ok())
+        .and_then(|value: Value| Meta::from_json(&value))
+        .ok_or_else(|| SessionError::UnreadableMeta(name.clone()))?;
+    let (messages, notice) = match read_message_list(&dir.join("transcript.json")) {
+        Some(messages) => (messages, String::new()),
+        None => (
+            last_good(&dir).ok_or(SessionError::InvalidTranscripts(name))?,
+            "transcript.json is invalid; resuming from transcript.last_good.json".to_string(),
+        ),
+    };
+    Ok(LoadedSession {
+        dir,
+        meta,
+        messages,
+        notice,
+    })
 }
 
 #[cfg(test)]

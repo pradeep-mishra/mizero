@@ -8,7 +8,7 @@ use crate::llm::types::{
 };
 use crate::session::journal::{journal, now_ms};
 use crate::session::store::{Meta, save_meta};
-use crate::session::transcript::{insert_tool_result, save_transcript};
+use crate::session::transcript::{insert_tool_result, last_good, save_transcript};
 use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash};
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -197,6 +197,50 @@ fn save_transcript_and_meta(session: &mut Session) -> Result<(), AgentError> {
     save_meta(&session.dir, &session.meta).map_err(io)
 }
 
+fn repair(messages: &mut Vec<Message>) -> bool {
+    let mut repaired = Vec::new();
+    let mut index = 0;
+    while index < messages.len() {
+        let message = &messages[index];
+        index += 1;
+        let calls = match message.plain() {
+            Message::Tool { .. } => continue,
+            Message::Assistant {
+                tool_calls: Some(calls),
+                ..
+            } => calls,
+            _ => {
+                repaired.push(message.clone());
+                continue;
+            }
+        };
+        repaired.push(message.clone());
+        let mut ids: Vec<&str> = Vec::new();
+        for call in calls {
+            if !ids.contains(&call.id.as_str()) {
+                ids.push(&call.id);
+            }
+        }
+        while let Some(result) = messages.get(index) {
+            let Message::Tool { tool_call_id, .. } = result.plain() else {
+                break;
+            };
+            if let Some(at) = ids.iter().position(|id| id == tool_call_id) {
+                ids.remove(at);
+                repaired.push(result.clone());
+            }
+            index += 1;
+        }
+        repaired.extend(ids.into_iter().map(|id| Message::Tool {
+            tool_call_id: id.to_string(),
+            content: "[interrupted]".to_string(),
+        }));
+    }
+    let changed = repaired != *messages;
+    *messages = repaired;
+    changed
+}
+
 fn note(content: String, cwd: &Path) -> BashOutcome {
     BashOutcome {
         cwd: cwd.to_path_buf(),
@@ -373,9 +417,11 @@ fn submit_turns(
         content: text.to_string(),
     });
     let mut reply = String::new();
-    let mut last_good: Option<Vec<Message>> = None;
     let mut can_revert = false;
     loop {
+        if repair(&mut session.messages) {
+            save_transcript_and_meta(session)?;
+        }
         session.turn += 1;
         let mut tried: Vec<ErrorKind> = Vec::new();
         let answer = loop {
@@ -398,9 +444,9 @@ fn submit_turns(
             if tried.contains(&error.kind) {
                 return Err(AgentError::Provider(error));
             }
-            let revert = match (&last_good, error.kind, error.status, can_revert) {
-                (Some(good), ErrorKind::RejectedInput, Some(status), true) => {
-                    Some((good.clone(), status))
+            let revert = match (error.kind, error.status, can_revert) {
+                (ErrorKind::RejectedInput, Some(status), true) => {
+                    last_good(&session.dir).map(|good| (good, status))
                 }
                 _ => None,
             };
@@ -438,7 +484,6 @@ fn submit_turns(
             can_revert = false;
         };
         can_revert = true;
-        last_good = Some(session.messages.clone());
         session.meta.turns = session.turn;
         session.meta.input_tokens += answer.input;
         session.meta.output_tokens += answer.output;

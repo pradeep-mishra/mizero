@@ -70,6 +70,7 @@ fn wire_message(message: &Message) -> Value {
             map.insert("role".into(), "user".into());
             map.insert("content".into(), content.clone().into());
         }
+        Message::Loaded { parsed, .. } => return wire_message(parsed),
     }
     Value::Object(map)
 }

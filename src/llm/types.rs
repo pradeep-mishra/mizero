@@ -19,6 +19,15 @@ impl ToolCall {
         map.insert("arguments".into(), self.arguments.clone().into());
         Value::Object(map)
     }
+
+    pub fn from_json(value: &Value) -> Option<ToolCall> {
+        let text = |key: &str| value.get(key)?.as_str().map(str::to_string);
+        Some(ToolCall {
+            id: text("id")?,
+            name: text("name")?,
+            arguments: text("arguments")?,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,9 +44,52 @@ pub enum Message {
         tool_call_id: String,
         content: String,
     },
+    Loaded {
+        parsed: Box<Message>,
+        original: Map<String, Value>,
+    },
 }
 
 impl Message {
+    pub fn from_json(value: &Value) -> Option<Message> {
+        let original = value.as_object()?;
+        let text = |key: &str| original.get(key)?.as_str().map(str::to_string);
+        let content = text("content")?;
+        let parsed = match original.get("role")?.as_str()? {
+            "user" => Message::User { content },
+            "tool" => Message::Tool {
+                tool_call_id: text("toolCallId")?,
+                content,
+            },
+            "assistant" => Message::Assistant {
+                content,
+                reasoning: text("reasoning"),
+                tool_calls: match original.get("toolCalls") {
+                    Some(calls) => Some(
+                        calls
+                            .as_array()?
+                            .iter()
+                            .map(ToolCall::from_json)
+                            .collect::<Option<Vec<_>>>()?,
+                    ),
+                    None => None,
+                },
+            },
+            _ => return None,
+        };
+        Some(Message::Loaded {
+            parsed: Box::new(parsed),
+            original: original.clone(),
+        })
+    }
+
+    pub fn plain(&self) -> &Message {
+        match self {
+            Message::Loaded { parsed, .. } => parsed,
+            other => other,
+        }
+    }
+
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         match self {
@@ -69,6 +121,9 @@ impl Message {
                 map.insert("role".into(), "tool".into());
                 map.insert("toolCallId".into(), tool_call_id.clone().into());
                 map.insert("content".into(), content.clone().into());
+            }
+            Message::Loaded { original, .. } => {
+                return Value::Object(original.clone());
             }
         }
         Value::Object(map)

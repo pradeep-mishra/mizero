@@ -69,10 +69,13 @@ fn start(args: &[String]) -> Result<i32, CliError> {
         ));
     };
     let json = args.iter().any(|arg| arg == "--json");
+    let resume = flag_value(args, "--resume")
+        .map(|value| if value.starts_with('-') { "" } else { value }.to_string());
     Ok(headless::run(
         &args[at + 1],
         json,
         model.map(str::to_string),
+        resume,
     ))
 }
 
