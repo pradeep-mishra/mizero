@@ -1,6 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
@@ -13,6 +14,7 @@ const cols = 100;
 const rows = 30;
 const bin = process.env.MIZERO_BIN!;
 const ready = { until: "❯ ", after: 300 };
+const orphanRun = fileURLToPath(new URL("./orphan_run.py", import.meta.url));
 const plans = {
   exit: { steps: [{ ...ready, termios: true }, { send: "/exit" }, { after: 300, send: "\r" }] },
   ctrlC: { steps: [{ ...ready, send: "\x03" }] },
@@ -20,11 +22,18 @@ const plans = {
   sighup: { steps: [{ ...ready, signal: constants.signals.SIGHUP }] },
   stdinEnd: { extra: "stdin" as const, steps: [{ ...ready, closeExtra: true }] },
   stdoutClosed: { extra: "stdout" as const, steps: [{ ...ready, closeExtra: true }, { after: 300, send: "a" }] },
+  stdinReadError: { wrapper: true, steps: [{ ...ready, signal: constants.signals.SIGUSR1 }, { after: 300, send: "a" }] },
 };
 type Name = keyof typeof plans;
 
 const hs: [string, H][] = [];
 const runs = {} as Record<Name, D>;
+const journals = {} as Record<Name, Record<string, unknown>[]>;
+const journalOf = (h: H) => {
+  const root = join(h.home, ".mizero", "sessions");
+  const dir = existsSync(root) ? readdirSync(root)[0] : undefined;
+  return dir ? readFileSync(join(root, dir, "journal.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
+};
 let pipe: Awaited<ReturnType<H["run"]>>;
 
 const restored = (r: D) => ({ exit: r.exit, icanon: r.icanon, echo: r.echo });
@@ -35,7 +44,10 @@ beforeAll(async () => {
     (Object.keys(plans) as Name[]).map(async (name) => {
       const h = await createHarness([]);
       hs.push([name, h]);
-      runs[name] = await drive(h, { bin: "env", args: ["TERM=xterm-256color", bin], cols, rows, timeoutMs: 15000, ...plans[name] });
+      const { wrapper, ...plan } = { wrapper: false, ...plans[name] };
+      const command = ["env", "TERM=xterm-256color", bin];
+      runs[name] = await drive(h, { bin: wrapper ? "python3" : command[0]!, args: wrapper ? [orphanRun, ...command] : command.slice(1), cols, rows, timeoutMs: 15000, ...plan });
+      journals[name] = journalOf(h);
     }),
   );
   const h = await createHarness([{ text: "hello there" }]);
@@ -91,4 +103,23 @@ test("a non-TTY -p run writes neither CSI >4;1m nor CSI >4;0m", () => {
   expect(pipe.status).toBe(0);
   expect(pipe.stdout).toContain("hello there");
   expect(pipe.stdout + pipe.stderr).not.toContain("\x1b[>4");
+});
+
+test("a stdin read error (EIO: the process group orphaned in the background) is fatal as in TS: exit 1, one error line, the journal ends error, the terminal restored", () => {
+  const r = runs.stdinReadError;
+  expect(r.exit).toBe(1);
+  expect(r.stdout.match(/error: [^\r\n]*/g)).toEqual(["error: read EIO"]);
+  expect(r.stdout.lastIndexOf("\x1b[>4;0m")).toBeLessThan(r.stdout.indexOf("error: read EIO"));
+  expect(r.stdout.lastIndexOf("\x1b[?25h")).toBeLessThan(r.stdout.indexOf("error: read EIO"));
+  expect(journals.stdinReadError.slice(-2).map(({ t: _, ...rest }) => rest)).toEqual([
+    { type: "error", kind: "fatal", message: "read EIO" },
+    { type: "end", reason: "error" },
+  ]);
+  expect([r.icanon, r.echo]).toEqual([true, true]);
+});
+
+test("stdin end (EOF) is not an error: exit 129 and the journal ends aborted", () => {
+  expect(runs.stdinEnd.exit).toBe(129);
+  expect(runs.stdinEnd.stdout).not.toContain("error:");
+  expect(journals.stdinEnd.at(-1)).toMatchObject({ type: "end", reason: "aborted" });
 });
