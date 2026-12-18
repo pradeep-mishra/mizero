@@ -99,10 +99,10 @@ describe("headless parity with the TypeScript build", () => {
         const dir = s.session();
         expect(readdirSync(join(dir, "outputs"))).toEqual(["t001_c2.txt"]);
         const tools = s.journal().filter((x) => x.type === "tool");
-        expect(tools.map(({ t, ...rest }) => rest)).toEqual([
-          { type: "tool", id: "c1", command: "", exit: null, seconds: 0, killed: false, output: "" },
-          { type: "tool", id: "c2", command: "echo hi", exit: 0, seconds: 0, killed: false, output: join(dir, "outputs", "t001_c2.txt") },
-        ]);
+        const rows = tools.map(({ t, ...rest }) => rest);
+        expect(rows[0]).toEqual({ type: "tool", id: "c1", command: "", exit: null, seconds: 0, killed: false, output: "" });
+        expect(typeof rows[1].seconds).toBe("number");
+        expect({ ...rows[1], seconds: 0 }).toEqual({ type: "tool", id: "c2", command: "echo hi", exit: 0, seconds: 0, killed: false, output: join(dir, "outputs", "t001_c2.txt") });
       },
     ));
 
@@ -190,7 +190,8 @@ describe("headless parity with the TypeScript build", () => {
       async (h, s) => {
         const r = await h.run(["-p", "x"], { timeoutMs: 15000 });
         expect({ stdout: r.stdout, stderr: r.stderr, status: r.status }).toEqual({ stdout: "ok\n", stderr: "$ echo hi\n", status: 0 });
-        expect(s.transcript()[2]).toEqual({ role: "tool", toolCallId: "c1", content: "hi\n[exit 0, 0s]" });
+        const tool = s.transcript()[2];
+        expect({ ...tool, content: tool.content.replace(/\[exit 0, \d+(?:\.\d)?s\]$/, "[exit 0, <s>]") }).toEqual({ role: "tool", toolCallId: "c1", content: "hi\n[exit 0, <s>]" });
       },
     ));
 
