@@ -91,3 +91,27 @@ fn fractional_and_negative_counts_print_as_javascript_prints_them() {
     });
     assert_eq!(line, "[mizero] turn 1 · context 0/-5 · in 0 out 0 · 0s");
 }
+
+const RELOAD: &str = include_str!("../../../test/golden/reload.json");
+
+#[test]
+fn the_status_note_rounds_counts_ending_in_250_and_750_half_up_as_the_golden() {
+    let golden: Value = serde_json::from_str(RELOAD).unwrap();
+    let cases = golden["statusNote"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    assert_eq!(
+        cases[0]["text"],
+        "[mizero] turn 4 · context 1.3k/400k · in 48.3k out 48.8k · 4m12s"
+    );
+    for case in cases {
+        let line = status_line(&StatusInput {
+            turn: case["turn"].as_u64().unwrap(),
+            context: case["context"].as_f64().unwrap(),
+            window: case["window"].as_f64().unwrap(),
+            input: case["input"].as_f64().unwrap(),
+            output: case["output"].as_f64().unwrap(),
+            ms: case["ms"].as_u64().unwrap(),
+        });
+        assert_eq!(line, case["text"].as_str().unwrap());
+    }
+}

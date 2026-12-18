@@ -1,0 +1,334 @@
+{
+  "reload": [
+    {
+      "name": "equal hash",
+      "savedText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"\",\n    \"toolCalls\": [\n      {\n        \"id\": \"c1\",\n        \"name\": \"bash\",\n        \"arguments\": \"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"list\\\"}\"\n      }\n    ]\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c1\",\n    \"content\": \"a.txt\\n[exit 0, 0s]\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\"\n  }\n]",
+      "hash": "e9cd8d82577a79c3e2f4b790f47d0e942d839650ea40018912d52fffce1d3a8f",
+      "fileText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"\",\n    \"toolCalls\": [\n      {\n        \"id\": \"c1\",\n        \"name\": \"bash\",\n        \"arguments\": \"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"list\\\"}\"\n      }\n    ]\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c1\",\n    \"content\": \"a.txt\\n[exit 0, 0s]\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\"\n  }\n]",
+      "saved": 4,
+      "messages": [
+        {
+          "role": "user",
+          "content": "list files"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "bash",
+              "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "toolCallId": "c1",
+          "content": "a.txt\n[exit 0, 0s]"
+        },
+        {
+          "role": "assistant",
+          "content": "One file."
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "outcome": null,
+      "journal": ""
+    },
+    {
+      "name": "valid change",
+      "savedText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"\",\n    \"toolCalls\": [\n      {\n        \"id\": \"c1\",\n        \"name\": \"bash\",\n        \"arguments\": \"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"list\\\"}\"\n      }\n    ]\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c1\",\n    \"content\": \"a.txt\\n[exit 0, 0s]\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\"\n  }\n]",
+      "hash": "e9cd8d82577a79c3e2f4b790f47d0e942d839650ea40018912d52fffce1d3a8f",
+      "fileText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\",\n    \"extra\": {\n      \"kept\": true\n    }\n  }\n]",
+      "saved": 4,
+      "messages": [
+        {
+          "role": "user",
+          "content": "list files"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "bash",
+              "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "toolCallId": "c1",
+          "content": "a.txt\n[exit 0, 0s]"
+        },
+        {
+          "role": "assistant",
+          "content": "One file."
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "outcome": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "list files"
+          },
+          {
+            "role": "assistant",
+            "content": "One file.",
+            "extra": {
+              "kept": true
+            }
+          },
+          {
+            "role": "user",
+            "content": "next"
+          }
+        ],
+        "note": "[harness] transcript.json was edited: 4 messages before, 2 after"
+      },
+      "journal": "{\"t\":\"2026-12-18T12:03:04.567Z\",\"type\":\"transcript_edit\",\"before\":4,\"after\":2}\n"
+    },
+    {
+      "name": "invalid JSON",
+      "savedText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"\",\n    \"toolCalls\": [\n      {\n        \"id\": \"c1\",\n        \"name\": \"bash\",\n        \"arguments\": \"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"list\\\"}\"\n      }\n    ]\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c1\",\n    \"content\": \"a.txt\\n[exit 0, 0s]\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\"\n  }\n]",
+      "hash": "e9cd8d82577a79c3e2f4b790f47d0e942d839650ea40018912d52fffce1d3a8f",
+      "fileText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {",
+      "saved": 4,
+      "messages": [
+        {
+          "role": "user",
+          "content": "list files"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "bash",
+              "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "toolCallId": "c1",
+          "content": "a.txt\n[exit 0, 0s]"
+        },
+        {
+          "role": "assistant",
+          "content": "One file."
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "outcome": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "list files"
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [
+              {
+                "id": "c1",
+                "name": "bash",
+                "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "toolCallId": "c1",
+            "content": "a.txt\n[exit 0, 0s]"
+          },
+          {
+            "role": "assistant",
+            "content": "One file."
+          },
+          {
+            "role": "user",
+            "content": "next"
+          }
+        ],
+        "note": "[harness] transcript.json could not be loaded (Expected property name or '}' in JSON at position 62 (line 6 column 4))"
+      },
+      "journal": "{\"t\":\"2026-12-18T12:03:04.567Z\",\"type\":\"transcript_edit\",\"error\":\"Expected property name or '}' in JSON at position 62 (line 6 column 4)\"}\n"
+    },
+    {
+      "name": "a list failing isMessageList",
+      "savedText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"\",\n    \"toolCalls\": [\n      {\n        \"id\": \"c1\",\n        \"name\": \"bash\",\n        \"arguments\": \"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"list\\\"}\"\n      }\n    ]\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c1\",\n    \"content\": \"a.txt\\n[exit 0, 0s]\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\"\n  }\n]",
+      "hash": "e9cd8d82577a79c3e2f4b790f47d0e942d839650ea40018912d52fffce1d3a8f",
+      "fileText": "[\n  {\n    \"role\": \"robot\",\n    \"content\": \"x\"\n  }\n]",
+      "saved": 4,
+      "messages": [
+        {
+          "role": "user",
+          "content": "list files"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "bash",
+              "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "toolCallId": "c1",
+          "content": "a.txt\n[exit 0, 0s]"
+        },
+        {
+          "role": "assistant",
+          "content": "One file."
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "outcome": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "list files"
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [
+              {
+                "id": "c1",
+                "name": "bash",
+                "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "toolCallId": "c1",
+            "content": "a.txt\n[exit 0, 0s]"
+          },
+          {
+            "role": "assistant",
+            "content": "One file."
+          },
+          {
+            "role": "user",
+            "content": "next"
+          }
+        ],
+        "note": "[harness] transcript.json could not be loaded (not a valid message list)"
+      },
+      "journal": "{\"t\":\"2026-12-18T12:03:04.567Z\",\"type\":\"transcript_edit\",\"error\":\"not a valid message list\"}\n"
+    },
+    {
+      "name": "a tool item with no matching earlier call",
+      "savedText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"\",\n    \"toolCalls\": [\n      {\n        \"id\": \"c1\",\n        \"name\": \"bash\",\n        \"arguments\": \"{\\\"command\\\":\\\"ls\\\",\\\"description\\\":\\\"list\\\"}\"\n      }\n    ]\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c1\",\n    \"content\": \"a.txt\\n[exit 0, 0s]\"\n  },\n  {\n    \"role\": \"assistant\",\n    \"content\": \"One file.\"\n  }\n]",
+      "hash": "e9cd8d82577a79c3e2f4b790f47d0e942d839650ea40018912d52fffce1d3a8f",
+      "fileText": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"list files\"\n  },\n  {\n    \"role\": \"tool\",\n    \"toolCallId\": \"c9\",\n    \"content\": \"orphan\"\n  }\n]",
+      "saved": 4,
+      "messages": [
+        {
+          "role": "user",
+          "content": "list files"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "bash",
+              "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "toolCallId": "c1",
+          "content": "a.txt\n[exit 0, 0s]"
+        },
+        {
+          "role": "assistant",
+          "content": "One file."
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "outcome": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "list files"
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [
+              {
+                "id": "c1",
+                "name": "bash",
+                "arguments": "{\"command\":\"ls\",\"description\":\"list\"}"
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "toolCallId": "c1",
+            "content": "a.txt\n[exit 0, 0s]"
+          },
+          {
+            "role": "assistant",
+            "content": "One file."
+          },
+          {
+            "role": "user",
+            "content": "next"
+          }
+        ],
+        "note": "[harness] transcript.json could not be loaded (not a valid message list)"
+      },
+      "journal": "{\"t\":\"2026-12-18T12:03:04.567Z\",\"type\":\"transcript_edit\",\"error\":\"not a valid message list\"}\n"
+    }
+  ],
+  "statusNote": [
+    {
+      "turn": 4,
+      "context": 1250,
+      "window": 400000,
+      "input": 48250,
+      "output": 48750,
+      "ms": 252000,
+      "text": "[mizero] turn 4 · context 1.3k/400k · in 48.3k out 48.8k · 4m12s"
+    },
+    {
+      "turn": 12,
+      "context": 48250,
+      "window": 200000,
+      "input": 1750,
+      "output": 250,
+      "ms": 252000,
+      "text": "[mizero] turn 12 · context 48.3k/200k · in 1.8k out 250 · 4m12s"
+    }
+  ]
+}

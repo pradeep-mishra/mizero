@@ -185,3 +185,96 @@ fn the_hash_kept_in_meta_json_is_the_sha256_of_the_written_transcript() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+const RELOAD: &str = include_str!("../../../test/golden/reload.json");
+
+fn reload_case(case: &Value) -> (Option<Reloaded>, String) {
+    let name = case["name"].as_str().unwrap().replace(' ', "-");
+    let dir = scratch(&format!("reload-{name}"));
+    std::fs::write(
+        dir.join("transcript.json"),
+        case["fileText"].as_str().unwrap(),
+    )
+    .unwrap();
+    let outcome = reload(
+        &dir,
+        case["hash"].as_str().unwrap(),
+        &messages(&case["messages"]),
+        case["saved"].as_u64().unwrap() as usize,
+    );
+    let journal = std::fs::read_to_string(dir.join("journal.jsonl")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    (outcome, journal)
+}
+
+fn journal_without_time(text: &str) -> Vec<Value> {
+    text.lines()
+        .map(|line| {
+            let mut value: Value = serde_json::from_str(line).unwrap();
+            let object = value.as_object_mut().unwrap();
+            assert!(object.keys().next().is_some_and(|k| k == "t"));
+            let rest: serde_json::Map<String, Value> = object
+                .iter()
+                .filter(|(k, _)| k.as_str() != "t")
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            Value::Object(rest)
+        })
+        .collect()
+}
+
+#[test]
+fn reload_returns_the_golden_outcome_for_each_case() {
+    let golden: Value = serde_json::from_str(RELOAD).unwrap();
+    let cases = golden["reload"].as_array().unwrap();
+    assert_eq!(cases.len(), 5);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            sha256_hex(case["savedText"].as_str().unwrap().as_bytes()),
+            case["hash"].as_str().unwrap(),
+            "{name}"
+        );
+        let (outcome, journal) = reload_case(case);
+        let expected = &case["outcome"];
+        match outcome {
+            None => {
+                assert!(expected.is_null(), "{name}: no outcome");
+                assert_eq!(journal, "", "{name}");
+            }
+            Some(reloaded) => {
+                assert!(!expected.is_null(), "{name}: unexpected outcome");
+                assert_eq!(
+                    to_values(&reloaded.messages),
+                    expected["messages"],
+                    "{name}"
+                );
+                let golden_journal = journal_without_time(case["journal"].as_str().unwrap());
+                if name == "invalid JSON" {
+                    let note = reloaded.note.as_str();
+                    assert!(
+                        note.starts_with("[harness] transcript.json could not be loaded (")
+                            && note.ends_with(')')
+                            && note.len()
+                                > "[harness] transcript.json could not be loaded ()".len(),
+                        "{name}: {note}"
+                    );
+                    let rows = journal_without_time(&journal);
+                    assert_eq!(rows.len(), 1, "{name}");
+                    assert_eq!(rows[0]["type"], "transcript_edit", "{name}");
+                    assert!(rows[0]["error"].as_str().is_some_and(|e| !e.is_empty()));
+                    assert_eq!(
+                        note,
+                        format!(
+                            "[harness] transcript.json could not be loaded ({})",
+                            rows[0]["error"].as_str().unwrap()
+                        )
+                    );
+                } else {
+                    assert_eq!(reloaded.note, expected["note"].as_str().unwrap(), "{name}");
+                    assert_eq!(journal_without_time(&journal), golden_journal, "{name}");
+                }
+            }
+        }
+    }
+}
