@@ -68,6 +68,10 @@
     {
       "name": "success-first-try",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        "ok"
+      ],
       "calls": 1,
       "infos": [],
       "outcome": "ok"
@@ -75,6 +79,14 @@
     {
       "name": "retry-then-ok",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -89,6 +101,29 @@
     {
       "name": "always-retryable",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 503
+        },
+        {
+          "kind": "retryable",
+          "status": 503
+        },
+        {
+          "kind": "retryable",
+          "status": 503
+        },
+        {
+          "kind": "retryable",
+          "status": 503
+        },
+        {
+          "kind": "retryable",
+          "status": 503
+        }
+      ],
       "calls": 5,
       "infos": [
         {
@@ -121,6 +156,24 @@
     {
       "name": "always-retryable-no-status",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable"
+        },
+        {
+          "kind": "retryable"
+        },
+        {
+          "kind": "retryable"
+        },
+        {
+          "kind": "retryable"
+        },
+        {
+          "kind": "retryable"
+        }
+      ],
       "calls": 5,
       "infos": [
         {
@@ -149,6 +202,21 @@
     {
       "name": "always-empty",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "empty"
+        }
+      ],
       "calls": 4,
       "infos": [
         {
@@ -172,6 +240,16 @@
     {
       "name": "empty-then-ok",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "empty"
+        },
+        "ok"
+      ],
       "calls": 3,
       "infos": [
         {
@@ -190,6 +268,35 @@
     {
       "name": "empty-and-retryable-counted-separately",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "empty"
+        },
+        {
+          "kind": "retryable",
+          "status": 429
+        },
+        {
+          "kind": "retryable",
+          "status": 429
+        },
+        {
+          "kind": "retryable",
+          "status": 429
+        },
+        {
+          "kind": "retryable",
+          "status": 429
+        },
+        "ok"
+      ],
       "calls": 8,
       "infos": [
         {
@@ -237,6 +344,15 @@
     {
       "name": "retry-after-0",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 0
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -251,6 +367,15 @@
     {
       "name": "retry-after-5000",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 5000
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -265,6 +390,15 @@
     {
       "name": "retry-after-30000",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 30000
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -279,6 +413,15 @@
     {
       "name": "retry-after-30001-falls-back",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 30001
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -293,6 +436,15 @@
     {
       "name": "retry-after-negative-falls-back",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": -1
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -307,6 +459,14 @@
     {
       "name": "retry-after-ignored-for-empty",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "empty",
+          "retryAfterMs": 5000
+        },
+        "ok"
+      ],
       "calls": 2,
       "infos": [
         {
@@ -320,6 +480,34 @@
     {
       "name": "retry-after-on-every-try",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 2000
+        },
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 2000
+        },
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 2000
+        },
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 2000
+        },
+        {
+          "kind": "retryable",
+          "status": 429,
+          "retryAfterMs": 2000
+        }
+      ],
       "calls": 5,
       "infos": [
         {
@@ -352,6 +540,29 @@
     {
       "name": "jitter-0",
       "random": 0,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        }
+      ],
       "calls": 5,
       "infos": [
         {
@@ -384,6 +595,29 @@
     {
       "name": "jitter-1",
       "random": 1,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        {
+          "kind": "retryable",
+          "status": 500
+        }
+      ],
       "calls": 5,
       "infos": [
         {
@@ -416,6 +650,13 @@
     {
       "name": "fatal-not-retried",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "fatal"
+        },
+        "ok"
+      ],
       "calls": 1,
       "infos": [],
       "outcome": "error:fatal"
@@ -423,6 +664,14 @@
     {
       "name": "auth-not-retried",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "auth",
+          "status": 401
+        },
+        "ok"
+      ],
       "calls": 1,
       "infos": [],
       "outcome": "error:auth"
@@ -430,6 +679,14 @@
     {
       "name": "overflow-not-retried",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "overflow",
+          "status": 400
+        },
+        "ok"
+      ],
       "calls": 1,
       "infos": [],
       "outcome": "error:overflow"
@@ -437,6 +694,14 @@
     {
       "name": "rejected-input-not-retried",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "kind": "rejected_input",
+          "status": 422
+        },
+        "ok"
+      ],
       "calls": 1,
       "infos": [],
       "outcome": "error:rejected_input"
@@ -444,6 +709,13 @@
     {
       "name": "plain-error-not-retried",
       "random": 0.5,
+      "abort": null,
+      "steps": [
+        {
+          "plain": "Error"
+        },
+        "ok"
+      ],
       "calls": 1,
       "infos": [],
       "outcome": "error:Error"
@@ -451,6 +723,10 @@
     {
       "name": "aborted-before-start",
       "random": 0.5,
+      "abort": "before",
+      "steps": [
+        "ok"
+      ],
       "calls": 0,
       "infos": [],
       "outcome": "error:AbortError"
@@ -458,6 +734,14 @@
     {
       "name": "aborted-during-wait",
       "random": 0.5,
+      "abort": "during",
+      "steps": [
+        {
+          "kind": "retryable",
+          "status": 500
+        },
+        "ok"
+      ],
       "calls": 1,
       "infos": [
         {

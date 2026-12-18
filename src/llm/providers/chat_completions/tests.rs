@@ -1,0 +1,433 @@
+use super::*;
+use crate::llm::sse::SseParser;
+use crate::llm::types::{ErrorKind, Message, ProviderError, ToolSpec};
+use serde_json::Value;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+const GOLDEN: &str = include_str!("../../../../test/golden/chat-completions.json");
+
+fn golden() -> Value {
+    serde_json::from_str(GOLDEN).unwrap()
+}
+
+fn request_for(golden: &Value, conversation: &str, with_tools: bool) -> Request {
+    let messages: Vec<Message> = match golden["conversations"].get(conversation) {
+        Some(list) => list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| Message::from_json(m).unwrap())
+            .collect(),
+        None => {
+            vec![Message::from_json(&serde_json::json!({"role": "user", "content": "hi"})).unwrap()]
+        }
+    };
+    Request {
+        model: golden["model"].as_str().unwrap().to_string(),
+        system: golden["system"].as_str().unwrap().to_string(),
+        messages,
+        tools: if with_tools {
+            vec![ToolSpec::from_json(&golden["bashSpec"]).unwrap()]
+        } else {
+            Vec::new()
+        },
+        max_output_tokens: golden["maxOutputTokens"].as_u64().unwrap(),
+        abort: Arc::new(AtomicBool::new(false)),
+    }
+}
+
+fn error_view(error: &ProviderError) -> Value {
+    serde_json::json!({
+        "kind": error.kind.as_str(),
+        "message": error.message,
+        "status": error.status,
+        "retryAfterMs": error.retry_after_ms,
+        "body": error.body,
+    })
+}
+
+#[test]
+fn request_bodies_equal_the_golden_text_with_and_without_cache_control() {
+    let golden = golden();
+    let requests = golden["requests"].as_array().unwrap();
+    assert!(requests.len() >= 20);
+    let mut with_cache = 0;
+    let mut without_cache = 0;
+    for entry in requests {
+        let name = entry["name"].as_str().unwrap();
+        let cache = entry["cacheControl"].as_bool().unwrap();
+        let request = request_for(&golden, name, name != "no-tools");
+        let body = build_request_body(&request, cache);
+        assert_eq!(
+            body.to_string(),
+            entry["bodyText"].as_str().unwrap(),
+            "{name} cache {cache}"
+        );
+        if cache {
+            with_cache += 1
+        } else {
+            without_cache += 1
+        }
+    }
+    assert_eq!(with_cache, without_cache);
+}
+
+#[test]
+fn the_tool_call_conversation_has_the_wire_shape_the_task_names() {
+    let golden = golden();
+    let request = request_for(&golden, "tool-call-and-result", true);
+    let body = build_request_body(&request, false);
+    let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "model",
+            "stream",
+            "stream_options",
+            "max_tokens",
+            "messages",
+            "tools"
+        ]
+    );
+    assert_eq!(body["stream_options"]["include_usage"], true);
+    assert_eq!(body["max_tokens"], 32000);
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert_eq!(body["messages"][2]["tool_calls"][0]["type"], "function");
+    assert_eq!(body["messages"][3]["tool_call_id"], "call_1");
+    assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(body["tools"][0]["function"]["name"], "bash");
+}
+
+#[test]
+fn cache_control_marks_the_first_and_last_message_only() {
+    let golden = golden();
+    let request = request_for(&golden, "assistant-text-with-tool-call", true);
+    let body = build_request_body(&request, true);
+    let messages = body["messages"].as_array().unwrap();
+    let marked: Vec<bool> = messages.iter().map(|m| m["content"].is_array()).collect();
+    assert_eq!(marked, [true, false, false, false, true]);
+    let off = build_request_body(&request, false);
+    assert!(!off.to_string().contains("cache_control"));
+}
+
+fn run_stream(sse_text: &str) -> (Vec<Value>, Option<ProviderError>) {
+    let mut parser = SseParser::new();
+    let mut merger = ChunkMerger::new();
+    let mut events = Vec::new();
+    for payload in parser.feed(sse_text.as_bytes()) {
+        match merger.push_payload(&payload) {
+            Ok(batch) => events.extend(batch.iter().map(|e| e.to_json())),
+            Err(error) => return (events, Some(error)),
+        }
+    }
+    match merger.finish() {
+        Ok(batch) => events.extend(batch.iter().map(|e| e.to_json())),
+        Err(error) => return (events, Some(error)),
+    }
+    (events, None)
+}
+
+#[test]
+fn every_golden_stream_case_gives_the_same_events_or_error() {
+    let golden = golden();
+    let mut ran = 0;
+    for case in golden["stream"].as_array().unwrap() {
+        let Some(sse_text) = case["sse"].as_str() else {
+            continue;
+        };
+        let name = case["name"].as_str().unwrap();
+        let (events, error) = run_stream(sse_text);
+        let want: Vec<String> = case["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e.to_string())
+            .collect();
+        let got: Vec<String> = events.iter().map(|e| e.to_string()).collect();
+        assert_eq!(got, want, "{name} events");
+        match (&error, case.get("error")) {
+            (None, None) => {}
+            (Some(got), Some(want)) => {
+                assert_eq!(
+                    got.kind.as_str(),
+                    want["kind"].as_str().unwrap(),
+                    "{name} kind"
+                );
+                assert_eq!(
+                    got.message,
+                    want["message"].as_str().unwrap(),
+                    "{name} message"
+                );
+                assert_eq!(got.body.as_deref(), want["body"].as_str(), "{name} body");
+                assert_eq!(got.status, None, "{name} status");
+            }
+            (got, want) => panic!("{name}: got {got:?}, wanted {want:?}"),
+        }
+        ran += 1;
+    }
+    assert!(ran >= 35);
+}
+
+#[test]
+fn tool_call_fragments_merge_by_index_and_by_id() {
+    let golden = golden();
+    for name in [
+        "tool-call-by-index",
+        "tool-call-by-id",
+        "tool-call-name-split",
+        "two-tool-calls",
+        "tool-call-index-zero-is-a-key",
+    ] {
+        let case = golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap();
+        let (events, error) = run_stream(case["sse"].as_str().unwrap());
+        assert!(error.is_none(), "{name}");
+        let calls = events.iter().filter(|e| e["type"] == "tool_call").count();
+        assert_eq!(
+            calls,
+            case["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["type"] == "tool_call")
+                .count(),
+            "{name}"
+        );
+        assert!(calls >= 1, "{name}");
+        assert_eq!(events.last().unwrap()["type"], "done", "{name}");
+    }
+}
+
+#[test]
+fn a_tool_call_without_id_or_name_is_rejected_input() {
+    let golden = golden();
+    for name in [
+        "tool-call-without-id",
+        "tool-call-without-name",
+        "tool-call-index-then-id-only",
+    ] {
+        let case = golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap();
+        let (_, error) = run_stream(case["sse"].as_str().unwrap());
+        let error = error.unwrap_or_else(|| panic!("{name}: no error"));
+        assert_eq!(error.kind, ErrorKind::RejectedInput, "{name}");
+        assert_eq!(error.message, "tool call without id or name");
+    }
+}
+
+#[test]
+fn an_error_chunk_or_finish_reason_error_is_a_retryable_stream_error() {
+    let golden = golden();
+    for (name, body) in [
+        ("error-chunk", "upstream boom"),
+        ("error-chunk-without-message", "stream error"),
+        ("error-chunk-after-text", "later boom"),
+        ("finish-error", "finish_reason error"),
+    ] {
+        let case = golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap();
+        let (_, error) = run_stream(case["sse"].as_str().unwrap());
+        let error = error.unwrap();
+        assert_eq!(error.kind, ErrorKind::Retryable, "{name}");
+        assert_eq!(error.message, "stream error", "{name}");
+        assert_eq!(error.body.as_deref(), Some(body), "{name}");
+    }
+}
+
+#[test]
+fn unparseable_json_is_a_retryable_stream_interrupted() {
+    let golden = golden();
+    for name in ["bad-json", "bad-json-after-text"] {
+        let case = golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap();
+        let (_, error) = run_stream(case["sse"].as_str().unwrap());
+        let error = error.unwrap();
+        assert_eq!(error.kind, ErrorKind::Retryable);
+        assert_eq!(error.message, "stream interrupted");
+    }
+}
+
+#[test]
+fn reasoning_content_wins_over_reasoning_and_usage_keeps_cached_tokens() {
+    let golden = golden();
+    let find = |name: &str| {
+        golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let (events, _) = run_stream(
+        find("reasoning-content-wins-over-reasoning")["sse"]
+            .as_str()
+            .unwrap(),
+    );
+    assert_eq!(events[0]["delta"], "A");
+    let (events, _) = run_stream(find("usage-cached")["sse"].as_str().unwrap());
+    let usage = events.iter().find(|e| e["type"] == "usage").unwrap();
+    assert_eq!(usage["cachedInput"], 64);
+    let (events, _) = run_stream(find("usage-cached-zero")["sse"].as_str().unwrap());
+    assert_eq!(events[0]["cachedInput"], 0);
+    let (events, _) = run_stream(find("usage-missing-fields")["sse"].as_str().unwrap());
+    assert_eq!(events[0]["input"], 0);
+    assert!(events[0].get("cachedInput").is_none());
+}
+
+#[test]
+fn each_finish_reason_maps_like_typescript() {
+    let golden = golden();
+    for (name, finish) in [
+        ("finish-stop", "stop"),
+        ("finish-tool-calls", "tool_calls"),
+        ("finish-length", "length"),
+        ("finish-other", "other"),
+        ("finish-missing", "other"),
+        ("finish-last-one-wins", "stop"),
+    ] {
+        let case = golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap();
+        let (events, error) = run_stream(case["sse"].as_str().unwrap());
+        assert!(error.is_none(), "{name}");
+        assert_eq!(events.last().unwrap()["finish"], finish, "{name}");
+    }
+}
+
+#[test]
+fn classify_equals_the_golden_for_every_status_body_and_header() {
+    let golden = golden();
+    let cases = golden["classify"].as_array().unwrap();
+    assert!(cases.len() >= 40);
+    for case in cases {
+        let status = case["status"].as_u64().unwrap() as u16;
+        let body = case["body"].as_str().unwrap();
+        let header = case["header"].as_str();
+        let error = classify(status, body, header);
+        let label = format!("{status} {body:?} {header:?}");
+        assert_eq!(
+            error.kind.as_str(),
+            case["kind"].as_str().unwrap(),
+            "{label}"
+        );
+        assert_eq!(error.message, case["message"].as_str().unwrap(), "{label}");
+        assert_eq!(error.status, Some(status), "{label}");
+        assert_eq!(
+            error.retry_after_ms,
+            case["retryAfterMs"].as_u64(),
+            "{label}"
+        );
+        assert_eq!(error.body.as_deref(), case["errorBody"].as_str(), "{label}");
+    }
+}
+
+#[test]
+fn the_named_status_classes() {
+    let kind = |status: u16, body: &str| classify(status, body, None).kind;
+    assert_eq!(kind(429, "x"), ErrorKind::Retryable);
+    assert_eq!(kind(500, "x"), ErrorKind::Retryable);
+    assert_eq!(kind(503, "x"), ErrorKind::Retryable);
+    assert_eq!(kind(401, "x"), ErrorKind::Auth);
+    assert_eq!(kind(403, "x"), ErrorKind::Auth);
+    assert_eq!(kind(400, "context length exceeded"), ErrorKind::Overflow);
+    assert_eq!(kind(400, "maximum context"), ErrorKind::Overflow);
+    assert_eq!(kind(400, "prompt is too long"), ErrorKind::Overflow);
+    assert_eq!(kind(400, "bad"), ErrorKind::RejectedInput);
+    assert_eq!(
+        kind(422, "context length exceeded"),
+        ErrorKind::RejectedInput
+    );
+    assert_eq!(kind(404, "x"), ErrorKind::Fatal);
+    assert_eq!(kind(418, "x"), ErrorKind::Fatal);
+}
+
+#[test]
+fn retry_after_integer_seconds_up_to_thirty_are_honoured() {
+    let after = |header: &str| classify(429, "x", Some(header)).retry_after_ms;
+    assert_eq!(after("5"), Some(5000));
+    assert_eq!(after("30"), Some(30000));
+    assert_eq!(after("0"), Some(0));
+    assert_eq!(after("007"), Some(7000));
+    for bad in [
+        "31",
+        "abc",
+        "-1",
+        "1.5",
+        "1e3",
+        "99999999999999999999",
+        "Wed, 21 Oct 2026 07:28:00 GMT",
+        "2 3",
+        "",
+    ] {
+        assert_eq!(after(bad), None, "{bad:?}");
+    }
+    assert_eq!(classify(429, "x", None).retry_after_ms, None);
+}
+
+#[test]
+fn a_timeout_or_connection_failure_is_a_retryable_network_error() {
+    let golden = golden();
+    let want = golden["stream"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "network-error")
+        .unwrap()["error"]
+        .clone();
+    assert_eq!(want["kind"], "retryable");
+    assert_eq!(want["message"], "network error");
+    let failures = [
+        ureq::Error::Timeout(ureq::Timeout::Global),
+        ureq::Error::Timeout(ureq::Timeout::RecvResponse),
+        ureq::Error::ConnectionFailed,
+        ureq::Error::HostNotFound,
+        ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
+        ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::TimedOut)),
+    ];
+    for failure in &failures {
+        let error = classify_transport_error(failure);
+        assert_eq!(
+            error_view(&error),
+            serde_json::json!({"kind": "retryable", "message": "network error", "status": null, "retryAfterMs": null, "body": null}),
+            "{failure}"
+        );
+    }
+}
+
+#[test]
+fn a_body_read_failure_is_a_retryable_stream_interrupted() {
+    let golden = golden();
+    let want = golden["stream"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "body-interrupted")
+        .unwrap()["error"]
+        .clone();
+    assert_eq!(want["message"], "stream interrupted");
+    let error = classify_body_error(&std::io::Error::from(std::io::ErrorKind::ConnectionReset));
+    assert_eq!(error.kind, ErrorKind::Retryable);
+    assert_eq!(error.message, "stream interrupted");
+    assert_eq!(error.status, None);
+}

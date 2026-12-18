@@ -40,7 +40,9 @@ async function scenario(name, steps, { random = 0.5, abortAfterMs, abortFirst } 
   const result = await watcher;
   const outcome = "value" in result ? result.value : `error:${result.error instanceof ProviderError ? result.error.kind : result.error.name}`;
   vi.restoreAllMocks();
-  return { name, random, calls, infos: JSON.parse(JSON.stringify(infos)), outcome };
+  const described = steps.map((step) => (step === "ok" ? "ok" : step.error instanceof ProviderError ? { kind: step.error.kind, status: step.error.status, retryAfterMs: step.error.retryAfterMs } : { plain: step.error.name }));
+  const abort = abortFirst ? "before" : abortAfterMs !== undefined ? "during" : null;
+  return { name, random, abort, steps: JSON.parse(JSON.stringify(described)), calls, infos: JSON.parse(JSON.stringify(infos)), outcome };
 }
 
 const times = (count, step) => Array.from({ length: count }, () => step);
