@@ -4,6 +4,9 @@ use serde_json::Value;
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const BASH: &str = include_str!("../../../test/golden/bash.json");
 
@@ -55,6 +58,7 @@ impl Scratch {
             timeout_s: 120.0,
             max_chars,
             key_var: "MY_KEY_VAR".to_string(),
+            abort: Arc::new(AtomicBool::new(false)),
             parent_env,
             clock: Box::new(move || {
                 let n = calls.get();
@@ -373,4 +377,111 @@ fn signal_name_follows_the_macos_table() {
     }
     assert_eq!(sys::signal_name(0), None);
     assert_eq!(sys::signal_name(200), None);
+}
+
+fn lingering(marker: &str) -> bool {
+    Command::new("pgrep")
+        .args(["-f", marker])
+        .status()
+        .unwrap()
+        .success()
+}
+
+fn unique_marker(tag: &str) -> String {
+    format!("sleep 60.{}{tag}", std::process::id())
+}
+
+#[test]
+fn a_timeout_of_one_second_kills_both_sleeps_of_the_group() {
+    let scratch = Scratch::new("group-timeout");
+    let marker = unique_marker("1");
+    let ctx = scratch.ctx(30000.0, 0, None);
+    let start = std::time::Instant::now();
+    let content = run_bash(
+        BashArgs {
+            command: format!("{marker} & {marker}"),
+            description: String::new(),
+            timeout_s: Some(1),
+        },
+        &ctx,
+    )
+    .content;
+    assert_eq!(content, "[killed after 1s timeout]");
+    assert!(start.elapsed().as_secs() < 10);
+    assert!(!lingering(&marker));
+}
+
+#[test]
+fn an_abort_flag_set_before_the_call_ends_at_once_as_aborted() {
+    let scratch = Scratch::new("abort-before");
+    let ctx = scratch.ctx(30000.0, 0, None);
+    ctx.abort.store(true, Ordering::SeqCst);
+    let outcome = run_bash(
+        BashArgs {
+            command: "echo never".to_string(),
+            description: String::new(),
+            timeout_s: None,
+        },
+        &ctx,
+    );
+    assert_eq!(outcome.content, "[killed: aborted]");
+    assert_eq!(outcome.cwd, scratch.work);
+}
+
+#[test]
+fn an_abort_flag_set_mid_run_kills_the_group_and_keeps_the_output_so_far() {
+    let scratch = Scratch::new("abort-mid");
+    let marker = unique_marker("2");
+    let ctx = scratch.ctx(30000.0, 0, None);
+    let flag = ctx.abort.clone();
+    let setter = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        flag.store(true, Ordering::SeqCst);
+    });
+    let start = std::time::Instant::now();
+    let outcome = run_bash(
+        BashArgs {
+            command: format!("echo hi; {marker} & {marker}"),
+            description: String::new(),
+            timeout_s: None,
+        },
+        &ctx,
+    );
+    setter.join().unwrap();
+    assert_eq!(outcome.content, "hi\n[killed: aborted]");
+    assert_eq!(outcome.cwd, scratch.work);
+    assert!(start.elapsed().as_secs() < 10);
+    assert!(!lingering(&marker));
+}
+
+#[test]
+fn a_nohup_background_job_returns_at_once_and_keeps_running() {
+    let scratch = Scratch::new("nohup");
+    let marker = unique_marker("3");
+    let start = std::time::Instant::now();
+    let (content, _) = scratch.run(&format!("nohup {marker} >/dev/null 2>&1 &"), 30000.0, 0);
+    let quick = start.elapsed().as_secs() < 5;
+    let running = lingering(&marker);
+    let _ = Command::new("pkill").args(["-f", &marker]).status();
+    assert_eq!(content, "[exit 0, 0s]");
+    assert!(quick);
+    assert!(running);
+}
+
+#[test]
+fn the_child_is_its_own_process_group_leader() {
+    let scratch = Scratch::new("group-leader");
+    let (content, _) = scratch.run(
+        "[ \"$(ps -o pgid= -p $$ | tr -d ' ')\" = \"$$\" ] && echo own-group",
+        30000.0,
+        0,
+    );
+    assert_eq!(content, "own-group\n[exit 0, 0s]");
+}
+
+#[test]
+fn the_child_env_sets_pager_to_cat() {
+    let scratch = Scratch::new("pager");
+    let (content, _) = scratch.run("echo \"$PAGER\"", 30000.0, 0);
+    assert_eq!(content, "cat\n[exit 0, 0s]");
 }
