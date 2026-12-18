@@ -107,3 +107,8 @@ fn tail_start_never_splits_a_tool_call_from_its_result() {
         );
     }
 }
+
+#[test]
+fn the_summary_prompt_is_the_golden_text() {
+    assert_eq!(SUMMARY_PROMPT, golden()["summaryPrompt"].as_str().unwrap());
+}

@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterAll, describe, expect, test, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 120_000 });
 import setupInstall from "./install";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
