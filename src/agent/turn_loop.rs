@@ -35,7 +35,7 @@ pub struct Session {
     pub timeout_s: f64,
     pub max_chars: f64,
     pub key_var: Option<String>,
-    pub last_input_tokens: f64,
+    pub last_input_tokens: Option<f64>,
     pub meta: Meta,
 }
 
@@ -102,7 +102,7 @@ struct Answer {
     reasoning: String,
     tool_calls: Vec<ToolCall>,
     finish: Finish,
-    input: f64,
+    input: Option<f64>,
     output: f64,
 }
 
@@ -139,7 +139,7 @@ fn ask(
         reasoning: String::new(),
         tool_calls: Vec::new(),
         finish: Finish::Other,
-        input: 0.0,
+        input: None,
         output: 0.0,
     };
     loop {
@@ -166,7 +166,7 @@ fn ask(
                 output,
                 cached_input,
             } => {
-                answer.input = input.as_f64().unwrap_or(0.0);
+                answer.input = Some(input.as_f64().unwrap_or(0.0));
                 answer.output = output.as_f64().unwrap_or(0.0);
                 let mut fields = Map::new();
                 fields.insert("input".into(), input);
@@ -209,7 +209,7 @@ fn reload_edits(session: &mut Session, saved: usize, notes: &mut Vec<Message>) -
         return false;
     };
     session.messages = reloaded.messages;
-    session.last_input_tokens = 0.0;
+    session.last_input_tokens = None;
     notes.push(Message::User {
         content: reloaded.note,
     });
@@ -410,7 +410,7 @@ fn shrink(
         return Ok(false);
     };
     session.messages = compacted.messages;
-    session.last_input_tokens = 0.0;
+    session.last_input_tokens = None;
     save_transcript_and_meta(session, saved)?;
     journal(
         &session.dir,
@@ -446,10 +446,9 @@ fn submit_turns(
         if repair(&mut session.messages) || edited {
             save_transcript_and_meta(session, &mut saved)?;
         }
-        let context = if session.last_input_tokens == 0.0 {
-            estimate(&session.system, &session.messages)
-        } else {
-            session.last_input_tokens
+        let context = match session.last_input_tokens {
+            Some(input) if input != 0.0 => input,
+            _ => estimate(&session.system, &session.messages),
         };
         if context > session.context_window - RESERVE as f64
             && shrink(session, "threshold", abort, emit, &mut saved)?
@@ -505,7 +504,7 @@ fn submit_turns(
                         "[harness] the provider rejected the request (HTTP {status}); transcript.json was restored from transcript.last_good.json"
                     ),
                 });
-                session.last_input_tokens = 0.0;
+                session.last_input_tokens = None;
                 notes.clear();
                 save_transcript_and_meta(session, &mut saved)?;
                 journal(
@@ -523,7 +522,7 @@ fn submit_turns(
         can_revert = true;
         session.last_input_tokens = answer.input;
         session.meta.turns = session.turn;
-        session.meta.input_tokens += answer.input;
+        session.meta.input_tokens += answer.input.unwrap_or(0.0);
         session.meta.output_tokens += answer.output;
         save_transcript(
             &session.dir.join("transcript.last_good.json"),
@@ -587,7 +586,7 @@ fn submit_turns(
         }
         let line = status_line(&StatusInput {
             turn: session.turn,
-            context: answer.input,
+            context: answer.input.unwrap_or(0.0),
             window: session.context_window,
             input: session.meta.input_tokens,
             output: session.meta.output_tokens,

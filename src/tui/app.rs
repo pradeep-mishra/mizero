@@ -1,10 +1,11 @@
 use super::input::Input;
 use super::look;
-use super::markdown::escape_controls;
+use super::markdown::{Markdown, escape_controls};
 use super::renderer::{Cursor, Renderer, wrap, wrap_words};
 use super::terminal::{self, Key};
 use super::width::text_width;
 use crate::agent::compact::estimate;
+use crate::agent::events::AgentEvent;
 use crate::agent::status::format_tokens;
 use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
 use crate::config::{env_text, home_dir};
@@ -28,6 +29,7 @@ enum AppEvent {
     Signal(i32),
     Resize,
     StdinEnded(Option<String>),
+    Agent(AgentEvent),
     TurnDone(Box<Session>, Result<String, AgentError>),
 }
 
@@ -66,7 +68,7 @@ struct Shown {
     input: f64,
     output: f64,
     cwd: String,
-    last_input: f64,
+    last_input: Option<f64>,
 }
 
 impl Shown {
@@ -146,7 +148,7 @@ fn luminance(reply: &str) -> Option<f64> {
 struct App {
     session: Option<Session>,
     shown: Shown,
-    dir: PathBuf,
+    dir: Arc<Mutex<PathBuf>>,
     home: String,
     used: f64,
     abort: Arc<AtomicBool>,
@@ -154,6 +156,13 @@ struct App {
     input: Input,
     busy: bool,
     spin_tick: usize,
+    reasoning: String,
+    thought: String,
+    wrote: bool,
+    replied: bool,
+    retrying: String,
+    running: String,
+    markdown: Markdown,
     gap: bool,
     last: Option<String>,
     started: bool,
@@ -163,8 +172,8 @@ struct App {
 
 impl App {
     fn status(&mut self, width: usize) -> String {
-        if self.shown.last_input != 0.0 {
-            self.used = self.shown.last_input;
+        if let Some(input) = self.shown.last_input {
+            self.used = input;
         }
         let mut fields = vec![
             format!(
@@ -193,7 +202,25 @@ impl App {
 
     fn activity(&self, width: usize) -> String {
         let frame = look::SPINNER[self.spin_tick % look::SPINNER.len()];
-        look::dim(&cut(&format!("  {frame} waiting for the model…"), width))
+        let label = if !self.running.is_empty() {
+            format!("running {}", self.running)
+        } else if !self.retrying.is_empty() {
+            self.retrying.clone()
+        } else if !self.reasoning.is_empty() {
+            format!(
+                "thinking… {} tokens",
+                format_tokens(self.reasoning_tokens())
+            )
+        } else if self.wrote {
+            "writing…".to_string()
+        } else {
+            "waiting for the model…".to_string()
+        };
+        look::dim(&cut(&format!("  {frame} {label}"), width))
+    }
+
+    fn reasoning_tokens(&self) -> f64 {
+        (self.reasoning.encode_utf16().count() as f64 / 4.0).round()
     }
 
     fn strip(&mut self, renderer: &Drawer, extra: usize) -> (Vec<String>, Cursor) {
@@ -206,9 +233,18 @@ impl App {
         } else {
             Vec::new()
         };
-        let base = tail_rows.len() + view.rows.len() + 3;
+        let left = room.max(0) as usize - tail_rows.len().min(room.max(0) as usize);
+        let live = self.markdown.push("", width).live;
+        let content = if !live.is_empty() && self.gap {
+            [vec![String::new()], live].concat()
+        } else {
+            live
+        };
+        let shown = content[content.len().saturating_sub(left)..].to_vec();
+        let base = shown.len() + tail_rows.len() + view.rows.len() + 3;
         let pad = height.saturating_sub(renderer.shown() + extra + base);
-        let mut lines = vec![String::new(); pad];
+        let mut lines = shown;
+        lines.extend(vec![String::new(); pad]);
         lines.extend(tail_rows);
         let row = lines.len() + 1 + view.row;
         lines.push(look::rule(width));
@@ -269,11 +305,101 @@ impl App {
         self.commit(lines, false);
     }
 
+    fn dir(&self) -> PathBuf {
+        self.dir.lock().unwrap().clone()
+    }
+
+    fn flush(&mut self) {
+        let rows = std::mem::replace(&mut self.markdown, Markdown::new())
+            .end()
+            .commit;
+        if !rows.is_empty() {
+            self.commit(rows, false);
+        }
+    }
+
+    fn commit_thought(&mut self) {
+        if self.reasoning.is_empty() {
+            return;
+        }
+        let line = format!(
+            "  thought for {} tokens (ctrl+o to expand)",
+            format_tokens(self.reasoning_tokens())
+        );
+        self.commit(vec![look::dim(&cut(&line, columns()))], false);
+        self.thought = std::mem::take(&mut self.reasoning);
+        self.gap = true;
+    }
+
+    fn on_event(&mut self, event: AgentEvent) {
+        if !matches!(event, AgentEvent::Retry { .. }) {
+            self.retrying.clear();
+        }
+        match event {
+            AgentEvent::Reasoning { delta } => {
+                self.reasoning.push_str(&delta);
+                self.draw();
+            }
+            AgentEvent::Retry {
+                attempt,
+                wait_ms,
+                status,
+                ..
+            } => {
+                self.reasoning.clear();
+                let shown = self.wrote;
+                if shown {
+                    self.flush();
+                }
+                self.markdown = Markdown::new();
+                self.wrote = false;
+                if shown {
+                    let line = format!("retrying (attempt {})", attempt + 1);
+                    self.commit(vec![look::dim(&line)], false);
+                }
+                if let Some(status) = status.filter(|status| *status != 0) {
+                    self.retrying = format!(
+                        "the model server is busy ({status}), retry {attempt} of 4 in {}s",
+                        (wait_ms / 1000.0).ceil()
+                    );
+                }
+                self.draw();
+            }
+            AgentEvent::Notice { text } => {
+                self.commit_thought();
+                self.commit(vec![look::dim(&text)], false);
+            }
+            AgentEvent::Text { delta } => {
+                self.commit_thought();
+                self.wrote = true;
+                self.replied = true;
+                let rows = self.markdown.push(&delta, columns()).commit;
+                if rows.is_empty() {
+                    self.draw();
+                } else {
+                    self.commit(rows, false);
+                }
+            }
+            AgentEvent::ToolStart { command, .. } => {
+                self.commit_thought();
+                self.wrote = false;
+                self.replied = true;
+                self.flush();
+                self.running = escape_controls(command.split('\n').next().unwrap_or(""));
+            }
+            AgentEvent::ToolEnd { .. } => {
+                self.commit_thought();
+                self.running.clear();
+            }
+            _ => self.commit_thought(),
+        }
+    }
+
     fn exit(&mut self, code: i32, reason: &str) -> ! {
         self.abort.store(true, Ordering::SeqCst);
         self.renderer.lock().unwrap().clear();
         let _ = terminal::stop(&mut io::stdout());
-        journal(&self.dir, "end", json!({ "reason": reason }));
+        journal(&self.dir(), "end", json!({ "reason": reason }));
         std::process::exit(code)
     }
 
@@ -313,20 +439,29 @@ impl App {
             .collect();
         self.commit(bars, true);
         self.abort = Arc::new(AtomicBool::new(false));
+        self.wrote = false;
+        self.replied = false;
+        self.markdown = Markdown::new();
         let session = self.session.take().expect("session between turns");
         let abort = Arc::clone(&self.abort);
         let events = self.events.clone();
         std::thread::spawn(move || {
-            let (session, result) = submit(session, &text, &|_| {}, abort, None);
+            let emit = |event| {
+                let _ = events.send(AppEvent::Agent(event));
+            };
+            let (session, result) = submit(session, &text, &emit, abort, None);
             let _ = events.send(AppEvent::TurnDone(Box::new(session), result));
         });
     }
 
     fn finish_turn(&mut self, session: Session, result: Result<String, AgentError>) {
         self.shown = Shown::of(&session);
+        *self.dir.lock().unwrap() = session.dir.clone();
+        self.commit_thought();
         if let Err(failure) = result
             && !self.abort.load(Ordering::SeqCst)
         {
+            self.flush();
             let mut fields = Map::new();
             let (kind, status, logged, shown) = match &failure {
                 AgentError::Provider(error) => (
@@ -356,6 +491,11 @@ impl App {
             self.fail(&shown);
         } else {
             self.session = Some(session);
+        }
+        self.flush();
+        if self.abort.load(Ordering::SeqCst) && self.replied {
+            let line = "  stopped by esc, the reply above is incomplete";
+            self.commit(vec![look::dim(line)], false);
         }
         self.start_turn();
     }
@@ -490,11 +630,15 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         },
         terminal::size as fn() -> (u16, u16),
     )));
-    let dir = session.dir.clone();
+    let dir = Arc::new(Mutex::new(session.dir.clone()));
     let hook_renderer = Arc::clone(&renderer);
-    let hook_dir = dir.clone();
+    let hook_dir = Arc::clone(&dir);
     std::panic::set_hook(Box::new(move |info| {
-        fatal(&panic_text(info.payload()), &hook_dir, &hook_renderer)
+        let dir = hook_dir.lock().map_or_else(
+            |poisoned| poisoned.into_inner().clone(),
+            |guard| guard.clone(),
+        );
+        fatal(&panic_text(info.payload()), &dir, &hook_renderer)
     }));
     let mut app = App {
         shown: Shown::of(&session),
@@ -505,6 +649,13 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         input: Input::new(),
         busy: false,
         spin_tick: 0,
+        reasoning: String::new(),
+        thought: String::new(),
+        wrote: false,
+        replied: false,
+        retrying: String::new(),
+        running: String::new(),
+        markdown: Markdown::new(),
         gap: false,
         last: None,
         started: false,
@@ -515,7 +666,7 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
     };
     if resume.is_some() {
         let id = app
-            .dir
+            .dir()
             .file_name()
             .map_or(String::new(), |name| name.to_string_lossy().into_owned());
         let turns = app.session.as_ref().map_or(0, |session| session.meta.turns);
@@ -554,7 +705,8 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
             AppEvent::Resize => app.draw(),
             AppEvent::Signal(number) => app.exit(SIGNAL_BASE + number, "aborted"),
             AppEvent::StdinEnded(None) => app.exit(SIGNAL_BASE + terminal::SIGHUP, "aborted"),
-            AppEvent::StdinEnded(Some(message)) => fatal(&message, &app.dir, &app.renderer),
+            AppEvent::StdinEnded(Some(message)) => fatal(&message, &app.dir(), &app.renderer),
+            AppEvent::Agent(event) => app.on_event(event),
             AppEvent::TurnDone(session, result) => app.finish_turn(*session, result),
         }
     }
