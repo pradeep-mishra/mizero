@@ -2,6 +2,8 @@
 
 mod cli;
 mod config;
+mod entropy;
+mod llm;
 
 fn main() {
     let args: Vec<String> = std::env::args_os()

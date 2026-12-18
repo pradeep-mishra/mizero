@@ -76,7 +76,7 @@ test("capture retry", async () => {
   runs.push(await scenario("aborted-during-wait", [failure("retryable", { status: 500 }), "ok"], { abortAfterMs: 100 }));
 
   const backoff = [];
-  for (const random of [0, 0.5, 1]) {
+  for (const random of [0, 0.5, 1, 0.123456789, 0.3333, 0.987654321]) {
     const run = await scenario("backoff", times(5, failure("retryable", { status: 500 })), { random });
     for (const info of run.infos) backoff.push({ attempt: info.attempt, random, waitMs: info.waitMs });
   }

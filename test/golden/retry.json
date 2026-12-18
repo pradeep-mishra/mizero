@@ -62,6 +62,66 @@
       "attempt": 4,
       "random": 1,
       "waitMs": 5000
+    },
+    {
+      "attempt": 1,
+      "random": 0.123456789,
+      "waitMs": 405.86419725
+    },
+    {
+      "attempt": 2,
+      "random": 0.123456789,
+      "waitMs": 811.7283945
+    },
+    {
+      "attempt": 3,
+      "random": 0.123456789,
+      "waitMs": 1623.456789
+    },
+    {
+      "attempt": 4,
+      "random": 0.123456789,
+      "waitMs": 3246.913578
+    },
+    {
+      "attempt": 1,
+      "random": 0.3333,
+      "waitMs": 458.325
+    },
+    {
+      "attempt": 2,
+      "random": 0.3333,
+      "waitMs": 916.65
+    },
+    {
+      "attempt": 3,
+      "random": 0.3333,
+      "waitMs": 1833.3
+    },
+    {
+      "attempt": 4,
+      "random": 0.3333,
+      "waitMs": 3666.6
+    },
+    {
+      "attempt": 1,
+      "random": 0.987654321,
+      "waitMs": 621.91358025
+    },
+    {
+      "attempt": 2,
+      "random": 0.987654321,
+      "waitMs": 1243.8271605
+    },
+    {
+      "attempt": 3,
+      "random": 0.987654321,
+      "waitMs": 2487.654321
+    },
+    {
+      "attempt": 4,
+      "random": 0.987654321,
+      "waitMs": 4975.308642
     }
   ],
   "runs": [

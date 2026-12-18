@@ -45,7 +45,12 @@ fn the_try_limits_are_the_golden_numbers() {
 fn backoff_numbers_equal_the_golden_at_each_jitter() {
     let golden = golden();
     let table = golden["backoff"].as_array().unwrap();
-    assert_eq!(table.len(), 12);
+    assert_eq!(table.len(), 24);
+    assert!(
+        table
+            .iter()
+            .any(|e| e["waitMs"].as_f64().unwrap().fract() != 0.0)
+    );
     for entry in table {
         let attempt = entry["attempt"].as_u64().unwrap() as u32;
         let jitter = entry["random"].as_f64().unwrap();
@@ -55,8 +60,9 @@ fn backoff_numbers_equal_the_golden_at_each_jitter() {
             "attempt {attempt} jitter {jitter}"
         );
     }
-    assert_eq!(backoff_ms(1, 0.0), 375);
-    assert_eq!(backoff_ms(4, 1.0), 5000);
+    assert_eq!(backoff_ms(1, 0.0), 375.0);
+    assert_eq!(backoff_ms(4, 1.0), 5000.0);
+    assert_eq!(backoff_ms(1, 0.123456789), 405.86419725);
 }
 
 #[test]
@@ -82,7 +88,7 @@ fn every_golden_run_behaves_like_typescript() {
         let abort = run["abort"].as_str();
         let mut calls = 0usize;
         let mut infos: Vec<RetryInfo> = Vec::new();
-        let mut waits: Vec<u64> = Vec::new();
+        let mut waits: Vec<f64> = Vec::new();
         let outcome = with_retry(
             || {
                 let step = &steps[calls];
@@ -96,7 +102,7 @@ fn every_golden_run_behaves_like_typescript() {
             &|| abort == Some("before"),
             &mut || jitter,
             &mut |ms| {
-                waits.push(ms);
+                waits.push(ms as f64);
                 abort != Some("during")
             },
             &mut |info| infos.push(info.clone()),
@@ -111,7 +117,7 @@ fn every_golden_run_behaves_like_typescript() {
                 want["attempt"].as_u64().unwrap(),
                 "{name}"
             );
-            assert_eq!(got.wait_ms, want["waitMs"].as_u64().unwrap(), "{name}");
+            assert_eq!(got.wait_ms, want["waitMs"].as_f64().unwrap(), "{name}");
             assert_eq!(got.status.map(u64::from), want["status"].as_u64(), "{name}");
         }
         let expected_waits: Vec<u64> = expected_infos
@@ -175,10 +181,10 @@ fn a_retry_after_up_to_thirty_seconds_is_honoured_and_more_falls_back() {
             .as_u64()
             .unwrap()
     };
-    assert_eq!(wait("retry-after-0"), 0);
-    assert_eq!(wait("retry-after-5000"), 5000);
-    assert_eq!(wait("retry-after-30000"), 30000);
-    assert_eq!(wait("retry-after-30001-falls-back"), 500);
-    assert_eq!(wait("retry-after-negative-falls-back"), 500);
-    assert_eq!(wait("retry-after-ignored-for-empty"), 0);
+    assert_eq!(wait("retry-after-0"), 0.0);
+    assert_eq!(wait("retry-after-5000"), 5000.0);
+    assert_eq!(wait("retry-after-30000"), 30000.0);
+    assert_eq!(wait("retry-after-30001-falls-back"), 500.0);
+    assert_eq!(wait("retry-after-negative-falls-back"), 500.0);
+    assert_eq!(wait("retry-after-ignored-for-empty"), 0.0);
 }

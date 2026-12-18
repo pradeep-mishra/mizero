@@ -889,6 +889,92 @@
       }
     },
     {
+      "name": "text-and-finish-error-in-one-chunk",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"},\"finish_reason\":\"error\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "text",
+          "delta": "partial"
+        }
+      ],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "finish_reason error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "usage-text-and-finish-error-in-one-chunk",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"},\"finish_reason\":\"error\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1}}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "usage",
+          "input": 5,
+          "output": 1
+        },
+        {
+          "type": "text",
+          "delta": "partial"
+        }
+      ],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "finish_reason error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "reasoning-and-finish-error-in-one-chunk",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"think\"},\"finish_reason\":\"error\"}]}\n\ndata: [DONE]\n\n",
+      "events": [
+        {
+          "type": "reasoning",
+          "delta": "think"
+        }
+      ],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "finish_reason error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "error-object-with-usage-and-text",
+      "sse": "data: {\"error\":{\"message\":\"boom\"},\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1},\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ignored\"}}]}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "boom",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "tool-call-fragment-and-finish-error-in-one-chunk",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"error\"}]}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "finish_reason error",
+        "name": "ProviderError"
+      }
+    },
+    {
+      "name": "valid-call-then-error-chunk",
+      "sse": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{}\"}}]}}]}\n\ndata: {\"error\":{\"message\":\"late\"}}\n\ndata: [DONE]\n\n",
+      "events": [],
+      "error": {
+        "kind": "retryable",
+        "message": "stream error",
+        "body": "late",
+        "name": "ProviderError"
+      }
+    },
+    {
       "name": "no-choices-chunk",
       "sse": "data: {\"id\":\"x\"}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
       "events": [

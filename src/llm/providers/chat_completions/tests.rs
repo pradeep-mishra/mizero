@@ -116,16 +116,15 @@ fn run_stream(sse_text: &str) -> (Vec<Value>, Option<ProviderError>) {
     let mut merger = ChunkMerger::new();
     let mut events = Vec::new();
     for payload in parser.feed(sse_text.as_bytes()) {
-        match merger.push_payload(&payload) {
-            Ok(batch) => events.extend(batch.iter().map(|e| e.to_json())),
-            Err(error) => return (events, Some(error)),
+        let (batch, error) = merger.push_payload(&payload);
+        events.extend(batch.iter().map(|e| e.to_json()));
+        if error.is_some() {
+            return (events, error);
         }
     }
-    match merger.finish() {
-        Ok(batch) => events.extend(batch.iter().map(|e| e.to_json())),
-        Err(error) => return (events, Some(error)),
-    }
-    (events, None)
+    let (batch, error) = merger.finish();
+    events.extend(batch.iter().map(|e| e.to_json()));
+    (events, error)
 }
 
 #[test]
@@ -166,7 +165,7 @@ fn every_golden_stream_case_gives_the_same_events_or_error() {
         }
         ran += 1;
     }
-    assert!(ran >= 35);
+    assert!(ran >= 41);
 }
 
 #[test]
@@ -430,4 +429,58 @@ fn a_body_read_failure_is_a_retryable_stream_interrupted() {
     assert_eq!(error.kind, ErrorKind::Retryable);
     assert_eq!(error.message, "stream interrupted");
     assert_eq!(error.status, None);
+}
+
+#[test]
+fn events_from_a_chunk_that_also_fails_are_kept_before_the_error() {
+    let golden = golden();
+    let find = |name: &str| {
+        golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let expect = [
+        (
+            "text-and-finish-error-in-one-chunk",
+            vec!["text"],
+            "finish_reason error",
+        ),
+        (
+            "usage-text-and-finish-error-in-one-chunk",
+            vec!["usage", "text"],
+            "finish_reason error",
+        ),
+        (
+            "reasoning-and-finish-error-in-one-chunk",
+            vec!["reasoning"],
+            "finish_reason error",
+        ),
+        ("error-object-with-usage-and-text", vec![], "boom"),
+        (
+            "tool-call-fragment-and-finish-error-in-one-chunk",
+            vec![],
+            "finish_reason error",
+        ),
+        ("valid-call-then-error-chunk", vec![], "late"),
+        ("tool-call-index-then-id-only", vec!["tool_call"], ""),
+    ];
+    for (name, types, body) in expect {
+        let case = find(name);
+        let (events, error) = run_stream(case["sse"].as_str().unwrap());
+        let got: Vec<&str> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
+        assert_eq!(got, types, "{name}");
+        let error = error.unwrap_or_else(|| panic!("{name}: no error"));
+        if !body.is_empty() {
+            assert_eq!(error.body.as_deref(), Some(body), "{name}");
+        }
+        assert_eq!(
+            error.kind.as_str(),
+            case["error"]["kind"].as_str().unwrap(),
+            "{name}"
+        );
+    }
 }
