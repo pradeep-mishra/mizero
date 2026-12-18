@@ -99,16 +99,3 @@ pub fn current_dir() -> io::Result<PathBuf> {
         None => error,
     })
 }
-
-pub fn js_number_text(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".to_string();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
-    }
-    if value == 0.0 {
-        return "0".to_string();
-    }
-    format!("{value}")
-}

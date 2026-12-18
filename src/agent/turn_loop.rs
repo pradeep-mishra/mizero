@@ -251,11 +251,11 @@ fn run_tool(
         max_chars: session.max_chars,
         key_var: session.key_var.clone().unwrap_or_default(),
         parent_env: std::env::vars_os()
-            .map(|(name, value)| {
-                (
-                    name.to_string_lossy().into_owned(),
+            .filter_map(|(name, value)| {
+                Some((
+                    name.into_string().ok()?,
                     value.to_string_lossy().into_owned(),
-                )
+                ))
             })
             .collect(),
         clock: Box::new(now_ms),

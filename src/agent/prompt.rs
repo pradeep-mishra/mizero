@@ -25,8 +25,8 @@ pub fn platform_name(platform: &str) -> &str {
 
 pub fn resolve_home(home_env: Option<&str>, passwd_home: &Path) -> PathBuf {
     match home_env {
-        Some(home) if !home.is_empty() => PathBuf::from(home),
-        _ => passwd_home.to_path_buf(),
+        Some(home) => PathBuf::from(home),
+        None => passwd_home.to_path_buf(),
     }
 }
 

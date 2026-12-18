@@ -139,15 +139,25 @@ fn retry_after_ms(header: Option<&str>) -> Option<u64> {
     (seconds <= MAX_RETRY_AFTER_SECONDS).then_some((seconds * 1000.0) as u64)
 }
 
+fn starts_with_ignoring_ascii_case(text: &str, word: &str) -> bool {
+    text.get(..word.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(word))
+}
+
 fn mentions_overflow(body: &str) -> bool {
-    let lower = body.to_lowercase();
-    if lower.contains("maximum context") || lower.contains("too long") {
-        return true;
-    }
-    lower.match_indices("context").any(|(at, _)| {
-        let mut rest = lower[at + "context".len()..].chars();
-        matches!(rest.next(), Some(separator) if separator.len_utf16() == 1 && !"\n\r\u{2028}\u{2029}".contains(separator))
-            && rest.as_str().starts_with("length")
+    body.char_indices().any(|(at, _)| {
+        let rest = &body[at..];
+        if starts_with_ignoring_ascii_case(rest, "maximum context")
+            || starts_with_ignoring_ascii_case(rest, "too long")
+        {
+            return true;
+        }
+        if !starts_with_ignoring_ascii_case(rest, "context") {
+            return false;
+        }
+        let mut after = rest["context".len()..].chars();
+        matches!(after.next(), Some(separator) if separator.len_utf16() == 1 && !"\n\r\u{2028}\u{2029}".contains(separator))
+            && starts_with_ignoring_ascii_case(after.as_str(), "length")
     })
 }
 
@@ -189,7 +199,6 @@ pub fn classify_body_error() -> ProviderError {
 #[derive(Clone, Debug, PartialEq)]
 enum CallKey {
     Number(f64),
-    Index(String),
     Id(String),
     Missing,
 }
@@ -288,9 +297,7 @@ impl ChunkMerger {
     fn merge_tool_delta(&mut self, tool_delta: &Value) {
         let id = tool_delta.get("id").and_then(Value::as_str);
         let key = match (tool_delta.get("index").filter(|index| !index.is_null()), id) {
-            (Some(index), _) => index
-                .as_f64()
-                .map_or_else(|| CallKey::Index(index.to_string()), CallKey::Number),
+            (Some(index), _) => CallKey::Number(index.as_f64().unwrap_or(f64::NAN)),
             (None, Some(id)) => CallKey::Id(id.to_string()),
             (None, None) => CallKey::Missing,
         };
@@ -417,30 +424,126 @@ fn deliver(
     }
 }
 
-fn origin_of(url: &str) -> &str {
-    let after_scheme = url.find("://").map_or(0, |at| at + 3);
-    let end = url[after_scheme..]
-        .find('/')
-        .map_or(url.len(), |at| after_scheme + at);
-    &url[..end]
+struct Url<'a> {
+    scheme: String,
+    authority: &'a str,
+    path: &'a str,
+    query: Option<&'a str>,
 }
 
-fn resolve_location(base: &str, location: &str) -> String {
-    if location.contains("://") {
-        return location.to_string();
+fn scheme_end(text: &str) -> Option<usize> {
+    let mut chars = text.char_indices();
+    if !chars.next()?.1.is_ascii_alphabetic() {
+        return None;
     }
-    let origin = origin_of(base);
-    if let Some(rest) = location.strip_prefix("//") {
-        let scheme = &origin[..origin.find("://").map_or(0, |at| at + 1)];
-        return format!("{scheme}//{rest}");
+    chars
+        .find(|(_, character)| !(character.is_ascii_alphanumeric() || "+.-".contains(*character)))
+        .and_then(|(at, character)| (character == ':').then_some(at))
+}
+
+fn split_query(text: &str) -> (&str, Option<&str>) {
+    let without_fragment = text.split('#').next().unwrap_or(text);
+    match without_fragment.split_once('?') {
+        Some((path, query)) => (path, Some(query)),
+        None => (without_fragment, None),
     }
-    if location.starts_with('/') {
-        return format!("{origin}{location}");
+}
+
+fn parse_http_url(text: &str) -> Option<Url<'_>> {
+    let colon = scheme_end(text)?;
+    let scheme = text[..colon].to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return None;
     }
-    let directory = base[origin.len()..]
-        .rsplit_once('/')
-        .map_or("", |(head, _)| head);
-    format!("{origin}{directory}/{location}")
+    let after = text[colon + 1..].strip_prefix("//")?;
+    let (head, query) = split_query(after);
+    let slash = head.find('/').unwrap_or(head.len());
+    Some(Url {
+        scheme,
+        authority: &head[..slash],
+        path: if slash == head.len() {
+            "/"
+        } else {
+            &head[slash..]
+        },
+        query,
+    })
+}
+
+fn remove_dot_segments(path: &str) -> String {
+    let segments: Vec<&str> = path.split('/').collect();
+    let last = segments.len() - 1;
+    let mut kept: Vec<&str> = Vec::new();
+    for (index, segment) in segments.into_iter().enumerate() {
+        match segment {
+            "." => {
+                if index == last {
+                    kept.push("");
+                }
+            }
+            ".." => {
+                if kept.len() > 1 {
+                    kept.pop();
+                }
+                if index == last {
+                    kept.push("");
+                }
+            }
+            other => kept.push(other),
+        }
+    }
+    kept.join("/")
+}
+
+fn resolve_location(base: &str, location: &str) -> Option<String> {
+    let base = parse_http_url(base)?;
+    let join = |scheme: &str, authority: &str, path: &str, query: Option<&str>| {
+        let query = query.map(|query| format!("?{query}")).unwrap_or_default();
+        format!("{scheme}://{authority}{}{query}", remove_dot_segments(path))
+    };
+    if scheme_end(location).is_some() {
+        let target = parse_http_url(location)?;
+        return Some(join(
+            &target.scheme,
+            target.authority,
+            target.path,
+            target.query,
+        ));
+    }
+    if let Some(network_path) = location.strip_prefix("//") {
+        let absolute = format!("{}://{network_path}", base.scheme);
+        let target = parse_http_url(&absolute)?;
+        return Some(join(
+            &target.scheme,
+            target.authority,
+            target.path,
+            target.query,
+        ));
+    }
+    let (path, query) = split_query(location);
+    let merged = match (path, query) {
+        ("", _) => base.path.to_string(),
+        (path, _) if path.starts_with('/') => path.to_string(),
+        (path, _) => {
+            let directory = &base.path[..=base.path.rfind('/').unwrap_or(0)];
+            format!("{directory}{path}")
+        }
+    };
+    let query = if path.is_empty() && query.is_none() {
+        base.query
+    } else {
+        query
+    };
+    Some(join(&base.scheme, base.authority, &merged, query))
+}
+
+fn same_origin(first: &str, second: &str) -> bool {
+    match (parse_http_url(first), parse_http_url(second)) {
+        (Some(first), Some(second)) => {
+            first.scheme == second.scheme && first.authority.eq_ignore_ascii_case(second.authority)
+        }
+        _ => false,
+    }
 }
 
 fn follow_redirects(
@@ -451,17 +554,17 @@ fn follow_redirects(
 ) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
     let mut url = first_url;
     let mut posting = true;
-    let mut same_origin = true;
+    let mut keep_authorization = true;
     for _ in 0..=MAX_REDIRECTS {
         let response = if posting {
             let mut request = agent.post(&url).header("content-type", "application/json");
-            if same_origin {
+            if keep_authorization {
                 request = request.header("authorization", authorization);
             }
             request.send(body)?
         } else {
             let mut request = agent.get(&url);
-            if same_origin {
+            if keep_authorization {
                 request = request.header("authorization", authorization);
             }
             request.call()?
@@ -475,8 +578,9 @@ fn follow_redirects(
         else {
             return Ok(response);
         };
-        let next = resolve_location(&url, location);
-        same_origin = same_origin && origin_of(&next) == origin_of(&url);
+        let next = resolve_location(&url, location)
+            .ok_or_else(|| ureq::Error::BadUri(location.to_string()))?;
+        keep_authorization = keep_authorization && same_origin(&next, &url);
         posting = posting && matches!(code, 307 | 308);
         url = next;
     }

@@ -1,15 +1,17 @@
 use serde_json::{Number, Value};
 
-const WHOLE_LIMIT: f64 = 1e21;
+const PLAIN_LOWER: f64 = 1e-6;
+const PLAIN_UPPER: f64 = 1e21;
 
 pub fn js_number(value: f64) -> Value {
-    if value.fract() == 0.0 && value.abs() < WHOLE_LIMIT {
-        let digits = if value == 0.0 {
-            "0".to_string()
-        } else {
-            format!("{value}")
-        };
-        return digits.parse().map_or(Value::Null, Value::Number);
+    let size = value.abs();
+    if value == 0.0 {
+        return 0.into();
+    }
+    if (PLAIN_LOWER..PLAIN_UPPER).contains(&size) {
+        return format!("{value}")
+            .parse()
+            .map_or(Value::Null, Value::Number);
     }
     Number::from_f64(value).map_or(Value::Null, Value::Number)
 }

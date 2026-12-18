@@ -1,4 +1,4 @@
-use crate::nodecompat::{js_number_text, normalize_path};
+use crate::nodecompat::normalize_path;
 use serde_json::{Map, Value};
 use std::fmt;
 use std::fs;
@@ -74,8 +74,8 @@ pub fn env_text(name: &str) -> Option<String> {
 
 pub fn home_dir(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     match env("HOME") {
-        Some(home) if !home.is_empty() => PathBuf::from(home),
-        _ => std::env::home_dir().unwrap_or_default(),
+        Some(home) => PathBuf::from(home),
+        None => std::env::home_dir().unwrap_or_default(),
     }
 }
 
@@ -143,7 +143,7 @@ pub fn load_config(
         Value::String(text) => text.clone(),
         Value::Number(number) => number
             .as_f64()
-            .map_or_else(|| "null".to_string(), js_number_text),
+            .map_or_else(|| "null".to_string(), |value| value.to_string()),
         other => other.to_string(),
     };
     if !PROVIDER_IDS.contains(&provider.as_str()) {
