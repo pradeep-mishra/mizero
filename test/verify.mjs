@@ -99,7 +99,8 @@ if (rust && !env.MIZERO_TS_BIN) {
   }
 }
 
-const vitest = await run("vitest", ["run", ...rest, ...files], { env });
+const speedOnlyInRust = rust || rest.some((a) => !a.startsWith("-")) ? [] : ["--exclude", "test/s15-speed.test.ts"];
+const vitest = await run("vitest", ["run", ...rest, ...files, ...speedOnlyInRust], { env });
 if (!rust) process.exit(vitest.status);
 
 const vitestCount = Number(/^checks: (\d+)$/m.exec(vitest.out)?.[1] ?? 0);

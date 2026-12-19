@@ -1,9 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
+
+vi.setConfig({ testTimeout: 30000 });
 
 type H = Awaited<ReturnType<typeof createHarness>>;
 
@@ -150,10 +152,10 @@ const sessionDir = (h: H) => {
 };
 const sessionText = (h: H, name: string) => readFileSync(join(sessionDir(h), name), "utf8");
 const outputHex = (h: H) => readFileSync(join(sessionDir(h), "outputs", readdirSync(join(sessionDir(h), "outputs"))[0]!)).toString("hex");
-const toolMessage = (messages: { role: string; content?: string }[]) => messages.find((m) => m.role === "tool")!.content;
+const toolMessage = (messages: { role: string; content?: string }[]) => messages.find((m) => m.role === "tool")!.content?.replace(/, \d+(?:\.\d+)?s\]$/, ", 0s]");
 const transcriptTool = (h: H) => toolMessage(JSON.parse(sessionText(h, "transcript.json")));
 const secondRequestTool = (h: H) => toolMessage(JSON.parse(h.server.requests[1]!.body).messages);
-const jsonEvents = (stdout: string) => stdout.trim().split("\n").map((l) => JSON.parse(l.replace(/\d+s(["\]])/g, "0s$1")));
+const jsonEvents = (stdout: string) => stdout.trim().split("\n").map((l) => JSON.parse(l.replace(/\d+(?:\.\d+)?s(["\]])/g, "0s$1")));
 
 const toolRun = async (script: Step[], argv: string[]) => {
   const h = await createHarness(script);

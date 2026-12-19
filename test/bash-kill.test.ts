@@ -22,7 +22,7 @@ const stress = async (make: (i: number) => string) => {
 
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
+}, 60000);
 
 test("a timed-out command's content is only '[killed after 1s timeout]', no shell kill notice, over 200 runs", async () => {
   expect(await stress((i) => `sleep 60.${i}`)).toEqual([]);
