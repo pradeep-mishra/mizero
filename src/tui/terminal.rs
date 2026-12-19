@@ -1,4 +1,4 @@
-use crate::config::node_read_error;
+use crate::nodecompat::node_read_error;
 use crate::session::journal::journal;
 use crate::sys;
 pub use crate::sys::{SIGHUP, SIGWINCH};
