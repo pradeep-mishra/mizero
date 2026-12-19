@@ -453,13 +453,15 @@ fn split_query(text: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn parse_http_url(text: &str) -> Option<Url<'_>> {
+fn http_scheme(text: &str) -> Option<(String, &str)> {
     let colon = scheme_end(text)?;
     let scheme = text[..colon].to_ascii_lowercase();
-    if scheme != "http" && scheme != "https" {
-        return None;
-    }
-    let after = text[colon + 1..].strip_prefix("//")?;
+    matches!(scheme.as_str(), "http" | "https").then(|| (scheme, &text[colon + 1..]))
+}
+
+fn parse_http_url(text: &str) -> Option<Url<'_>> {
+    let (scheme, rest) = http_scheme(text)?;
+    let after = rest.strip_prefix("//")?;
     let (head, query) = split_query(after);
     let slash = head.find('/').unwrap_or(head.len());
     Some(Url {
@@ -494,30 +496,119 @@ fn dot_segment(segment: &str) -> &str {
     }
 }
 
-fn fetch_url_without_credentials(text: &str) -> Option<String> {
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let pair = text
+            .get(at + 1..at + 3)
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match (bytes[at], pair) {
+            (b'%', Some(byte)) => {
+                decoded.push(byte);
+                at += 3;
+            }
+            (byte, _) => {
+                decoded.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+fn ipv4_number(text: &str) -> Option<u64> {
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some("") => Some(0),
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None if text.len() > 1 && text.starts_with('0') => u64::from_str_radix(&text[1..], 8).ok(),
+        None => text.parse().ok(),
+    }
+}
+
+fn normalise_ipv4(labels: &[&str]) -> Option<String> {
+    let numbers: Vec<u64> = labels
+        .iter()
+        .map(|label| ipv4_number(label))
+        .collect::<Option<_>>()?;
+    let (last, leading) = numbers.split_last()?;
+    if leading.len() > 3
+        || leading.iter().any(|number| *number > 255)
+        || *last >= 256u64.pow(4 - leading.len() as u32)
+    {
+        return None;
+    }
+    let value = leading
+        .iter()
+        .enumerate()
+        .fold(*last, |sum, (at, number)| sum + (number << (8 * (3 - at))));
+    Some(format!(
+        "{}.{}.{}.{}",
+        value >> 24,
+        (value >> 16) & 255,
+        (value >> 8) & 255,
+        value & 255
+    ))
+}
+
+fn normalise_host(host: &str) -> Option<String> {
+    let mapped: String = percent_decode(host)
+        .chars()
+        .filter_map(|c| match c {
+            '\u{00AD}' | '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}' => None,
+            '\u{3002}' | '\u{FF0E}' | '\u{FF61}' => Some('.'),
+            '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0),
+            other => Some(other),
+        })
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if !mapped.is_ascii() {
+        return Some(host.to_string());
+    }
+    let mut labels: Vec<&str> = mapped.split('.').collect();
+    if labels.len() > 1 && labels.last() == Some(&"") {
+        labels.pop();
+    }
+    let last = labels.last().copied().unwrap_or_default();
+    let hex = last
+        .strip_prefix("0x")
+        .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    if hex || (!last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit())) {
+        normalise_ipv4(&labels)
+    } else {
+        Some(mapped)
+    }
+}
+
+fn fetch_authority(authority: &str) -> Option<String> {
+    let host_and_port = match authority.rsplit_once('@') {
+        Some(("" | ":", rest)) => rest,
+        Some(_) => return None,
+        None => authority,
+    };
+    if host_and_port.starts_with('[') {
+        return Some(host_and_port.to_string());
+    }
+    match host_and_port.rsplit_once(':') {
+        Some((_, port)) if !port.bytes().all(|byte| byte.is_ascii_digit()) => None,
+        Some((host, port)) => Some(format!("{}:{port}", normalise_host(host)?)),
+        None => normalise_host(host_and_port),
+    }
+}
+
+fn fetch_url_if_usable(text: &str) -> Option<String> {
     let cleaned: String = text
         .trim_matches(|c: char| c <= ' ')
         .chars()
         .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
         .collect();
-    let colon = scheme_end(&cleaned)?;
-    let scheme = cleaned[..colon].to_ascii_lowercase();
-    if scheme != "http" && scheme != "https" {
-        return Some(cleaned);
-    }
-    let rest = cleaned[colon + 1..].trim_start_matches(['/', '\\']);
-    let rest = rest.split('#').next().unwrap_or(rest);
-    let (before_query, query) = match rest.split_once('?') {
-        Some((before, query)) => (before, Some(query)),
-        None => (rest, None),
+    let Some((scheme, rest)) = http_scheme(&cleaned) else {
+        return scheme_end(&cleaned).map(|_| cleaned);
     };
+    let (before_query, query) = split_query(rest.trim_start_matches(['/', '\\']));
     let end = before_query.find(['/', '\\']).unwrap_or(before_query.len());
     let (authority, path) = before_query.split_at(end);
-    let host = match authority.rsplit_once('@') {
-        Some(("", host)) => host,
-        Some(_) => return None,
-        None => authority,
-    };
     let path = path.replace('\\', "/");
     let joined = path
         .split('/')
@@ -529,7 +620,8 @@ fn fetch_url_without_credentials(text: &str) -> Option<String> {
         .map(|query| format!("?{}", percent_encode(query, " \"#<>'")))
         .unwrap_or_default();
     Some(format!(
-        "{scheme}://{host}{}{query}",
+        "{scheme}://{}{}{query}",
+        fetch_authority(authority)?,
         percent_encode(&path, " \"<>`{}^")
     ))
 }
@@ -659,7 +751,7 @@ fn call_model(
     request: &Request,
     sender: &Sender<Result<StreamEvent, ProviderError>>,
 ) {
-    let first_url = fetch_url_without_credentials(&format!("{base_url}/chat/completions"));
+    let first_url = fetch_url_if_usable(&format!("{base_url}/chat/completions"));
     let response = match first_url
         .ok_or(ureq::Error::BadUri(String::new()))
         .and_then(|url| follow_redirects(agent, url, authorization, &body))
