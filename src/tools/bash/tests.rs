@@ -434,8 +434,14 @@ fn an_abort_flag_set_mid_run_kills_the_group_and_keeps_the_output_so_far() {
     let marker = unique_marker("2");
     let ctx = scratch.ctx(30000.0, 0, None);
     let flag = ctx.abort.clone();
+    let output_path = output_file(&scratch);
     let setter = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while std::time::Instant::now() < deadline
+            && !fs::read_to_string(&output_path).is_ok_and(|text| text.contains("hi"))
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         flag.store(true, Ordering::SeqCst);
     });
     let start = std::time::Instant::now();
