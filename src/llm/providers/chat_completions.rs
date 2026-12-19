@@ -474,22 +474,64 @@ fn parse_http_url(text: &str) -> Option<Url<'_>> {
     })
 }
 
-fn fetch_url(text: &str) -> Option<String> {
+fn percent_encode(text: &str, extra: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if !(0x20..=0x7e).contains(&byte) || extra.as_bytes().contains(&byte) {
+                format!("%{byte:02X}")
+            } else {
+                char::from(byte).to_string()
+            }
+        })
+        .collect()
+}
+
+fn dot_segment(segment: &str) -> &str {
+    match segment.to_ascii_lowercase().as_str() {
+        "%2e" => ".",
+        ".%2e" | "%2e." | "%2e%2e" => "..",
+        _ => segment,
+    }
+}
+
+fn fetch_url_without_credentials(text: &str) -> Option<String> {
     let cleaned: String = text
         .trim_matches(|c: char| c <= ' ')
         .chars()
         .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
         .collect();
-    let cut = cleaned.find(['?', '#']).unwrap_or(cleaned.len());
-    let url = format!(
-        "{}{}",
-        cleaned[..cut].replace('\\', "/").replace(' ', "%20"),
-        &cleaned[cut..]
-    );
-    match parse_http_url(&url) {
-        Some(parsed) if parsed.authority.contains('@') => None,
-        _ => Some(url),
+    let colon = scheme_end(&cleaned)?;
+    let scheme = cleaned[..colon].to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return Some(cleaned);
     }
+    let rest = cleaned[colon + 1..].trim_start_matches(['/', '\\']);
+    let rest = rest.split('#').next().unwrap_or(rest);
+    let (before_query, query) = match rest.split_once('?') {
+        Some((before, query)) => (before, Some(query)),
+        None => (rest, None),
+    };
+    let end = before_query.find(['/', '\\']).unwrap_or(before_query.len());
+    let (authority, path) = before_query.split_at(end);
+    let host = match authority.rsplit_once('@') {
+        Some(("", host)) => host,
+        Some(_) => return None,
+        None => authority,
+    };
+    let path = path.replace('\\', "/");
+    let joined = path
+        .split('/')
+        .map(dot_segment)
+        .collect::<Vec<_>>()
+        .join("/");
+    let path = remove_dot_segments(if joined.is_empty() { "/" } else { &joined });
+    let query = query
+        .map(|query| format!("?{}", percent_encode(query, " \"#<>'")))
+        .unwrap_or_default();
+    Some(format!(
+        "{scheme}://{host}{}{query}",
+        percent_encode(&path, " \"<>`{}^")
+    ))
 }
 
 fn remove_dot_segments(path: &str) -> String {
@@ -617,7 +659,7 @@ fn call_model(
     request: &Request,
     sender: &Sender<Result<StreamEvent, ProviderError>>,
 ) {
-    let first_url = fetch_url(&format!("{base_url}/chat/completions"));
+    let first_url = fetch_url_without_credentials(&format!("{base_url}/chat/completions"));
     let response = match first_url
         .ok_or(ureq::Error::BadUri(String::new()))
         .and_then(|url| follow_redirects(agent, url, authorization, &body))
