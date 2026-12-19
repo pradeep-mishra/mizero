@@ -748,3 +748,16 @@ describe("the Rust-only guard in install.ts", () => {
     expect(await under(real)).toBeUndefined();
   }, 600_000);
 });
+
+describe("no dead code is kept alive by an attribute", () => {
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      return entry.isDirectory() ? sources(path) : entry.name.endsWith(".rs") ? [path] : [];
+    });
+
+  test("no file under src has an allow(dead_code) attribute", () => {
+    const hits = sources(join(repo, "src")).filter((path) => /allow\s*\(\s*(?:[^)]*,\s*)?dead_code/.test(readFileSync(path, "utf8")));
+    expect(hits.map((path) => relative(repo, path))).toEqual([]);
+  });
+});
