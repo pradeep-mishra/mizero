@@ -1,5 +1,5 @@
 use super::width::text_width;
-use crate::nodecompat::replace_lone_surrogates;
+use crate::nodecompat::{LONE_LENGTH, replace_lone_surrogates, starts_with_lone_surrogate};
 use std::io::Write;
 
 #[cfg(test)]
@@ -21,13 +21,19 @@ pub fn wrap(line: &str, cols: usize) -> Vec<String> {
                 continue;
             }
         }
-        at += character.len_utf8();
-        let character_width = text_width(character.encode_utf8(&mut [0; 4]));
+        let length = if starts_with_lone_surrogate(&line[at..]) {
+            LONE_LENGTH
+        } else {
+            character.len_utf8()
+        };
+        let piece = &line[at..at + length];
+        at += length;
+        let character_width = text_width(piece);
         if width + character_width > cols {
             rows.push(std::mem::take(&mut current));
             width = 0;
         }
-        current.push(character);
+        current.push_str(piece);
         width += character_width;
     }
     rows.push(current);
@@ -231,10 +237,8 @@ impl<W: Write, S: Fn() -> (u16, u16)> Renderer<W, S> {
         if !self.body.is_empty() || hidden != self.hidden_now {
             self.hidden_now = hidden;
             let show = if hidden { "" } else { "\x1b[?25h" };
-            let frame = replace_lone_surrogates(&format!(
-                "\x1b[?2026h\x1b[?25l{}{show}\x1b[?2026l",
-                self.body
-            ));
+            let frame = format!("\x1b[?2026h\x1b[?25l{}{show}\x1b[?2026l", self.body);
+            let frame = replace_lone_surrogates(&frame);
             let _ = self.out.write_all(frame.as_bytes());
             let _ = self.out.flush();
             self.painted_at_stale_width = self.columns() != self.width;

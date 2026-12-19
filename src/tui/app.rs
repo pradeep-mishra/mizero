@@ -12,7 +12,7 @@ use crate::agent::turn_loop::{AgentError, Live, Session, compact_now, error_mess
 use crate::config::{env_text, home_dir};
 use crate::headless::setup;
 use crate::llm::types::ErrorKind;
-use crate::nodecompat::{push_joining_surrogates, utf16_length};
+use crate::nodecompat::{push_joining_surrogates, replace_lone_surrogates, utf16_length};
 use crate::session::journal::journal;
 use crate::tools::bash::begin_exit;
 use serde_json::{Map, Value, json};
@@ -173,6 +173,7 @@ pub fn tilde(path: &str, home: &str) -> String {
 }
 
 fn cut(text: &str, width: usize) -> String {
+    let text = &*replace_lone_surrogates(text);
     if text_width(text) <= width {
         return text.to_string();
     }

@@ -1,3 +1,4 @@
+use crate::nodecompat::replace_lone_surrogates;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -341,7 +342,7 @@ fn is_kirat_rai_vowel(character: char) -> bool {
 
 pub fn text_width(text: &str) -> usize {
     let mut previous = None;
-    let text: String = strip_ansi(text)
+    let text: String = strip_ansi(&replace_lone_surrogates(text))
         .chars()
         .filter(|character| {
             let run = is_kirat_rai_vowel(*character) && previous.is_some_and(is_kirat_rai_vowel);

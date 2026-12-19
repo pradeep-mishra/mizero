@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -110,7 +111,7 @@ pub fn current_dir() -> io::Result<PathBuf> {
 const HIGH_MARK: char = '\u{fffe}';
 const LOW_MARK: char = '\u{ffff}';
 const DIGIT_BASE: u32 = 0xFDD0;
-const LONE_LENGTH: usize = 9;
+pub const LONE_LENGTH: usize = 9;
 
 fn lone_surrogate(unit: u16) -> String {
     let mark = if unit < 0xDC00 { HIGH_MARK } else { LOW_MARK };
@@ -148,16 +149,48 @@ fn lone_runs(text: &str) -> impl Iterator<Item = (usize, u16)> + '_ {
         .filter_map(|(at, _)| lone_at(&text[at..]).map(|unit| (at, unit)))
 }
 
-fn map_lone_surrogates(text: &str, replacement: impl Fn(u16) -> String) -> String {
+fn map_lone_surrogates(text: &str, replacement: impl Fn(u16) -> String) -> Cow<'_, str> {
+    let mut runs = lone_runs(text).peekable();
+    if runs.peek().is_none() {
+        return Cow::Borrowed(text);
+    }
     let mut mapped = String::with_capacity(text.len());
     let mut from = 0;
-    for (at, unit) in lone_runs(text) {
+    for (at, unit) in runs {
         mapped.push_str(&text[from..at]);
         mapped.push_str(&replacement(unit));
         from = at + LONE_LENGTH;
     }
     mapped.push_str(&text[from..]);
-    mapped
+    Cow::Owned(mapped)
+}
+
+fn join_lone_pairs(text: String) -> String {
+    let runs: Vec<(usize, u16)> = lone_runs(&text).collect();
+    let mut joined = String::with_capacity(text.len());
+    let mut from = 0;
+    let mut index = 0;
+    while index < runs.len() {
+        let (at, unit) = runs[index];
+        let low = runs.get(index + 1).filter(|(next, low)| {
+            *next == at + LONE_LENGTH && (0xD800..0xDC00).contains(&unit) && *low >= 0xDC00
+        });
+        if let Some((_, low)) = low
+            && let Some(Ok(pair)) = char::decode_utf16([unit, *low]).next()
+        {
+            joined.push_str(&text[from..at]);
+            joined.push(pair);
+            from = at + 2 * LONE_LENGTH;
+            index += 1;
+        }
+        index += 1;
+    }
+    joined.push_str(&text[from..]);
+    joined
+}
+
+pub fn starts_with_lone_surrogate(text: &str) -> bool {
+    lone_at(text).is_some()
 }
 
 fn escape_unit(bytes: &[u8], at: usize) -> Option<u16> {
@@ -198,7 +231,7 @@ pub fn decode_lone_surrogates(json: &str) -> String {
         }
     }
     decoded.push_str(&json[from..]);
-    decoded
+    join_lone_pairs(decoded)
 }
 
 pub fn push_joining_surrogates(text: &mut String, more: &str) {
@@ -219,10 +252,10 @@ pub fn push_joining_surrogates(text: &mut String, more: &str) {
 }
 
 pub fn escape_lone_surrogates(json: &str) -> String {
-    map_lone_surrogates(json, |unit| format!("\\u{unit:04x}"))
+    map_lone_surrogates(json, |unit| format!("\\u{unit:04x}")).into_owned()
 }
 
-pub fn replace_lone_surrogates(text: &str) -> String {
+pub fn replace_lone_surrogates(text: &str) -> Cow<'_, str> {
     map_lone_surrogates(text, |_| "\u{fffd}".to_string())
 }
 

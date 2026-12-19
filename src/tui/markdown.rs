@@ -1,4 +1,4 @@
-use crate::nodecompat::{push_joining_surrogates, replace_lone_surrogates};
+use crate::nodecompat::push_joining_surrogates;
 use std::sync::OnceLock;
 
 use super::inline::characters::{
@@ -15,8 +15,7 @@ use super::width::text_width;
 mod tests;
 
 pub fn escape_controls(text: &str) -> String {
-    replace_lone_surrogates(text)
-        .replace('\t', "  ")
+    text.replace('\t', "  ")
         .chars()
         .map(|character| match character {
             '\n' => "\n".to_string(),
