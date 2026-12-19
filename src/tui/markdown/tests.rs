@@ -573,13 +573,15 @@ fn gen_markers_replays_the_ts_inputs_with_no_stray_escape_or_colour_outside_the_
     let allowed = [
         "1", "2", "3", "4", "22", "23", "24", "38;5;63", "38;5;111", "39",
     ];
+    look::set_color(true);
+    let red_open = look::red("x").split('x').next().unwrap().to_string();
     let cases = golden["genSplit"].as_array().unwrap();
     assert_eq!(cases.len(), 200);
     for (index, case) in cases.iter().enumerate() {
         let width = case["width"].as_u64().unwrap() as usize;
         let (rows, _) = drain(case["src"].as_str().unwrap(), width, &[]);
         let joined = rows.concat();
-        assert!(!joined.contains("\x1b[31m"), "case {index}");
+        assert!(!joined.contains(red_open.as_str()), "case {index}");
         let mut rest = joined.as_str();
         while let Some(start) = rest.find("\x1b[") {
             rest = &rest[start + 2..];

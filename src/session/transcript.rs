@@ -1,6 +1,6 @@
 use crate::jsnum::normalize_numbers;
 use crate::llm::types::Message;
-use crate::nodecompat::node_error;
+use crate::nodecompat::{escape_lone_surrogates, node_error};
 use crate::session::journal::journal;
 use crate::session::store::write_atomic;
 use serde_json::{Value, json};
@@ -152,7 +152,7 @@ pub fn transcript_text(messages: &[Message]) -> String {
     let list = normalize_numbers(&Value::Array(
         messages.iter().map(Message::to_json).collect(),
     ));
-    serde_json::to_string_pretty(&list).unwrap_or_default()
+    escape_lone_surrogates(&serde_json::to_string_pretty(&list).unwrap_or_default())
 }
 
 pub fn save_transcript(path: &Path, messages: &[Message]) -> io::Result<String> {

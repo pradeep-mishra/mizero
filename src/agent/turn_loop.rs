@@ -6,6 +6,7 @@ use crate::llm::retry::{EMPTY_TRIES, MAX_TRIES, RetryError, RetryInfo, random_ji
 use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
 };
+use crate::nodecompat::push_joining_surrogates;
 use crate::session::journal::{journal, now_ms};
 use crate::session::store::{Meta, save_meta};
 use crate::session::transcript::{insert_tool_result, last_good, reload, save_transcript};
@@ -179,7 +180,7 @@ fn ask(
         };
         match event {
             StreamEvent::Text { delta } => {
-                answer.content.push_str(&delta);
+                push_joining_surrogates(&mut answer.content, &delta);
                 emit(AgentEvent::Text { delta });
             }
             StreamEvent::Reasoning { delta } => {
@@ -404,7 +405,7 @@ fn summarize(
                 match receiver.recv_timeout(POLL) {
                     Ok(event) => {
                         if let StreamEvent::Text { delta } = event? {
-                            text.push_str(&delta);
+                            push_joining_surrogates(&mut text, &delta);
                         }
                     }
                     Err(RecvTimeoutError::Timeout) => continue,

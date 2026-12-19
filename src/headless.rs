@@ -1,4 +1,4 @@
-use crate::agent::events::AgentEvent;
+use crate::agent::events::{AgentEvent, plain_text};
 use crate::agent::prompt::{current_inputs, system_prompt};
 use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
 use crate::config::{Flags, env_text, home_dir, load_config};
@@ -17,7 +17,7 @@ const ABORTED_BASE: i32 = 128;
 
 fn print_event(event: &AgentEvent, json: bool) -> bool {
     if json {
-        return writeln!(std::io::stdout(), "{}", event.to_json())
+        return writeln!(std::io::stdout(), "{}", event.to_line())
             .is_err_and(|error| error.kind() == std::io::ErrorKind::BrokenPipe);
     }
     match event {
@@ -217,7 +217,7 @@ pub fn run(prompt: &str, json: bool, model: Option<String>, resume: Option<Strin
             if json {
                 print_event(&AgentEvent::Done { reply }, true);
             } else {
-                let _ = writeln!(std::io::stdout(), "{reply}");
+                let _ = writeln!(std::io::stdout(), "{}", plain_text(&reply));
             }
             0
         }

@@ -1,5 +1,6 @@
 use crate::jsnum::js_number;
 use crate::llm::types::ErrorKind;
+use crate::nodecompat::{escape_lone_surrogates, replace_lone_surrogates};
 use serde_json::{Map, Value};
 
 pub enum AgentEvent {
@@ -51,7 +52,15 @@ pub fn exit_value(exit: &Option<String>) -> Value {
     }
 }
 
+pub fn plain_text(text: &str) -> String {
+    replace_lone_surrogates(text)
+}
+
 impl AgentEvent {
+    pub fn to_line(&self) -> String {
+        escape_lone_surrogates(&self.to_json().to_string())
+    }
+
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         let mut put = |key: &str, value: Value| {

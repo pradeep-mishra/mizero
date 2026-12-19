@@ -1,3 +1,4 @@
+use crate::nodecompat::push_joining_surrogates;
 use std::sync::OnceLock;
 
 use super::inline::characters::{
@@ -661,7 +662,8 @@ impl Markdown {
 
     pub fn push(&mut self, delta: &str, width: usize) -> Out {
         self.last = width;
-        let joined = std::mem::take(&mut self.rest) + delta;
+        let mut joined = std::mem::take(&mut self.rest);
+        push_joining_surrogates(&mut joined, delta);
         let mut parts: Vec<String> = joined.split('\n').map(str::to_string).collect();
         self.rest = parts.pop().unwrap_or_default();
         let mut lines: Vec<String> = self.pending.take().into_iter().chain(parts).collect();

@@ -1,4 +1,5 @@
 use super::width::text_width;
+use crate::nodecompat::replace_lone_surrogates;
 use std::io::Write;
 
 #[cfg(test)]
@@ -230,7 +231,10 @@ impl<W: Write, S: Fn() -> (u16, u16)> Renderer<W, S> {
         if !self.body.is_empty() || hidden != self.hidden_now {
             self.hidden_now = hidden;
             let show = if hidden { "" } else { "\x1b[?25h" };
-            let frame = format!("\x1b[?2026h\x1b[?25l{}{show}\x1b[?2026l", self.body);
+            let frame = replace_lone_surrogates(&format!(
+                "\x1b[?2026h\x1b[?25l{}{show}\x1b[?2026l",
+                self.body
+            ));
             let _ = self.out.write_all(frame.as_bytes());
             let _ = self.out.flush();
             self.painted_at_stale_width = self.columns() != self.width;

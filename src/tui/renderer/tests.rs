@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::look;
 use serde_json::Value;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -330,7 +331,7 @@ fn merged_extended_codes(codes: &[String]) -> Vec<String> {
 
 #[test]
 fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24_codes() {
-    crate::tui::look::set_color(true);
+    look::set_color(true);
     let golden: Value = serde_json::from_str(GENERATED).unwrap();
     let cases = golden["genFrames"].as_array().unwrap();
     assert_eq!(cases.len(), 200);
@@ -350,9 +351,9 @@ fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24
         let mut renderer = Renderer::new(screen, move || reader.lock().unwrap().size);
         let mut markdown = crate::tui::markdown::Markdown::new();
         let strip = vec![
-            "─".repeat(width),
-            "❯ ".to_string(),
-            "─".repeat(width),
+            look::TABLE_LINE.repeat(width),
+            look::PROMPT.to_string(),
+            look::TABLE_LINE.repeat(width),
             "status".to_string(),
         ];
         let mut current = Vec::new();

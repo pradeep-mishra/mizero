@@ -106,3 +106,89 @@ pub fn current_dir() -> io::Result<PathBuf> {
         None => error,
     })
 }
+
+const LONE_SURROGATE_BASE: u32 = 0xF0000;
+
+fn lone_surrogate(unit: u16) -> char {
+    char::from_u32(LONE_SURROGATE_BASE + u32::from(unit) - 0xD800).unwrap_or('\u{fffd}')
+}
+
+fn lone_unit(character: char) -> Option<u16> {
+    let code = character as u32;
+    (LONE_SURROGATE_BASE..LONE_SURROGATE_BASE + 0x800)
+        .contains(&code)
+        .then(|| (code - LONE_SURROGATE_BASE + 0xD800) as u16)
+}
+
+fn escape_unit(characters: &[char], at: usize) -> Option<u16> {
+    let digits = characters.get(at..at + 6)?;
+    if digits[0] != '\\' || digits[1] != 'u' || !digits[2..].iter().all(char::is_ascii_hexdigit) {
+        return None;
+    }
+    u16::from_str_radix(&digits[2..].iter().collect::<String>(), 16).ok()
+}
+
+pub fn decode_lone_surrogates(json: &str) -> String {
+    let characters: Vec<char> = json.chars().collect();
+    let mut decoded = String::with_capacity(json.len());
+    let mut at = 0;
+    while at < characters.len() {
+        if characters[at] != '\\' {
+            decoded.push(characters[at]);
+            at += 1;
+            continue;
+        }
+        match escape_unit(&characters, at) {
+            Some(0xD800..0xDC00)
+                if matches!(escape_unit(&characters, at + 6), Some(0xDC00..0xE000)) =>
+            {
+                decoded.extend(&characters[at..at + 12]);
+                at += 12;
+            }
+            Some(unit @ 0xD800..0xE000) => {
+                decoded.push(lone_surrogate(unit));
+                at += 6;
+            }
+            _ => {
+                decoded.extend(&characters[at..(at + 2).min(characters.len())]);
+                at += 2;
+            }
+        }
+    }
+    decoded
+}
+
+pub fn push_joining_surrogates(text: &mut String, more: &str) {
+    let high = text.chars().last().and_then(lone_unit);
+    let low = more.chars().next().and_then(lone_unit);
+    if let (Some(high @ 0xD800..0xDC00), Some(low @ 0xDC00..0xE000)) = (high, low)
+        && let Some(Ok(pair)) = char::decode_utf16([high, low]).next()
+    {
+        text.pop();
+        text.push(pair);
+        text.push_str(&more[more.chars().next().map_or(0, char::len_utf8)..]);
+        return;
+    }
+    text.push_str(more);
+}
+
+pub fn escape_lone_surrogates(json: &str) -> String {
+    json.chars()
+        .map(|character| match lone_unit(character) {
+            Some(unit) => format!("\\u{unit:04x}"),
+            None => character.to_string(),
+        })
+        .collect()
+}
+
+pub fn replace_lone_surrogates(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if lone_unit(character).is_some() {
+                '\u{fffd}'
+            } else {
+                character
+            }
+        })
+        .collect()
+}

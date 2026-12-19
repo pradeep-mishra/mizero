@@ -2,6 +2,7 @@ use crate::llm::sse::SseParser;
 use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall,
 };
+use crate::nodecompat::{decode_lone_surrogates, escape_lone_surrogates, push_joining_surrogates};
 use serde_json::{Map, Value};
 use std::io::Read;
 use std::sync::Arc;
@@ -218,7 +219,7 @@ impl ChunkMerger {
     }
 
     pub fn push_payload(&mut self, payload: &str) -> (Vec<StreamEvent>, Option<ProviderError>) {
-        let json: Value = match serde_json::from_str(payload) {
+        let json: Value = match serde_json::from_str(&decode_lone_surrogates(payload)) {
             Ok(Value::Null) | Err(_) => {
                 return (Vec::new(), Some(stream_failure("stream interrupted", None)));
             }
@@ -325,13 +326,13 @@ impl ChunkMerger {
             .and_then(|function| function.get("name"))
             .and_then(Value::as_str)
         {
-            call.name.push_str(name);
+            push_joining_surrogates(&mut call.name, name);
         }
         if let Some(arguments) = function
             .and_then(|function| function.get("arguments"))
             .and_then(Value::as_str)
         {
-            call.arguments.push_str(arguments);
+            push_joining_surrogates(&mut call.arguments, arguments);
         }
     }
 
@@ -655,7 +656,8 @@ impl Provider for ChatCompletions {
                     return;
                 }
             };
-            let body = build_request_body(&request, cache_control).to_string();
+            let body =
+                escape_lone_surrogates(&build_request_body(&request, cache_control).to_string());
             call_model(&base_url, &authorization, body, &request, &sender);
         });
         receiver

@@ -91,3 +91,39 @@ test("-p --json: a lone high half is kept as the escape in the text event and th
     { type: "done", reply: "hello \ud83d world\n" },
   ]);
 });
+
+const resumed = async (extra: string[]) => {
+  const h = await createHarness([script(lone), { text: "ok" }]);
+  hs.push(h);
+  expect((await h.run(["-p", "go"], { timeoutMs: 15000 })).status).toBe(0);
+  const r = await h.run(["--resume", ...extra], { timeoutMs: 15000 });
+  const second = JSON.parse(h.server.requests[1]!.body).messages.filter((m: { role: string }) => m.role !== "system");
+  return { r, h, second };
+};
+
+test("--resume of a session whose transcript holds a lone high half loads, sends it back as the same text and answers, exit 0", async () => {
+  const { r, h, second } = await resumed(["-p", "again"]);
+  expect([r.status, h.server.requests.length]).toEqual([0, 2]);
+  expect(r.stdout).toBe("ok\n");
+  expect(second[0]).toEqual({ role: "user", content: "go" });
+  expect(second[1]).toEqual({ role: "assistant", content: "hello \ud83d world\n" });
+  expect(second.at(-1)).toEqual({ role: "user", content: "again" });
+});
+
+test("--resume in the TUI of a session whose transcript holds a lone high half loads, shows the one-line resumed banner with 1 turns and nothing else, exit 0", async () => {
+  const h = await createHarness([script(lone)]);
+  hs.push(h);
+  expect((await h.run(["-p", "go"], { timeoutMs: 15000 })).status).toBe(0);
+  const r = await drive(h, {
+    bin: "env",
+    args: ["TERM=xterm-256color", process.env.MIZERO_BIN!, "--resume"],
+    cols: 100,
+    rows: 30,
+    timeoutMs: 20000,
+    steps: [{ until: "❯ ", after: 600 }, { after: 300, send: "/exit" }, { after: 300, send: "\r" }],
+  });
+  const rows = screen(Buffer.from(r.stdout).toString(), 100, 30).lines.filter((l) => l.trim());
+  expect(r.exit).toBe(0);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatch(/^resumed session \d{8}-\d{6}-[0-9a-f]{4} · 1 turns · /);
+});
