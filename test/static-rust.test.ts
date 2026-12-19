@@ -716,10 +716,6 @@ describe("the Rust-only guard in install.ts", () => {
   const targetScratch = join(repo, "target", `guard-${process.pid}`);
   afterAll(() => rmSync(targetScratch, { recursive: true, force: true }));
 
-  test("refuses the TS launcher bin/mizero", async () => {
-    expect(await under(join(repo, "bin", "mizero"))).toBeInstanceOf(Error);
-  });
-
   test("refuses a binary outside <repo>/target/", async () => {
     const outside = mkdtempSync(join(tmpdir(), "mizero-guard-"));
     throwaways.push(outside);

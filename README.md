@@ -16,7 +16,7 @@ Written in Rust (current stable toolchain, built with cargo). Runs on macOS (Lin
 cargo build --release
 ```
 
-The binary is `target/release/mizero`.
+The binary is `target/release/mizero`. Building needs a C compiler (the TLS library, rustls's crypto backend, compiles C); on macOS the Xcode command line tools have one.
 
 ## Install
 
@@ -270,7 +270,7 @@ Every error is one line starting with `error:`. Paths under your home folder may
 | `no session to resume in ~/.mizero/sessions` | No sessions yet. Run without `--resume`. |
 | `no session named <id> in ~/.mizero/sessions` | Check the id with `ls ~/.mizero/sessions`. |
 | `session <id> has no readable meta.json` | The session folder is damaged. Start a new one. |
-| `session <id> has no valid transcript.json or transcript.last_good.json` | Both transcripts are broken. Fix `transcript.json` by hand or start a new session. |
+| `session <id> has no valid transcript.json or transcript.last_good.json` | Both transcripts are broken, or the session never saved a turn (for example you quit before sending anything). Fix `transcript.json` by hand or start a new session. |
 | `mizero needs an interactive terminal; ...` | stdin or stdout is not a TTY. Use `mizero -p "..."`. |
 | `-p needs a prompt, ...` | Put the prompt right after `-p`. |
 | `--confirm needs the interactive terminal` | Drop `--confirm` from `-p` runs. |

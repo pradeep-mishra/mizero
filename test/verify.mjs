@@ -59,26 +59,24 @@ env.MIZERO_RUST_BIN = rustBin;
 env.MIZERO_BIN = rustBin;
 
 let cargoCount = 0;
-{
-  const fmt = await runCaptured("cargo", ["fmt", "--check"], { cwd: repo, env });
-  if (fmt.status !== 0 || fmt.out !== "") {
-    console.log("cargo fmt --check: failed");
-    failed = true;
-  }
-  const clippy = await runCaptured("cargo", ["clippy", "--all-targets", "--", "-D", "warnings"], { cwd: repo, env });
-  const stray = strayClippyLines(clippy.out);
-  if (clippy.status !== 0 || stray.length > 0) {
-    console.log(`cargo clippy: failed (${stray.length} unlisted warning or error lines)`);
-    failed = true;
-  }
-  const cargoTest = await run("cargo", ["test"], { cwd: repo, env });
-  const results = [...cargoTest.out.matchAll(/test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored/g)];
-  cargoCount = results.reduce((sum, m) => sum + Number(m[1]), 0);
-  const ignored = results.reduce((sum, m) => sum + Number(m[3]), 0);
-  if (cargoTest.status !== 0 || cargoCount === 0 || ignored > 0) {
-    console.log(`cargo test: failed (exit ${cargoTest.status}, ${cargoCount} passed, ${ignored} ignored)`);
-    failed = true;
-  }
+const fmt = await runCaptured("cargo", ["fmt", "--check"], { cwd: repo, env });
+if (fmt.status !== 0 || fmt.out !== "") {
+  console.log("cargo fmt --check: failed");
+  failed = true;
+}
+const clippy = await runCaptured("cargo", ["clippy", "--all-targets", "--", "-D", "warnings"], { cwd: repo, env });
+const stray = strayClippyLines(clippy.out);
+if (clippy.status !== 0 || stray.length > 0) {
+  console.log(`cargo clippy: failed (${stray.length} unlisted warning or error lines)`);
+  failed = true;
+}
+const cargoTest = await run("cargo", ["test"], { cwd: repo, env });
+const results = [...cargoTest.out.matchAll(/test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored/g)];
+cargoCount = results.reduce((sum, m) => sum + Number(m[1]), 0);
+const ignored = results.reduce((sum, m) => sum + Number(m[3]), 0);
+if (cargoTest.status !== 0 || cargoCount === 0 || ignored > 0) {
+  console.log(`cargo test: failed (exit ${cargoTest.status}, ${cargoCount} passed, ${ignored} ignored)`);
+  failed = true;
 }
 
 if (!env.MIZERO_TS_BIN) {
@@ -101,10 +99,10 @@ const vitest = await run("vitest", ["run", ...rest, ...files], { env });
 const vitestCount = Number(/^checks: (\d+)$/m.exec(vitest.out)?.[1] ?? 0);
 if (vitest.status !== 0) failed = true;
 if (!rest.some((a) => !a.startsWith("-"))) {
-  const floorFile = join(repo, ".ril", "evidence", "check-baseline-rust.txt");
+  const floorFile = join(repo, "test", "count-floor.txt");
   const floor = /^checks: (\d+) \+ (\d+)$/m.exec(existsSync(floorFile) ? readFileSync(floorFile, "utf8") : "");
   if (!floor) {
-    console.log("count floor: .ril/evidence/check-baseline-rust.txt missing or malformed");
+    console.log("count floor: test/count-floor.txt missing or malformed");
     failed = true;
   } else if (vitestCount < Number(floor[1]) || cargoCount < Number(floor[2])) {
     console.log(`count floor: ${vitestCount} + ${cargoCount} is below ${floor[1]} + ${floor[2]}`);

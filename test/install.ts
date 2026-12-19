@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-function useRustBinary() {
+export default function setup() {
   const bin = resolve(process.env.MIZERO_BIN || join(repo, "target", "release", "mizero"));
   if (!bin.startsWith(join(repo, "target") + sep)) throw new Error(`MIZERO_BIN must be a file under ${join(repo, "target")}: ${bin}`);
   if (!statSync(bin, { throwIfNoEntry: false })?.isFile()) throw new Error(`MIZERO_BIN is not a file: ${bin}`);
@@ -17,8 +17,4 @@ function useRustBinary() {
   const version = execFileSync(bin, ["--version"], { encoding: "utf8" }).trim();
   if (version !== "0.1.0") throw new Error(`MIZERO_BIN --version printed ${version}, expected 0.1.0`);
   process.env.MIZERO_BIN = bin;
-}
-
-export default function setup() {
-  useRustBinary();
 }
