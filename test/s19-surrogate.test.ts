@@ -304,3 +304,27 @@ test("TUI, emphasis delimiters next to a lone half render as on TS: the delimite
   const rows = screen(Buffer.from(r.stdout).subarray(0, r.marks[2]).toString(), 60, 24).lines.filter((l) => l.trim());
   expect(rows.slice(0, 8)).toEqual(["❯ go", "● a\ufffd b c", "  x \ufffd y z", "  q \ufffd w", "  (\ufffd) k", "  m\ufffdn", "  v b\ufffdc", "  END"]);
 });
+
+test("-p --json, an escaped pair split across two argument deltas joins as one character everywhere", async () => {
+  const { h, r } = await toolRun([splitCall('{"command":"echo \\ud83d', '\\ude00","description":"w"}'), finished], ["-p", "go", "--json"]);
+  expect(r.status).toBe(0);
+  const events = jsonEvents(r.stdout);
+  expect(events[0]).toEqual({ type: "tool_start", id: "c1", description: "w", command: "echo 😀" });
+  expect(events[1]).toMatchObject({ type: "tool_end", id: "c1", output: "😀\n[exit 0, 0s]", exit: 0 });
+  expect(outputHex(h)).toBe("f09f98800a");
+  expect(sessionText(h, "journal.jsonl")).toContain('"command":"echo 😀"');
+  expect(transcriptTool(h)).toBe("😀\n[exit 0, 0s]");
+  expect(secondRequestTool(h)).toBe("😀\n[exit 0, 0s]");
+});
+
+test("-p --json, an escaped low half then a raw high half do not join: two replacement characters", async () => {
+  const { h, r } = await toolRun([splitCall('{"command":"echo \\ude00', '\ud83d","description":"w"}'), finished], ["-p", "go", "--json"]);
+  expect(r.status).toBe(0);
+  const events = jsonEvents(r.stdout);
+  expect(events[0]).toEqual({ type: "tool_start", id: "c1", description: "w", command: "echo \ude00\ud83d" });
+  expect(events[1]).toMatchObject({ type: "tool_end", id: "c1", output: "\ufffd\ufffd\n[exit 0, 0s]", exit: 0 });
+  expect(outputHex(h)).toBe("efbfbdefbfbd0a");
+  expect(sessionText(h, "journal.jsonl")).toContain('"command":"echo \\ude00\\ud83d"');
+  expect(transcriptTool(h)).toBe("\ufffd\ufffd\n[exit 0, 0s]");
+  expect(secondRequestTool(h)).toBe("\ufffd\ufffd\n[exit 0, 0s]");
+});
