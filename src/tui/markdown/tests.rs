@@ -535,3 +535,34 @@ fn gen_wrap_replays_the_ts_inputs_and_agrees_with_the_ts_rows() {
         assert_eq!(tokens.concat(), words.concat(), "case {index}");
     }
 }
+
+#[test]
+fn narrow_windows_with_wide_characters_equal_the_ts_rows() {
+    let golden = golden();
+    let cases = golden["narrow"].as_array().unwrap();
+    assert!(cases.len() >= 50);
+    for case in cases {
+        let width = case["width"].as_u64().unwrap() as usize;
+        let name = case["name"].as_str().unwrap();
+        let (rows, _) = drain(case["text"].as_str().unwrap(), width, &[]);
+        assert_eq!(rows, strings(&case["rows"]), "{name} width {width}");
+    }
+}
+
+#[test]
+fn a_wide_character_in_a_column_shrunk_to_one_cell_gets_no_extra_space() {
+    look::set_color(true);
+    let (rows, _) = drain("| \u{5b57} | b | c | d |\n|---|---|---|---|\n", 17, &[]);
+    let shown = plains(&rows);
+    assert_eq!(
+        shown[2],
+        format!(
+            "  {}\u{5b57} {}   {}   {}   {}",
+            look::TABLE_BAR,
+            look::TABLE_BAR,
+            look::TABLE_BAR,
+            look::TABLE_BAR,
+            look::TABLE_BAR
+        )
+    );
+}

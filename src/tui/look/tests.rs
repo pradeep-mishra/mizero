@@ -126,6 +126,14 @@ fn every_style_equals_the_golden_with_colour_on() {
             assert_eq!(style(input), text(&case["out"]), "{name} {input:?}");
         }
     }
+    set_background(1.0);
+}
+
+#[test]
+#[ignore]
+fn accent_child() {
+    let golden = look_golden();
+    set_color(true);
     for accent in golden["accents"].as_array().unwrap() {
         let luminance = accent["luminance"].as_f64().unwrap();
         set_background(luminance);
@@ -140,7 +148,22 @@ fn every_style_equals_the_golden_with_colour_on() {
             }
         }
     }
-    set_background(1.0);
+}
+
+#[test]
+fn the_accent_goldens_hold_in_a_process_of_their_own() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "tui::look::tests::accent_child",
+            "--test-threads=1",
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("1 passed"), "{text}");
 }
 
 const COLOUR: &str = include_str!("../../../test/golden/colour.json");

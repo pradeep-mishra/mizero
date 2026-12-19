@@ -148,6 +148,20 @@ const replies = [
   ["empty", ""],
 ];
 
+const narrow = [
+  ["wide-char-in-first-column", "| 字 | b | c | d |\n|---|---|---|---|\n", [17, 16, 15, 14, 12, 10]],
+  ["wide-char-in-first-column-with-body", "| 字 | b | c | d |\n|---|---|---|---|\n| 字 | 字字 | x | y |\n", [17, 16, 15, 12]],
+  ["wide-char-in-last-column", "| a | b | c | 字 |\n|---|---|---|---|\n| 1 | 2 | 3 | 字 |\n", [17, 16, 15, 12]],
+  ["wide-char-in-middle-column", "| a | 字字 | c |\n|---|---|---|\n| 1 | 字 | 3 |\n", [17, 14, 12, 10, 8]],
+  ["emoji-in-table", "| \ud83d\ude00 | b | c | d |\n|---|---|---|---|\n| \ud83d\udc4d\ud83c\udffd | b | c | d |\n", [17, 16, 14, 12]],
+  ["combining-in-table", "| e\u0301 | b | c | d |\n|---|---|---|---|\n| n\u0303 | b | c | d |\n", [17, 14, 12]],
+  ["wide-table-with-words", "| \u8868\u793a | word word | \u5e45 |\n|---|---|---|\n| \u8868\u793a\u8868\u793a | a long cell of words | x |\n", [17, 16, 15, 14, 13, 12, 11, 10]],
+  ["five-columns-wide-char", "| 字 | b | c | d | e |\n|---|---|---|---|---|\n| 字 | b | c | d | e |\n", [17, 16, 15, 14, 13, 12]],
+  ["one-column-wide-char", "| 字字字字字 |\n|---|\n| 字字字字字字 |\n", [17, 12, 8, 5, 4, 3]],
+  ["tiny-widths-paragraph", "alpha beta 字字 gamma delta\n", [17, 12, 8, 5, 3, 2, 1]],
+  ["tiny-widths-list-and-fence", "- item 字字 here\n  - nested \ud83d\ude00 item\n\n```\ncode 字字 line\n```\n", [17, 12, 8, 5]],
+];
+
 const controls = ["a\x1b[31mb\x1b[0m c\rd", "a\tb\x07", "\x1b", "\r", "\x07", "\t", "\x00\x01\x1f\x7f", "plain text", "a\tb\tc", "\x1b[31mred\x1b[0m", "line\nbreak", "e\u0301 字 😀\x07"];
 
 const run = (md, steps) => steps.map((step) => (step[0] === "end" ? md.end() : md.push(step[1], step[2])));
@@ -258,7 +272,17 @@ test("capture markdown", async () => {
     return { src, width, words, cuts, rows: rowsOf(outputs) };
   });
 
+  const narrowGolden = narrow.flatMap(([name, text, widths]) =>
+    widths.map((width) => {
+      const md = createMarkdown();
+      const pushed = md.push(text, width);
+      const ended = md.end();
+      return { name, text, width, rows: [...pushed.commit, ...ended.commit] };
+    }),
+  );
+
   writeGolden("markdown", {
+    narrow: narrowGolden,
     widths: WIDTHS,
     replies: replyGolden,
     scripts,
