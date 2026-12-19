@@ -16,21 +16,20 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 const ABORTED_BASE: i32 = 128;
 
-enum Closed {
-    No,
-    Stdout,
-    Stderr,
+fn stderr_line(text: &str) {
+    if writeln!(std::io::stderr(), "{text}").is_err() {
+        std::process::exit(1);
+    }
 }
 
-fn print_event(event: &AgentEvent, json: bool) -> Closed {
+fn print_event(event: &AgentEvent, json: bool) -> bool {
     if json {
-        let broken = writeln!(std::io::stdout(), "{}", event.to_line())
+        return writeln!(std::io::stdout(), "{}", event.to_line())
             .is_err_and(|error| error.kind() == std::io::ErrorKind::BrokenPipe);
-        return if broken { Closed::Stdout } else { Closed::No };
     }
-    let line = match event {
+    match event {
         AgentEvent::ToolStart { command, .. } => {
-            format!("$ {}", replace_lone_surrogates(command))
+            stderr_line(&format!("$ {}", replace_lone_surrogates(command)));
         }
         AgentEvent::Retry {
             attempt, wait_ms, ..
@@ -40,16 +39,12 @@ fn print_event(event: &AgentEvent, json: bool) -> Closed {
             } else {
                 format!("{}", (wait_ms / 1000.0).round())
             };
-            format!("retry {attempt} in {wait}s")
+            stderr_line(&format!("retry {attempt} in {wait}s"));
         }
-        AgentEvent::Notice { text } => replace_lone_surrogates(text).to_string(),
-        _ => return Closed::No,
-    };
-    if writeln!(std::io::stderr(), "{line}").is_err() {
-        Closed::Stderr
-    } else {
-        Closed::No
+        AgentEvent::Notice { text } => stderr_line(&replace_lone_surrogates(text)),
+        _ => {}
     }
+    false
 }
 
 pub fn setup(
@@ -87,11 +82,7 @@ pub fn setup(
             .map_err(|error| error.to_string())?,
     };
     if !session.notice.is_empty() {
-        let _ = writeln!(
-            std::io::stderr(),
-            "{}",
-            replace_lone_surrogates(&session.notice)
-        );
+        stderr_line(&replace_lone_surrogates(&session.notice));
     }
     let LoadedSession {
         dir,
@@ -222,22 +213,13 @@ pub fn run(prompt: &str, json: bool, model: Option<String>, resume: Option<Strin
             );
         }
     };
-    let stderr_closed = AtomicBool::new(false);
-    let emit = |event: AgentEvent| match print_event(&event, json) {
-        Closed::No => {}
-        Closed::Stdout => {
+    let emit = |event: AgentEvent| {
+        if print_event(&event, json) {
             signal.store(sys::SIGPIPE, Ordering::SeqCst);
-            abort.store(true, Ordering::SeqCst);
-        }
-        Closed::Stderr => {
-            stderr_closed.store(true, Ordering::SeqCst);
             abort.store(true, Ordering::SeqCst);
         }
     };
     let (session, outcome) = submit(session, prompt, &emit, Arc::clone(&abort), None);
-    if stderr_closed.load(Ordering::SeqCst) {
-        return 1;
-    }
     match outcome {
         Ok(reply) => {
             journal(&session.dir, "end", json!({ "reason": "done" }));

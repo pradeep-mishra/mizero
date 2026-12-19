@@ -14,7 +14,7 @@ const SYS_IMPORTERS = ["src/tools/bash.rs", "src/tui/terminal.rs", "src/session/
 const ENTROPY_IMPORTERS = ["src/session/store.rs", "src/llm/retry.rs"];
 const JSNUM_IMPORTERS = ["src/tools/bash.rs", "src/session/journal.rs", "src/agent/status.rs", "src/agent/turn_loop.rs", "src/agent/events.rs"];
 const ESCAPE_HOMES = ["src/tui/terminal.rs", "src/tui/renderer.rs"];
-const EXIT_HOMES = ["src/main.rs", "src/tui/app.rs"];
+const EXIT_HOMES = ["src/main.rs", "src/tui/app.rs", "src/headless.rs"];
 const ENV_NAME_HOMES = ["src/tools/bash.rs", "src/agent/prompt.rs", "src/tui/look.rs"];
 const FOUR_CRATES = ["serde_json", "ureq", "unicode-segmentation", "unicode-width"];
 const ALLOWED_USES: Record<string, string[]> = {
@@ -160,7 +160,7 @@ function checkImports(root: string): string[] {
     if (/\b(unicode_width|unicode_segmentation)\b/.test(code) && !path.startsWith("src/tui/width")) out.push(`${path}: names a unicode crate outside tui/width`);
     if (/\b(unsafe|extern)\b/.test(code) && path !== "src/sys.rs") out.push(`${path}: unsafe or extern outside sys.rs`);
     if (/\basync\s+fn\b/.test(code) || /\b(tokio|anyhow|thiserror)\b/.test(code)) out.push(`${path}: async fn or a banned crate`);
-    if (/\bprocess::exit\b/.test(code) && !EXIT_HOMES.includes(home)) out.push(`${path}: process::exit outside main.rs and tui/app.rs`);
+    if (/\bprocess::exit\b/.test(code) && !EXIT_HOMES.includes(home)) out.push(`${path}: process::exit outside main.rs, tui/app.rs and headless.rs`);
     if (MOVE_ERASE_SYNC.test(text) && !ESCAPE_HOMES.includes(home)) out.push(`${path}: cursor, erase or sync escape outside terminal.rs and renderer.rs`);
     if (path === "src/nodecompat.rs" && /\b(serde_json|ureq|unicode_width|unicode_segmentation)\b/.test(code)) out.push(`${path}: nodecompat must use std only`);
     if (isTest) continue;
