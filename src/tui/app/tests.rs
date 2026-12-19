@@ -88,3 +88,60 @@ fn unicode_whitespace_splits_and_trims_as_javascript_does() {
 fn empty_and_blank_commands_are_shell_commands() {
     check(|command| command.trim().is_empty());
 }
+
+fn caught_payload(raise: fn()) -> Box<dyn std::any::Any + Send> {
+    std::panic::catch_unwind(raise).unwrap_err()
+}
+
+#[test]
+fn a_panic_payload_goes_through_the_fatal_path_to_one_error_line_a_journal_and_exit_one() {
+    let payloads = [
+        caught_payload(|| panic!("static boom")),
+        caught_payload(|| panic!("{}", String::from("formatted boom"))),
+    ];
+    for (payload, message) in payloads.iter().zip(["static boom", "formatted boom"]) {
+        assert_eq!(panic_text(payload.as_ref()), message);
+        let dir = std::env::temp_dir().join(format!(
+            "mizero-app-panic-{}-{}",
+            std::process::id(),
+            message.len()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut restored = 0;
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let status = terminal::fatal_exit(
+            &panic_text(payload.as_ref()),
+            &dir,
+            || restored += 1,
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(status, 1);
+        assert_eq!(restored, 1);
+        assert!(!out.is_empty());
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            format!("error: {message}\n")
+        );
+        let lines: Vec<Value> = std::fs::read_to_string(dir.join("journal.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["type"], "error");
+        assert_eq!(lines[0]["kind"], "fatal");
+        assert_eq!(lines[0]["message"], message);
+        assert_eq!(lines[1]["type"], "end");
+        assert_eq!(lines[1]["reason"], "error");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn a_panic_payload_that_is_neither_text_type_reads_as_box_dyn_any() {
+    let payload = caught_payload(|| std::panic::panic_any(7u8));
+    assert_eq!(panic_text(payload.as_ref()), "Box<dyn Any>");
+}

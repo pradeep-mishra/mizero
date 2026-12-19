@@ -209,45 +209,121 @@ fn run_stream(sse_text: &str) -> (Vec<Value>, Option<ProviderError>) {
     (events, error)
 }
 
+fn check_stream_case(case: &Value) {
+    let sse_text = case["sse"].as_str().unwrap();
+    let name = case["name"].as_str().unwrap();
+    let (events, error) = run_stream(sse_text);
+    let want: Vec<String> = case["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e.to_string())
+        .collect();
+    let got: Vec<String> = events.iter().map(|e| e.to_string()).collect();
+    assert_eq!(got, want, "{name} events");
+    match (&error, case.get("error")) {
+        (None, None) => {}
+        (Some(got), Some(want)) => {
+            assert_eq!(
+                got.kind.as_str(),
+                want["kind"].as_str().unwrap(),
+                "{name} kind"
+            );
+            assert_eq!(
+                got.message,
+                want["message"].as_str().unwrap(),
+                "{name} message"
+            );
+            assert_eq!(got.body.as_deref(), want["body"].as_str(), "{name} body");
+            assert_eq!(got.status, None, "{name} status");
+        }
+        (got, want) => panic!("{name}: got {got:?}, wanted {want:?}"),
+    }
+}
+
+fn check_stream_named(names: &[&str]) {
+    let golden = golden();
+    for name in names {
+        let case = golden["stream"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == *name && c["sse"].is_string())
+            .unwrap_or_else(|| panic!("golden has no stream case {name}"));
+        check_stream_case(case);
+    }
+}
+
 #[test]
 fn every_golden_stream_case_gives_the_same_events_or_error() {
     let golden = golden();
     let mut ran = 0;
     for case in golden["stream"].as_array().unwrap() {
-        let Some(sse_text) = case["sse"].as_str() else {
+        if case["sse"].as_str().is_none() {
             continue;
-        };
-        let name = case["name"].as_str().unwrap();
-        let (events, error) = run_stream(sse_text);
-        let want: Vec<String> = case["events"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| e.to_string())
-            .collect();
-        let got: Vec<String> = events.iter().map(|e| e.to_string()).collect();
-        assert_eq!(got, want, "{name} events");
-        match (&error, case.get("error")) {
-            (None, None) => {}
-            (Some(got), Some(want)) => {
-                assert_eq!(
-                    got.kind.as_str(),
-                    want["kind"].as_str().unwrap(),
-                    "{name} kind"
-                );
-                assert_eq!(
-                    got.message,
-                    want["message"].as_str().unwrap(),
-                    "{name} message"
-                );
-                assert_eq!(got.body.as_deref(), want["body"].as_str(), "{name} body");
-                assert_eq!(got.status, None, "{name} status");
-            }
-            (got, want) => panic!("{name}: got {got:?}, wanted {want:?}"),
         }
+        check_stream_case(case);
         ran += 1;
     }
     assert!(ran >= 41);
+}
+
+#[test]
+fn text_reasoning_usage_and_done_are_mapped() {
+    check_stream_named(&["text", "reasoning-content", "reasoning", "usage-plain"]);
+}
+
+#[test]
+fn text_split_across_chunks_arrives_whole_in_order() {
+    check_stream_named(&["crlf-stream", "text-then-tool-call"]);
+}
+
+#[test]
+fn tool_calls_with_no_index_are_keyed_by_id_and_stay_separate() {
+    check_stream_named(&[
+        "tool-call-by-id",
+        "tool-call-index-then-id-only",
+        "two-tool-calls",
+    ]);
+}
+
+#[test]
+fn a_tool_call_without_an_id_is_rejected_input() {
+    check_stream_named(&["tool-call-without-id"]);
+}
+
+#[test]
+fn a_tool_call_with_an_id_but_no_name_is_rejected_input() {
+    check_stream_named(&["tool-call-without-name"]);
+}
+
+#[test]
+fn an_error_chunk_mid_stream_is_retryable() {
+    check_stream_named(&[
+        "error-chunk",
+        "error-chunk-after-text",
+        "error-chunk-without-message",
+    ]);
+}
+
+#[test]
+fn finish_reason_error_is_retryable() {
+    check_stream_named(&["finish-error", "text-and-finish-error-in-one-chunk"]);
+}
+
+#[test]
+fn an_unknown_or_missing_finish_reason_maps_to_other() {
+    check_stream_named(&["finish-other", "finish-missing"]);
+}
+
+#[test]
+fn an_empty_body_or_only_done_ends_cleanly() {
+    check_stream_named(&["only-done", "empty-body", "empty-delta", "no-choices-chunk"]);
+}
+
+#[test]
+fn bad_json_is_a_retryable_interruption_after_the_text_so_far() {
+    check_stream_named(&["bad-json", "bad-json-after-text"]);
 }
 
 #[test]

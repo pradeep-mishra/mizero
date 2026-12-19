@@ -73,69 +73,140 @@ fn the_jitter_helper_stays_between_zero_and_one() {
     }
 }
 
+fn check_run(run: &Value) {
+    let name = run["name"].as_str().unwrap();
+    let steps = run["steps"].as_array().unwrap();
+    if steps.iter().any(|s| s.get("plain").is_some()) {
+        return;
+    }
+    let jitter = run["random"].as_f64().unwrap();
+    let abort = run["abort"].as_str();
+    let mut calls = 0usize;
+    let mut infos: Vec<RetryInfo> = Vec::new();
+    let mut waits: Vec<f64> = Vec::new();
+    let outcome = with_retry(
+        || {
+            let step = &steps[calls];
+            calls += 1;
+            if step == "ok" {
+                Ok("ok")
+            } else {
+                Err(failure(step))
+            }
+        },
+        &|| abort == Some("before"),
+        &mut || jitter,
+        &mut |ms| {
+            waits.push(ms);
+            abort != Some("during")
+        },
+        &mut |info| infos.push(info.clone()),
+    );
+    assert_eq!(calls as u64, run["calls"].as_u64().unwrap(), "{name} calls");
+    let expected_infos = run["infos"].as_array().unwrap();
+    assert_eq!(infos.len(), expected_infos.len(), "{name} infos");
+    for (got, want) in infos.iter().zip(expected_infos) {
+        assert_eq!(got.kind.as_str(), want["kind"].as_str().unwrap(), "{name}");
+        assert_eq!(
+            got.attempt as u64,
+            want["attempt"].as_u64().unwrap(),
+            "{name}"
+        );
+        assert_eq!(got.wait_ms, want["waitMs"].as_f64().unwrap(), "{name}");
+        assert_eq!(got.status.map(u64::from), want["status"].as_u64(), "{name}");
+    }
+    let expected_waits: Vec<f64> = expected_infos
+        .iter()
+        .map(|i| i["waitMs"].as_f64().unwrap())
+        .collect();
+    assert_eq!(waits, expected_waits, "{name} waits");
+    match run["outcome"].as_str().unwrap() {
+        "ok" => assert!(matches!(outcome, Ok("ok")), "{name}"),
+        "error:AbortError" => assert!(matches!(outcome, Err(RetryError::Aborted)), "{name}"),
+        other => match outcome {
+            Err(RetryError::Failed(error)) => {
+                assert_eq!(format!("error:{}", error.kind.as_str()), other, "{name}")
+            }
+            _ => panic!("{name}: expected {other}"),
+        },
+    }
+}
+
+fn check_named(names: &[&str]) {
+    let golden = golden();
+    for name in names {
+        let run = golden["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == *name)
+            .unwrap_or_else(|| panic!("golden has no run {name}"));
+        check_run(run);
+    }
+}
+
 #[test]
 fn every_golden_run_behaves_like_typescript() {
     let golden = golden();
     let runs = golden["runs"].as_array().unwrap();
     assert!(runs.len() >= 20);
     for run in runs {
-        let name = run["name"].as_str().unwrap();
-        let steps = run["steps"].as_array().unwrap();
-        if steps.iter().any(|s| s.get("plain").is_some()) {
-            continue;
-        }
-        let jitter = run["random"].as_f64().unwrap();
-        let abort = run["abort"].as_str();
-        let mut calls = 0usize;
-        let mut infos: Vec<RetryInfo> = Vec::new();
-        let mut waits: Vec<f64> = Vec::new();
-        let outcome = with_retry(
-            || {
-                let step = &steps[calls];
-                calls += 1;
-                if step == "ok" {
-                    Ok("ok")
-                } else {
-                    Err(failure(step))
-                }
-            },
-            &|| abort == Some("before"),
-            &mut || jitter,
-            &mut |ms| {
-                waits.push(ms);
-                abort != Some("during")
-            },
-            &mut |info| infos.push(info.clone()),
-        );
-        assert_eq!(calls as u64, run["calls"].as_u64().unwrap(), "{name} calls");
-        let expected_infos = run["infos"].as_array().unwrap();
-        assert_eq!(infos.len(), expected_infos.len(), "{name} infos");
-        for (got, want) in infos.iter().zip(expected_infos) {
-            assert_eq!(got.kind.as_str(), want["kind"].as_str().unwrap(), "{name}");
-            assert_eq!(
-                got.attempt as u64,
-                want["attempt"].as_u64().unwrap(),
-                "{name}"
-            );
-            assert_eq!(got.wait_ms, want["waitMs"].as_f64().unwrap(), "{name}");
-            assert_eq!(got.status.map(u64::from), want["status"].as_u64(), "{name}");
-        }
-        let expected_waits: Vec<f64> = expected_infos
-            .iter()
-            .map(|i| i["waitMs"].as_f64().unwrap())
-            .collect();
-        assert_eq!(waits, expected_waits, "{name} waits");
-        match run["outcome"].as_str().unwrap() {
-            "ok" => assert!(matches!(outcome, Ok("ok")), "{name}"),
-            "error:AbortError" => assert!(matches!(outcome, Err(RetryError::Aborted)), "{name}"),
-            other => match outcome {
-                Err(RetryError::Failed(error)) => {
-                    assert_eq!(format!("error:{}", error.kind.as_str()), other, "{name}")
-                }
-                _ => panic!("{name}: expected {other}"),
-            },
-        }
+        check_run(run);
     }
+}
+
+#[test]
+fn success_on_the_first_try_calls_once() {
+    check_named(&["success-first-try"]);
+}
+
+#[test]
+fn a_retryable_error_is_retried_until_it_succeeds() {
+    check_named(&["retry-then-ok"]);
+}
+
+#[test]
+fn overflow_rejected_input_auth_and_fatal_are_thrown_at_once() {
+    check_named(&[
+        "overflow-not-retried",
+        "rejected-input-not-retried",
+        "auth-not-retried",
+        "fatal-not-retried",
+    ]);
+}
+
+#[test]
+fn at_most_five_tries_then_the_last_error() {
+    check_named(&["always-retryable", "always-retryable-no-status"]);
+}
+
+#[test]
+fn empty_replies_have_their_own_four_tries() {
+    check_named(&[
+        "always-empty",
+        "empty-then-ok",
+        "empty-and-retryable-counted-separately",
+    ]);
+}
+
+#[test]
+fn jitter_spreads_the_wait() {
+    check_named(&["jitter-0", "jitter-1"]);
+}
+
+#[test]
+fn retry_after_wins_over_backoff_on_every_try() {
+    check_named(&["retry-after-on-every-try", "retry-after-5000"]);
+}
+
+#[test]
+fn abort_before_the_first_call_makes_no_call() {
+    check_named(&["aborted-before-start"]);
+}
+
+#[test]
+fn abort_during_the_wait_ends_it_at_once() {
+    check_named(&["aborted-during-wait"]);
 }
 
 #[test]

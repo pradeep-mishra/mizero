@@ -259,3 +259,217 @@ fn the_fatal_path_restores_shows_the_cursor_prints_one_error_line_journals_and_r
     assert!(is_iso_time(lines[1]["t"].as_str().unwrap()));
     fs::remove_dir_all(&dir).unwrap();
 }
+
+fn read(input: &str) -> (Value, Vec<u8>) {
+    let (keys, tail) = decode(input.as_bytes());
+    (keys_json(&keys), tail)
+}
+
+fn text_key(text: &str) -> Value {
+    json!({ "kind": "text", "text": text })
+}
+
+fn kind(name: &str) -> Value {
+    json!({ "kind": name })
+}
+
+fn assert_done(input: &str, keys: Vec<Value>) {
+    assert_eq!(read(input), (Value::Array(keys), Vec::new()), "{input:?}");
+}
+
+#[test]
+fn a_printable_run_is_one_text_key() {
+    assert_done("ab", vec![text_key("ab")]);
+}
+
+#[test]
+fn cr_splits_text_around_enter() {
+    assert_done("a\rb", vec![text_key("a"), kind("enter"), text_key("b")]);
+}
+
+#[test]
+fn del_is_backspace_and_etx_is_ctrl_c() {
+    assert_done("\x7f", vec![kind("backspace")]);
+    assert_done("\x03", vec![kind("ctrl-c")]);
+}
+
+#[test]
+fn non_ascii_text_stays_one_text_key() {
+    assert_done("é字", vec![text_key("é字")]);
+}
+
+#[test]
+fn a_csi_right_arrow_is_a_right_key_and_ss3_function_keys_give_nothing() {
+    assert_done("\x1b[C", vec![kind("right")]);
+    assert_done("\x1bOP", vec![]);
+}
+
+#[test]
+fn an_escape_sequence_inside_text_is_dropped_whole() {
+    assert_done("x\x1b[Zy", vec![text_key("x"), text_key("y")]);
+}
+
+#[test]
+fn other_control_bytes_give_nothing() {
+    for byte in [
+        0u8, 1, 2, 4, 5, 6, 7, 8, 9, 11, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28,
+        29, 30, 31,
+    ] {
+        assert_done(&char::from(byte).to_string(), vec![]);
+    }
+}
+
+#[test]
+fn si_is_one_ctrl_o_key_and_esc_cr_and_lf_are_alt_enter() {
+    assert_done("\x0f", vec![kind("ctrl-o")]);
+    assert_done("\x1b\r", vec![kind("alt-enter")]);
+    assert_done("\n", vec![kind("alt-enter")]);
+    assert_done(
+        "a\nb",
+        vec![text_key("a"), kind("alt-enter"), text_key("b")],
+    );
+}
+
+#[test]
+fn csi_and_ss3_a_are_up_and_b_are_down() {
+    assert_done("\x1b[A", vec![kind("up")]);
+    assert_done("\x1bOA", vec![kind("up")]);
+    assert_done("\x1b[B", vec![kind("down")]);
+    assert_done("\x1bOB", vec![kind("down")]);
+}
+
+#[test]
+fn a_bracketed_paste_is_one_paste_key_with_newlines_normalised() {
+    assert_done(
+        "\x1b[200~a\rb\r\nc\x1b[201~",
+        vec![json!({ "kind": "paste", "text": "a\nb\nc" })],
+    );
+}
+
+#[test]
+fn a_paste_split_over_two_inputs_is_held_until_its_end_marker() {
+    let (keys, rest) = read("x\x1b[200~ab");
+    assert_eq!(keys, json!([text_key("x")]));
+    assert_eq!(rest, b"\x1b[200~ab".to_vec());
+    assert_done(
+        "\x1b[200~abc\rd\x1b[201~y",
+        vec![json!({ "kind": "paste", "text": "abc\nd" }), text_key("y")],
+    );
+}
+
+#[test]
+fn a_paste_holding_esc_and_a_lone_bracket_keeps_both_bytes() {
+    assert_done(
+        "\x1b[200~a\x1b[b[\x1b[201~",
+        vec![json!({ "kind": "paste", "text": "a\x1b[b[" })],
+    );
+}
+
+#[test]
+fn shift_enter_in_both_encodings_is_one_shift_enter_key() {
+    assert_done("\x1b[13;2u", vec![kind("shift-enter")]);
+    assert_done("\x1b[27;2;13~", vec![kind("shift-enter")]);
+    assert_done(
+        "a\x1b[13;2ub\x1b[27;2;13~c",
+        vec![
+            text_key("a"),
+            kind("shift-enter"),
+            text_key("b"),
+            kind("shift-enter"),
+            text_key("c"),
+        ],
+    );
+}
+
+#[test]
+fn home_and_end_give_nothing() {
+    assert_done("\x1b[H", vec![]);
+    assert_done("\x1b[F", vec![]);
+}
+
+#[test]
+fn option_left_and_right_give_no_key_and_no_text() {
+    assert_done("\x1bb", vec![]);
+    assert_done("\x1bf", vec![]);
+    assert_done(
+        "x\x1bby\x1bfz",
+        vec![text_key("x"), text_key("y"), text_key("z")],
+    );
+}
+
+#[test]
+fn keys_re_encoded_under_modify_other_keys_still_work() {
+    for input in [
+        "\x1b[27;3;13~",
+        "\x1b[13;3u",
+        "\x1b[27;5;106~",
+        "\x1b[106;5u",
+    ] {
+        assert_done(input, vec![kind("alt-enter")]);
+    }
+    for input in ["\x1b[27;5;99~", "\x1b[99;5u"] {
+        assert_done(input, vec![kind("ctrl-c")]);
+    }
+    for input in ["\x1b[27;5;111~", "\x1b[111;5u"] {
+        assert_done(input, vec![kind("ctrl-o")]);
+    }
+}
+
+fn feed(chunks: &[&str]) -> (Vec<Value>, Vec<u8>) {
+    let mut tail = Vec::new();
+    let mut all = Vec::new();
+    for chunk in chunks {
+        let mut bytes = tail.clone();
+        bytes.extend(chunk.as_bytes());
+        let (keys, rest) = decode(&bytes);
+        tail = rest;
+        all.extend(keys.iter().map(key_json));
+    }
+    (all, tail)
+}
+
+#[test]
+fn alt_bracket_then_typing_as_separate_reads_is_delivered_and_holds_nothing() {
+    let (keys, rest) = feed(&["\x1b]", "h", "i", "\r", "\x03"]);
+    let typed: String = keys
+        .iter()
+        .filter(|key| key["kind"] == "text")
+        .map(|key| key["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(typed.trim_start_matches(']'), "hi");
+    assert_eq!(&keys[keys.len() - 2..], [kind("enter"), kind("ctrl-c")]);
+    assert!(rest.is_empty());
+}
+
+#[test]
+fn esc_bracket_and_the_typing_in_one_read_gives_text_enter_and_ctrl_c() {
+    let (keys, rest) = read("\x1b]hi\r\x03");
+    assert!(rest.is_empty());
+    let keys = keys.as_array().unwrap();
+    assert_eq!(keys[keys.len() - 2], kind("enter"));
+    assert_eq!(keys[keys.len() - 1], kind("ctrl-c"));
+    let typed: String = keys
+        .iter()
+        .filter(|key| key["kind"] == "text")
+        .map(|key| key["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(typed.trim_start_matches(']'), "hi");
+}
+
+#[test]
+fn an_osc_reply_prefix_followed_by_a_byte_that_cannot_continue_it_is_released() {
+    let (keys, rest) = feed(&["\x1b]11;rgb:00", "\r", "\x03"]);
+    assert!(keys.contains(&kind("enter")));
+    assert_eq!(keys.last().unwrap(), &kind("ctrl-c"));
+    assert!(rest.is_empty());
+}
+
+#[test]
+fn a_held_esc_decoded_with_the_next_chunk_is_still_an_arrow() {
+    let (keys, rest) = read("\x1b");
+    assert_eq!(keys, json!([]));
+    assert_eq!(rest, b"\x1b".to_vec());
+    let (keys, rest) = feed(&["\x1b", "[A"]);
+    assert_eq!(keys, vec![kind("up")]);
+    assert!(rest.is_empty());
+}

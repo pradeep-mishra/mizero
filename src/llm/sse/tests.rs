@@ -149,3 +149,41 @@ fn a_stream_without_done_is_not_finished() {
     assert_eq!(parser.feed(b"data: a\n"), vec!["a".to_string()]);
     assert!(!parser.finished());
 }
+
+const FIRST: &str = r#"{"choices":[{"delta":{"content":"hel lo"}}]}"#;
+const SECOND: &str = r#"{"choices":[{"delta":{"content":"wörld"}}]}"#;
+
+fn sample_stream() -> Vec<u8> {
+    format!("data: {FIRST}\n\ndata: {SECOND}\n\ndata: [DONE]\n\n").into_bytes()
+}
+
+fn sample_payloads() -> Vec<String> {
+    vec![FIRST.to_string(), SECOND.to_string()]
+}
+
+#[test]
+fn an_unsplit_stream_gives_the_payloads_and_stops_at_done() {
+    let (payloads, finished) = run(&[sample_stream()]);
+    assert_eq!(payloads, sample_payloads());
+    assert!(finished);
+}
+
+#[test]
+fn a_split_inside_a_data_prefix_or_a_json_string_gives_the_same_payloads() {
+    let bytes = sample_stream();
+    let text = String::from_utf8(bytes.clone()).unwrap();
+    for cut in [
+        text.find("data:").unwrap() + 3,
+        text.find("hel lo").unwrap() + 3,
+    ] {
+        let (payloads, _) = run(&[bytes[..cut].to_vec(), bytes[cut..].to_vec()]);
+        assert_eq!(payloads, sample_payloads(), "cut {cut}");
+    }
+}
+
+#[test]
+fn an_empty_stream_ends_cleanly_with_no_payloads() {
+    let (payloads, finished) = run(&[]);
+    assert!(payloads.is_empty());
+    assert!(!finished);
+}

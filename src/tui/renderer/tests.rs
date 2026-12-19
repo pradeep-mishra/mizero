@@ -406,3 +406,49 @@ fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24
         assert!(stray.is_empty(), "case {index}: {stray:?}");
     }
 }
+
+macro_rules! script_tests {
+    ($($test:ident => $name:literal),* $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                assert_script_matches($name);
+            }
+        )*
+    };
+}
+
+script_tests! {
+    script_live_cursor_after_input => "live-cursor-after-input",
+    script_commit_above_live => "commit-above-live",
+    script_repeated_live => "repeated-live",
+    script_wrap_25_at_10 => "wrap-25-at-10",
+    script_six_wide_at_10 => "six-wide-at-10",
+    script_styled_wrap => "styled-wrap",
+    script_taller_than_window => "taller-than-window",
+    script_clear_keeps_committed => "clear-keeps-committed",
+    script_commit_once => "commit-once",
+    script_one_row_changed => "one-row-changed",
+    script_grow_at_bottom_of_full_screen => "grow-at-bottom-of-full-screen",
+    script_cursor_spots => "cursor-spots",
+    script_no_clear_screen_no_reset => "no-clear-screen-no-reset",
+    script_paragraph_tokens_100 => "paragraph-tokens-100",
+    script_paragraph_tokens_300 => "paragraph-tokens-300",
+    script_rewritten_bold_row => "rewritten-bold-row",
+    script_rewritten_row_style_not_carried => "rewritten-row-style-not-carried",
+    script_growing_styled_line => "growing-styled-line",
+    script_cursor_after_wide => "cursor-after-wide",
+    script_cursor_on_window_wide_row => "cursor-on-window-wide-row",
+    script_commit_unchanged_strip_100 => "commit-unchanged-strip-100",
+    script_commit_unchanged_strip_300 => "commit-unchanged-strip-300",
+    script_settle_256_foreground => "settle-256-foreground",
+    script_settle_foreground_replaced => "settle-foreground-replaced",
+    script_settle_all_slots => "settle-all-slots",
+    script_settle_closed_span => "settle-closed-span",
+    script_pinning_live_height => "pinning-live-height",
+    script_pinning_commit_takes_blank => "pinning-commit-takes-blank",
+    script_pinning_commit_past_reserve => "pinning-commit-past-reserve",
+    script_narrowing_after_commits => "narrowing-after-commits",
+    script_narrowing_while_streaming => "narrowing-while-streaming",
+    script_taller_and_shorter_window => "taller-and-shorter-window",
+}

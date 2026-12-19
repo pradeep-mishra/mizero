@@ -403,3 +403,38 @@ fn an_empty_home_reads_the_relative_dot_mizero_folder_like_node() {
     assert_eq!(loaded.config.model, "anthropic/claude-opus-5.5");
     let _ = fs::remove_dir_all(&root);
 }
+
+fn run_named(names: &[&str]) {
+    let golden = golden();
+    for case in cases_named(&golden, names) {
+        run_case(case);
+    }
+}
+
+#[test]
+fn the_file_overrides_the_defaults() {
+    run_named(&[
+        "file-overrides-everything-it-can",
+        "numbers-from-file",
+        "empty-object-file",
+    ]);
+}
+
+#[test]
+fn a_config_file_that_is_json_but_not_an_object_is_one_plain_line() {
+    run_named(&[
+        "invalid-json-array",
+        "invalid-json-null",
+        "invalid-json-string",
+    ]);
+}
+
+#[test]
+fn an_unset_dollar_reference_names_the_variable_when_auth_is_called() {
+    run_named(&["key-reference-unset", "key-reference-empty-name"]);
+}
+
+#[test]
+fn a_flag_left_unset_keeps_the_file_and_default_model() {
+    run_named(&["model-undefined-flag-ignored", "model-file-over-default"]);
+}
