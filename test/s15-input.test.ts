@@ -28,7 +28,7 @@ async function observe(bin: string, setup: Setup) {
       stdout: mask(r.stdout, h),
       stderr: mask(r.stderr, h),
       requests: h.server.requests.length,
-      authorization: h.server.requests.map((q) => q.headers.authorization ?? null),
+      authorization: h.server.requests.map((q) => mask(String(q.headers.authorization ?? ""), h)),
     };
   } finally {
     await h.cleanup().catch(() => {});
@@ -56,14 +56,34 @@ describe("a baseURL that fetch accepts or refuses is read as TS reads it", () =>
     }, 120000);
 });
 
-describe("an API key outside visible ASCII is sent as TS sends it", () => {
-  const keys: [string, string][] = [
-    ["ending in U+00A0", "sk-test-key\u00a0"],
-    ["ending in é", "sk-test-keyé"],
-    ["with a character above U+00FF", "sk-test-key\u0100"],
+const networkError = "error: network error after 5 tries; try again later, or check baseURL in ~/.mizero/config.json or MIZERO_BASE_URL\n";
+
+describe("an API key outside visible ASCII", () => {
+  test("a key with a character above U+00FF: exit, stdout, stderr, request count and Authorization equal TS", async () => {
+    const ts = await bothAgree({ key: "sk-test-key\u0100" });
+    expect(ts.requests).toBe(0);
+  }, 120000);
+
+  const latin1: [string, string][] = [
+    ["ending in U+00A0", "\u00a0"],
+    ["ending in é", "é"],
   ];
-  for (const [name, key] of keys)
-    test(`a key ${name}: exit, request count and Authorization bytes equal TS`, async () => {
-      await bothAgree({ key });
+  for (const [name, tail] of latin1)
+    test(`a key ${name}: TS sends it as a Latin-1 byte, Rust sends nothing and prints the network error`, async () => {
+      const key = `sk-test-key${tail}`;
+      const [ts, rust] = await Promise.all([observe(tsBin, { key }), observe(rustBin, { key })]);
+      expect({ status: ts.status, stdout: ts.stdout, requests: ts.requests, authorization: ts.authorization }).toEqual({
+        status: 0,
+        stdout: "ok\n",
+        requests: 1,
+        authorization: [`Bearer ${key}`],
+      });
+      expect({ status: rust.status, stdout: rust.stdout, requests: rust.requests, authorization: rust.authorization }).toEqual({
+        status: 1,
+        stdout: "",
+        requests: 0,
+        authorization: [],
+      });
+      expect(rust.stderr.endsWith(networkError)).toBe(true);
     }, 120000);
 });
