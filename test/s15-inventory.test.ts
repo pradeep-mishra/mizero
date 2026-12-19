@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { drive } from "./pty";
-import { closedPipeCases, exitCases, inventory, registeredNames, setupCases, type ClosedPipeCase, type ExitCase, type SetupCase } from "./golden/cases";
+import { abortCases, closedPipeCases, closedResumeCases, exitCases, inventory, registeredNames, setupCases, type AbortCase, type ClosedPipeCase, type ClosedResumeCase, type ExitCase, type SetupCase } from "./golden/cases";
 import { compare } from "./golden/compare";
 import { saveNormalised } from "./golden/evidence";
 
@@ -34,6 +34,65 @@ const missingFromInventory = (wanted: Record<string, string[]>, registered: stri
   Object.entries(wanted).flatMap(([bullet, names]) => (names.length === 0 ? [`${bullet}: no case named`] : names.filter((n) => !registered.includes(n)).map((n) => `${bullet}: no case "${n}"`)));
 
 const sessionTypes = (h: Harness) => sessionLines(h, "journal.jsonl").map((line) => (JSON.parse(line) as { type: string }).type);
+
+const journalRows = (h: Harness) => {
+  const root = join(h.home, ".mizero", "sessions");
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .sort()
+    .map((id) =>
+      readFileSync(join(root, id, "journal.jsonl"), "utf8")
+        .split("\n")
+        .filter((line) => line)
+        .map((line) => {
+          const row = JSON.parse(line) as { type: string; id?: string; killed?: boolean; exit?: unknown; reason?: string };
+          return { type: row.type, ...(row.id === undefined ? {} : { id: row.id }), ...(row.killed === undefined ? {} : { killed: row.killed }), ...(row.exit === undefined ? {} : { exit: row.exit }), ...(row.reason === undefined ? {} : { reason: row.reason }) };
+        }),
+    );
+};
+
+const toolContents = (h: Harness) =>
+  h.server.requests.map((q) => (JSON.parse(q.body).messages as { role: string; tool_call_id?: string; content?: string }[]).filter((m) => m.role === "tool").map((m) => ({ id: m.tool_call_id, content: mask(m.content ?? "", h) })));
+
+const interruptScript = `
+import json, signal, subprocess, sys, time
+binary, wait, args = sys.argv[1], float(sys.argv[2]), sys.argv[3:]
+child = subprocess.Popen([binary, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+time.sleep(wait)
+child.send_signal(signal.SIGINT)
+out, err = child.communicate(timeout=20)
+print(json.dumps({"status": child.returncode, "stdout": out.decode("utf8", "replace"), "stderr": err.decode("utf8", "replace")}))
+`;
+
+async function runAbort(c: AbortCase, bin: string) {
+  const h = await createHarness(JSON.parse(JSON.stringify(c.steps)));
+  try {
+    if (c.sigintAfterSeconds !== undefined) {
+      const r = await h.run(["-c", interruptScript, bin, String(c.sigintAfterSeconds), ...c.args!], { bin: "python3", timeoutMs: 30000 });
+      const seen = JSON.parse(r.stdout) as { status: number; stdout: string; stderr: string };
+      return { status: seen.status, stdout: mask(seen.stdout, h), stderr: mask(seen.stderr, h), journal: journalRows(h), requests: toolContents(h), ran: c.files.map((f) => existsSync(join(h.work, f))) };
+    }
+    const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", bin, ...(c.args ?? [])], cols: 100, rows: 30, steps: c.tui!, timeoutMs: 30000 });
+    return { status: r.exit, fired: r.marks.length === c.tui!.length, journal: journalRows(h), requests: toolContents(h), ran: c.files.map((f) => existsSync(join(h.work, f))) };
+  } finally {
+    await h.cleanup();
+  }
+}
+
+async function runClosedResume(c: ClosedResumeCase, bin: string) {
+  const h = await createHarness(JSON.parse(JSON.stringify(c.steps)));
+  try {
+    await h.run(["-c", closedScript, "none", bin, "-p", "first"], { bin: "python3", timeoutMs: 30000 });
+    const root = join(h.home, ".mizero", "sessions");
+    const id = readdirSync(root).sort()[0]!;
+    writeFileSync(join(root, id, "transcript.json"), "{not json");
+    const r = await h.run(["-c", closedScript, "stderr", bin, ...c.args, "--resume", id], { bin: "python3", timeoutMs: 30000 });
+    const seen = JSON.parse(r.stdout) as { status: number; stdout: string; stderr: string };
+    return { status: seen.status, stdout: mask(seen.stdout, h), stderr: mask(seen.stderr, h), requests: h.server.requests.length, journal: journalRows(h) };
+  } finally {
+    await h.cleanup();
+  }
+}
 
 async function runSetup(c: SetupCase, bin: string) {
   const h = await createHarness(JSON.parse(JSON.stringify(c.steps)));
@@ -201,6 +260,30 @@ describe("a closed stdout or stderr pipe gives the TS exit code and text", () =>
       await holder.cleanup();
     }
   }, 60000);
+});
+
+describe("an abort with several calls and a closed stderr with --resume give the TS journal, requests, exit and stderr", () => {
+  test.each(abortCases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const a = await runAbort(c, tsBin);
+    const b = await runAbort(c, rustBin);
+    saveNormalised("t1", c.name, "ts", a);
+    saveNormalised("t1", c.name, "rust", b);
+    expect(a.status).toBe(c.expect);
+    const toolRows = a.journal.flat().filter((row) => row.type === "tool");
+    expect(toolRows.map((row) => [row.id, row.killed])).toContainEqual(["call_2", true]);
+    const verdict = compare(a, b);
+    expect(verdict.equal ? "equal" : `${c.name}: ${verdict.message}`).toBe("equal");
+  }, 120000);
+
+  test.each(closedResumeCases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const a = await runClosedResume(c, tsBin);
+    const b = await runClosedResume(c, rustBin);
+    saveNormalised("t1", c.name, "ts", a);
+    saveNormalised("t1", c.name, "rust", b);
+    expect([a.status, a.requests, a.journal.length]).toEqual([c.expect, 1, 1]);
+    const verdict = compare(a, b);
+    expect(verdict.equal ? "equal" : `${c.name}: ${verdict.message}`).toBe("equal");
+  }, 120000);
 });
 
 describe("the compare itself", () => {

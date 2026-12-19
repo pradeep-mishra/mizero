@@ -464,6 +464,41 @@ export const closedPipeCases: ClosedPipeCase[] = [
   },
 ];
 
+export type AbortCase = { name: string; steps: Step[]; args?: string[]; files: string[]; tui?: ExitStep[]; sigintAfterSeconds?: number; expect: number };
+
+const twoCalls = (first: string): Step[] => [
+  { toolCalls: [{ id: "call_1", name: "bash", arguments: JSON.stringify({ command: first, description: "First call" }) }, { id: "call_2", name: "bash", arguments: JSON.stringify({ command: "touch f2", description: "Second call" }) }] },
+  { text: "FIN" },
+];
+const finish: ExitStep[] = [{ until: "FIN" }, { after: 300, send: "/exit" }, { after: 300, send: "\r" }];
+
+export const abortCases: AbortCase[] = [
+  {
+    name: "abort: --confirm with two calls, Esc at the first prompt",
+    steps: twoCalls("touch f1"),
+    args: ["--confirm"],
+    files: ["f1", "f2"],
+    expect: 0,
+    tui: [{ until: "❯ ", send: "go" }, { after: 300, send: "\r" }, { until: "run this command?" }, { after: 500, send: "\x1b" }, { after: 1500 }, { send: "next" }, { after: 300, send: "\r" }, ...finish],
+  },
+  {
+    name: "abort: Esc during the first of two calls",
+    steps: twoCalls("sleep 3"),
+    files: ["f2"],
+    expect: 0,
+    tui: [{ until: "❯ ", send: "go" }, { after: 300, send: "\r" }, { until: "running sleep" }, { after: 700, send: "\x1b" }, { after: 1500 }, { send: "next" }, { after: 300, send: "\r" }, ...finish],
+  },
+  { name: "abort: -p, SIGINT during the first of two calls", steps: twoCalls("sleep 3"), args: ["-p", "go"], files: ["f2"], sigintAfterSeconds: 1.5, expect: 130 },
+  { name: "abort: -p --json, SIGINT during the first of two calls", steps: twoCalls("sleep 3"), args: ["-p", "go", "--json"], files: ["f2"], sigintAfterSeconds: 1.5, expect: 130 },
+];
+
+export type ClosedResumeCase = { name: string; args: string[]; steps: Step[]; expect: number };
+
+export const closedResumeCases: ClosedResumeCase[] = [
+  { name: "closed stderr: -p --resume after a corrupted transcript", args: ["-p", "go"], steps: [{ text: "a" }, { text: "b" }], expect: 1 },
+  { name: "closed stderr: -p --json --resume after a corrupted transcript", args: ["-p", "go", "--json"], steps: [{ text: "a" }, { text: "b" }], expect: 1 },
+];
+
 const names = (list: { name: string }[]) => list.map((c) => c.name);
 const matrixNamed = (...suffixes: string[]) => suffixes.map((s) => `colour matrix: ${s}`);
 
@@ -499,6 +534,8 @@ export const inventory: Record<string, string[]> = {
   "a missing bash": ["missing bash: the tool result is error: spawn bash ENOENT and the run goes on", "missing bash as --json"],
   "an unwritable HOME": ["unwritable HOME: one error line, exit 1", "unwritable HOME as --json"],
   "a closed stdout or stderr pipe": closedPipeCases.map((c) => c.name),
+  "an abort with several calls: Esc or SIGINT on the first of two": names(abortCases),
+  "a closed stderr with --resume after a corrupted transcript": names(closedResumeCases),
 };
 
-export const registeredNames = (): string[] => [...names(cases), ...names(fileCases), ...names(tuiCases), ...names(lookCases), ...names(matrixCases), ...names(setupCases), ...names(exitCases), ...names(closedPipeCases)];
+export const registeredNames = (): string[] => [...names(cases), ...names(fileCases), ...names(tuiCases), ...names(lookCases), ...names(matrixCases), ...names(setupCases), ...names(exitCases), ...names(closedPipeCases), ...names(abortCases), ...names(closedResumeCases)];

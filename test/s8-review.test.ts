@@ -158,6 +158,7 @@ test("--confirm Esc: no request until 'next', which pairs both calls and gets th
   const last = bodies(c)[1].messages;
   expect(last[last.length - 1]).toMatchObject({ role: "user", content: "next" });
   for (const id of ["call_1", "call_2"]) expect(typeof last.find((m) => m.role === "tool" && m.tool_call_id === id)?.content).toBe("string");
+  expect(last.find((m) => m.role === "tool" && m.tool_call_id === "call_2")?.content).toBe("[killed: aborted]");
   expect(c.server.requests.some((q) => q.invariant)).toBe(false);
   expect(live(C).includes("● " + fin)).toBe(true);
   const v = screen(upto(C), cols, rows);
