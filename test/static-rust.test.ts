@@ -704,7 +704,6 @@ describe("the Rust-only guard in install.ts", () => {
     }
   };
   const under = async (bin: string | undefined) => {
-    process.env.MIZERO_IMPL = "rust";
     if (bin === undefined) delete process.env.MIZERO_BIN;
     else process.env.MIZERO_BIN = bin;
     try {

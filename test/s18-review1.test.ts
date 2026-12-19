@@ -13,7 +13,7 @@ type D = Awaited<ReturnType<typeof drive>>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const base = join(repo, ".ril", "evidence", "S18", process.env.EVIDENCE_VERSION ?? "local", "round1");
 const rustBin = process.env.MIZERO_BIN!;
-const tsBin = process.env.MIZERO_TS_BIN || join(repo, "bin", "mizero");
+const tsBin = process.env.MIZERO_TS_BIN!;
 const term = (bin: string, extra: string[] = []) => ({ bin: "env", args: ["TERM=xterm-256color", bin, ...extra] });
 const ready = { until: "❯ ", after: 400 };
 const spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";

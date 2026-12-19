@@ -387,6 +387,11 @@ fn lingering(marker: &str) -> bool {
         .success()
 }
 
+fn marker_process_count(marker: &str) -> usize {
+    let output = Command::new("pgrep").args(["-f", marker]).output().unwrap();
+    String::from_utf8_lossy(&output.stdout).lines().count()
+}
+
 fn unique_marker(tag: &str) -> String {
     format!("sleep 60.{}{tag}", std::process::id())
 }
@@ -435,14 +440,19 @@ fn an_abort_flag_set_mid_run_kills_the_group_and_keeps_the_output_so_far() {
     let ctx = scratch.ctx(30000.0, 0, None);
     let flag = ctx.abort.clone();
     let output_path = output_file(&scratch);
+    let waited_marker = marker.clone();
     let setter = std::thread::spawn(move || {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while std::time::Instant::now() < deadline
-            && !fs::read_to_string(&output_path).is_ok_and(|text| text.contains("hi"))
-        {
-            std::thread::sleep(std::time::Duration::from_millis(10));
+        let mut seen = false;
+        while !seen && std::time::Instant::now() < deadline {
+            seen = fs::read_to_string(&output_path).is_ok_and(|text| text.contains("hi"))
+                && marker_process_count(&waited_marker) >= 2;
+            if !seen {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
         }
         flag.store(true, Ordering::SeqCst);
+        seen
     });
     let start = std::time::Instant::now();
     let outcome = run_bash(
@@ -453,7 +463,10 @@ fn an_abort_flag_set_mid_run_kills_the_group_and_keeps_the_output_so_far() {
         },
         &ctx,
     );
-    setter.join().unwrap();
+    assert!(
+        setter.join().unwrap(),
+        "hi and the background member were never both seen"
+    );
     assert_eq!(outcome.content, "hi\n[killed: aborted]");
     assert_eq!(outcome.cwd, scratch.work);
     assert!(start.elapsed().as_secs() < 10);

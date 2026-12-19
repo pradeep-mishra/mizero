@@ -66,7 +66,7 @@ describe("the tree", () => {
     const listed = execFileSync(process.execPath, ["test/verify.mjs", "--list"], {
       cwd: repo,
       encoding: "utf8",
-      env: { ...process.env, MIZERO_IMPL: "rust" },
+      env: process.env,
     })
       .split("\n")
       .filter(Boolean)
@@ -83,6 +83,21 @@ describe("the tree", () => {
 describe("the Rust layout", () => {
   test(".gitignore lists target", () => {
     expect(readFileSync(join(repo, ".gitignore"), "utf8").split("\n").map((line) => line.trim())).toContain("target");
+  });
+
+  test(".gitignore lists .ril/", () => {
+    expect(readFileSync(join(repo, ".gitignore"), "utf8").split("\n").map((line) => line.trim())).toContain(".ril/");
+  });
+
+  test("the count floor file is tracked as test/count-floor.txt with a checks line", () => {
+    expect(tracked).toContain("test/count-floor.txt");
+    expect(readFileSync(join(repo, "test", "count-floor.txt"), "utf8")).toMatch(/^checks: \d+ \+ \d+$/m);
+  });
+
+  test("verify.mjs reads the floor from test/count-floor.txt and nothing under .ril", () => {
+    const source = readFileSync(join(repo, "test", "verify.mjs"), "utf8");
+    expect(source).toContain("count-floor.txt");
+    expect(source).not.toContain(".ril");
   });
 
   test("git ls-files shows Rust sources under src, Cargo.toml and Cargo.lock", () => {
