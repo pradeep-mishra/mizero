@@ -13,6 +13,8 @@ const base = join(".ril", "evidence", "S11", process.env.EVIDENCE_VERSION ?? "lo
 const bin = process.env.MIZERO_BIN!;
 const term = ["TERM=xterm-256color", bin];
 const frameEnd = "\x1b[?2026l";
+const rule60 = `\x1b[2m${"─".repeat(60)}\x1b[22m`;
+const resizedStrip = `${rule60}\r\r\n❯ \r\r\n${rule60}`;
 const call = (id: string, args: object): Step => ({ toolCalls: [{ id, name: "bash", arguments: JSON.stringify(args) }] });
 
 let hA: H;
@@ -57,7 +59,7 @@ beforeAll(async () => {
       { until: "third part", after: 300 },
       { after: 600 },
       { after: 300, cols: 60, rows: 20 },
-      { until: frameEnd, after: 0 },
+      { until: resizedStrip, after: 0 },
     ],
   });
   hB = await createHarness([{ text: Array.from({ length: 100 }, (_, i) => `row ${String(i + 1).padStart(3, "0")}\n`), usage: { prompt_tokens: 100, completion_tokens: 5 } }]);
@@ -105,9 +107,13 @@ const viewTo = (r: D, end: number, cols: number, rows: number) => {
   return v;
 };
 const view = (r: D, mark: number, cols: number, rows: number) => viewTo(r, r.marks[mark]!, cols, rows);
-const throughFrameWith = (r: D, text: string) => {
+const throughFrameWith = (r: D, text: string, from = 0) => {
   const bytes = Buffer.from(r.stdout);
-  return bytes.indexOf(frameEnd, bytes.indexOf(text)) + frameEnd.length;
+  const at = bytes.indexOf(text, from);
+  expect(at).toBeGreaterThanOrEqual(0);
+  const end = bytes.indexOf(frameEnd, at);
+  expect(end).toBeGreaterThanOrEqual(0);
+  return end + frameEnd.length;
 };
 
 const expectStrip = (v: ReturnType<typeof view>, cols: number, rows: number) => {
@@ -159,7 +165,7 @@ test("the strip is the last four rows when the turn is done", () => {
 });
 
 test("the strip is the last four rows after a resize", () => {
-  const v = view(A, 8, 60, 20);
+  const v = viewTo(A, throughFrameWith(A, resizedStrip, A.marks[7]), 60, 20);
   expectStrip(v, 60, 20);
 });
 
