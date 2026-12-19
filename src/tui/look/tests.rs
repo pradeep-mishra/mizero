@@ -142,3 +142,119 @@ fn every_style_equals_the_golden_with_colour_on() {
     }
     set_background(1.0);
 }
+
+const COLOUR: &str = include_str!("../../../test/golden/colour.json");
+
+fn decide(case: &Value) -> bool {
+    let env: std::collections::HashMap<String, String> = case["env"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_string()))
+        .collect();
+    let args: Vec<String> = case["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap().to_string())
+        .collect();
+    color_enabled(
+        &|name| env.get(name).cloned(),
+        &args,
+        case["tty"].as_bool().unwrap(),
+    )
+}
+
+fn colour_cases() -> Vec<Value> {
+    let golden: Value = serde_json::from_str(COLOUR).unwrap();
+    golden["cases"].as_array().unwrap().clone()
+}
+
+fn check_colour(select: impl Fn(&Value) -> bool) {
+    let chosen: Vec<Value> = colour_cases()
+        .into_iter()
+        .filter(|case| select(case))
+        .collect();
+    assert!(!chosen.is_empty());
+    for case in chosen {
+        assert_eq!(decide(&case), case["color"].as_bool().unwrap(), "{case}");
+    }
+}
+
+fn has(case: &Value, key: &str, value: &str) -> bool {
+    case["env"][key].as_str() == Some(value)
+}
+
+fn argument(case: &Value, flag: &str) -> bool {
+    case["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|arg| arg == flag)
+}
+
+#[test]
+fn the_colour_matrix_equals_picocolors_for_every_golden_case() {
+    assert!(colour_cases().len() >= 7000);
+    check_colour(|_| true);
+}
+
+#[test]
+fn the_golden_matrix_has_both_answers() {
+    let cases = colour_cases();
+    assert!(cases.iter().any(|case| case["color"] == true));
+    assert!(cases.iter().any(|case| case["color"] == false));
+}
+
+#[test]
+fn no_color_set_non_empty_or_the_no_color_flag_decides_as_picocolors_does() {
+    check_colour(|case| case["env"].get("NO_COLOR").is_some() || argument(case, "--no-color"));
+}
+
+#[test]
+fn no_color_set_empty_does_not_turn_colour_off() {
+    check_colour(|case| has(case, "NO_COLOR", ""));
+}
+
+#[test]
+fn force_color_zero_forces_colour_on_as_picocolors_does() {
+    check_colour(|case| has(case, "FORCE_COLOR", "0"));
+}
+
+#[test]
+fn force_color_one_and_other_values() {
+    check_colour(|case| {
+        ["1", "2", "true", "false", ""]
+            .iter()
+            .any(|value| has(case, "FORCE_COLOR", value))
+    });
+}
+
+#[test]
+fn ci_turns_colour_on_without_a_terminal() {
+    check_colour(|case| case["env"].get("CI").is_some());
+}
+
+#[test]
+fn term_dumb_turns_colour_off_on_a_terminal_unless_forced() {
+    check_colour(|case| has(case, "TERM", "dumb"));
+}
+
+#[test]
+fn the_color_flag_forces_colour_on_without_a_terminal() {
+    check_colour(|case| argument(case, "--color") && !argument(case, "--no-color"));
+}
+
+#[test]
+fn a_terminal_with_a_normal_term_gets_colour_and_a_pipe_does_not() {
+    check_colour(|case| {
+        case["env"].as_object().unwrap().len() == 1
+            && has(case, "TERM", "xterm-256color")
+            && case["args"].as_array().unwrap().is_empty()
+    });
+}
+
+#[test]
+fn near_miss_flags_change_nothing() {
+    check_colour(|case| argument(case, "--colour") || argument(case, "--no-color=1"));
+}

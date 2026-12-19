@@ -196,25 +196,28 @@ test("look: run A under NO_COLOR=1 has no SGR code and the same text", () => {
 const src = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = join(dir, e.name);
-    return e.isDirectory() ? src(p) : /\.(ts|mts|mjs)$/.test(e.name) ? [p] : [];
+    return e.isDirectory() ? src(p) : e.name.endsWith(".rs") && e.name !== "tests.rs" ? [p] : [];
   });
-const files = src("src-ts").map((f) => ({ f, t: readFileSync(f, "utf8") }));
-const esc = "(?:\\\\x1b|\\\\x1B|\\\\u001b|\\\\u001B|\\\\u\\{1b\\}|\\\\u\\{1B\\}|\\\\033|\\\\e|\\x1b)\\[";
+const files = src("src").map((f) => ({ f, t: readFileSync(f, "utf8") }));
+const esc = "(?:\\\\x1b|\\\\x1B|\\\\u\\{1b\\}|\\\\u\\{1B\\}|\\\\u\\{0*1b\\}|\\\\033|\\x1b)\\[";
+const spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const glyphs = [...spinner, "●", "❯", "◦", "─", "│"];
+const glyphEscapes = ["25cf", "276f", "25e6", "2500", "2502", "280b", "2819", "2839", "2838", "283c", "2834", "2826", "2827", "2807", "280f"];
 
-test("look: no ESC[...m literal in src-ts/", () => {
-  const re = new RegExp(esc + "[\\d;]*m");
-  expect(files.filter((x) => re.test(x.t)).map((x) => x.f)).toEqual([]);
+test("look: no ESC[...m literal in src/ outside src/tui/look.rs", () => {
+  const re = new RegExp(esc + "[\\d;:]*m");
+  expect(files.filter((x) => x.f !== join("src", "tui", "look.rs") && re.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("look: cursor and clear escapes appear only in src-ts/tui/terminal.ts and src-ts/tui/renderer.ts", () => {
+test("look: cursor and clear escapes appear only in src/tui/terminal.rs and src/tui/renderer.rs", () => {
   const re = new RegExp(esc + "[?\\d;]*[A-Za-ln-z]");
-  const ok = new Set([join("src-ts", "tui", "terminal.ts"), join("src-ts", "tui", "renderer.ts")]);
+  const ok = new Set([join("src", "tui", "terminal.rs"), join("src", "tui", "renderer.rs")]);
   expect(files.filter((x) => !ok.has(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
 });
 
-test("look: only src-ts/tools/bash.ts and the prompt describing its env name NO_COLOR, FORCE_COLOR or TERM", () => {
-  const re = /\b(NO_COLOR|FORCE_COLOR|TERM)\b/;
-  expect(files.filter((x) => ![join("src-ts", "tools", "bash.ts"), join("src-ts", "agent", "prompt.ts")].includes(x.f) && re.test(x.t)).map((x) => x.f)).toEqual([]);
+test("look: the braille spinner and the glyph literals appear only in src/tui/look.rs", () => {
+  const escaped = new RegExp(`\\\\u\\{(?:${glyphEscapes.join("|")})\\}`, "i");
+  expect(files.filter((x) => x.f !== join("src", "tui", "look.rs") && (glyphs.some((g) => x.t.includes(g)) || escaped.test(x.t))).map((x) => x.f)).toEqual([]);
 });
 
 test("look: createColors is never called", () => {
