@@ -118,14 +118,16 @@ mizero -p "carry on" --resume
 mizero -p "carry on" --resume 20261208-141502-a3f9
 ```
 
-Interactive:
-
-```sh tui
-mizero
-```
+Interactive, picking up the latest session:
 
 ```sh tui
 mizero --resume
+```
+
+Interactive, a new session:
+
+```sh tui
+mizero
 ```
 
 Ask before each command:

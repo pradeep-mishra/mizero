@@ -3,7 +3,7 @@
 A micro agent harness with a TUI. One tool: `bash`. Built for frontier models: the harness stays out of the way and the model decides everything.
 
 Built **from scratch** to learn how a harness works. No LLM SDKs, no TUI frameworks.
-Allowed helper libs: `picocolors` (colors), `string-width` (unicode cell width). Dev: `typescript`, `tsup`, `vitest`.
+Allowed crates (four): `serde_json`, `ureq` (rustls, no default features), `unicode-width`, `unicode-segmentation`. The test suite alone uses Node: `vitest`, `typescript`, `string-width`.
 
 Inspiration: [microsoft/FreeHand runtime](https://github.com/microsoft/FreeHand/tree/main/src/freehand/runtime).
 
@@ -13,7 +13,7 @@ Inspiration: [microsoft/FreeHand runtime](https://github.com/microsoft/FreeHand/
 
 | Area | Decision |
 |---|---|
-| Language | TypeScript, Node 22+, ESM |
+| Language | Rust (cargo, four crates) |
 | API | `Provider` interface. v1 ships one: OpenAI-compatible Chat Completions (streaming, raw `fetch` + own SSE parser) |
 | Transcript format | mizero's own neutral message format; providers convert to/from the wire format |
 | Tools | One: `bash` |
@@ -48,34 +48,42 @@ The Agent knows nothing about the UI. It emits typed events; the TUI and headles
 
 ```
 src/
-  cli.ts              arg parsing (hand-written): -p, --resume [id], --model, --confirm, --json
-  config.ts           env + ~/.mizero/config.json
+  main.rs             calls cli::run
+  cli.rs              arg parsing (hand-written): -p, --resume [id], --model, --confirm, --json
+  config.rs           env + ~/.mizero/config.json
   llm/
-    types.ts          neutral Message, StreamEvent, Provider, ProviderError
-    sse.ts            Server-Sent Events parser (bytes → events), shared by all providers
-    retry.ts          backoff + jitter + retry-after, provider-agnostic
+    types.rs          neutral Message, StreamEvent, Provider, ProviderError
+    sse.rs            Server-Sent Events parser (bytes → events), shared by all providers
+    retry.rs          backoff + jitter + retry-after, provider-agnostic
     providers/
-      chat-completions.ts   v1: request build, delta accumulation, error classification
-      (openai-responses.ts  v2)
+      chat_completions.rs   v1: request build, delta accumulation, error classification
+      (openai_responses.rs  v2)
   agent/
-    loop.ts           the turn loop
-    events.ts         event types
-    prompt.ts         system prompt + env info + AGENTS.md
-    status.ts         status-line note
-    compact.ts        summarization fallback
+    turn_loop.rs      the turn loop
+    events.rs         event types
+    prompt.rs         system prompt + env info + AGENTS.md
+    status.rs         status-line note
+    compact.rs        summarization fallback
   tools/
-    bash.ts           the only tool
+    bash.rs           the only tool
   session/
-    store.ts          session dir layout, meta.json
-    transcript.ts     save / hash / reload-if-edited / last-good revert
-    journal.ts        append-only JSONL log
+    store.rs          session dir layout, meta.json
+    transcript.rs     save / hash / reload-if-edited / last-good revert
+    journal.rs        append-only JSONL log
   tui/
-    terminal.ts       raw mode, key decoding, ANSI helpers
-    renderer.ts       scrollback commit + live region diff
-    input.ts          line editor (multi-line, history)
-    markdown.ts       minimal streaming styling
-    app.ts            wires agent events → screen
-  headless.ts         -p mode
+    terminal.rs       raw mode, key decoding
+    renderer.rs       scrollback commit + live region diff
+    look.rs           every glyph and colour code
+    width.rs          cell width and graphemes
+    input.rs          line editor (multi-line, history)
+    markdown.rs       minimal streaming styling
+    inline.rs         inline markdown (inline/regex.rs, characters.rs, patterns.rs)
+    app.rs            wires agent events → screen
+  headless.rs         -p mode
+  sys.rs              the only unsafe: terminal, signals, process groups
+  entropy.rs          random bytes and jitter
+  jsnum.rs            JavaScript number text
+  nodecompat.rs       Node string and path semantics
 ```
 
 ---
