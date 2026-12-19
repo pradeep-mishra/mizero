@@ -270,3 +270,37 @@ test("--resume of a session holding lone halves shows the context estimate with 
   const rows = screen(Buffer.from(r.stdout).subarray(0, r.marks[0]).toString(), 100, 30).lines.filter((l) => l.trim());
   expect(rows.at(-1)).toBe("1.4k/400k · anthropic/claude-opus-5.5 · in 0 out 0");
 });
+
+const splitCall = (first: string, second: string): Step => sse([head, args(first), args(second), stop("tool_calls")]);
+
+for (const [name, first, second] of [
+  ["an escaped high half then a raw low half", '{"command":"echo \\ud83d', '\ude00","description":"w"}'],
+  ["a raw high half then an escaped low half", '{"command":"echo \ud83d', '\\ude00","description":"w"}'],
+] as const)
+  test(`-p --json, tool arguments with ${name} across two deltas join as one character everywhere`, async () => {
+    const { h, r } = await toolRun([splitCall(first, second), finished], ["-p", "go", "--json"]);
+    expect(r.status).toBe(0);
+    const events = jsonEvents(r.stdout);
+    expect(events[0]).toEqual({ type: "tool_start", id: "c1", description: "w", command: "echo 😀" });
+    expect(events[1]).toMatchObject({ type: "tool_end", id: "c1", output: "😀\n[exit 0, 0s]", exit: 0 });
+    expect(outputHex(h)).toBe("f09f98800a");
+    expect(sessionText(h, "journal.jsonl")).toContain('"command":"echo 😀"');
+    expect(transcriptTool(h)).toBe("😀\n[exit 0, 0s]");
+    expect(secondRequestTool(h)).toBe("😀\n[exit 0, 0s]");
+  });
+
+test("TUI, emphasis delimiters next to a lone half render as on TS: the delimiters stay out of the rows", async () => {
+  const reply = "a**\ud83d b** c\nx *\ud83d y* z\nq **\ud83d** w\n(**\ud83d**) k\nm*\ud83d*n\nv **b\ud83d**c\nEND\n";
+  const h = await createHarness([sse([text(reply), stop("stop")])]);
+  hs.push(h);
+  const r = await drive(h, {
+    bin: "env",
+    args: ["TERM=xterm-256color", process.env.MIZERO_BIN!],
+    cols: 60,
+    rows: 24,
+    timeoutMs: 20000,
+    steps: [{ until: "❯ ", send: "go" }, { after: 300, send: "\r" }, { until: "END", after: 600 }, { send: "/exit" }, { after: 300, send: "\r" }],
+  });
+  const rows = screen(Buffer.from(r.stdout).subarray(0, r.marks[2]).toString(), 60, 24).lines.filter((l) => l.trim());
+  expect(rows.slice(0, 8)).toEqual(["❯ go", "● a\ufffd b c", "  x \ufffd y z", "  q \ufffd w", "  (\ufffd) k", "  m\ufffdn", "  v b\ufffdc", "  END"]);
+});
