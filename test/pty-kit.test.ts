@@ -160,3 +160,28 @@ test("screen CSI L on a screen that is not full keeps blank rows as screen rows"
   expect(s.lines).toEqual(["", "a", "b", "", ""]);
   expect(s.scrollback).toBe(0);
 });
+
+test("drive fails with a clear timeout message when the driver is killed before it reports", async () => {
+  const h = await createHarness();
+  const error = await drive(h, { bin: "true", args: [], cols: 80, rows: 24, timeoutMs: -2999, steps: [] }).then(
+    () => undefined,
+    (e: Error) => e,
+  );
+  await h.cleanup().catch(() => {});
+  expect(error).toBeInstanceOf(Error);
+  expect(error!.message).toMatch(/pty driver/);
+  expect(error!.message).toMatch(/timed out/);
+  expect(error!.message).not.toMatch(/JSON|Unexpected token/);
+});
+
+test("drive fails with a clear message, not a JSON parse error, when the driver crashes", async () => {
+  const h = await harness();
+  const broken = { bin: "true", args: [], cols: 80, rows: 24, timeoutMs: 1000 } as unknown as Parameters<typeof drive>[1];
+  const error = await drive(h, broken).then(
+    () => undefined,
+    (e: Error) => e,
+  );
+  expect(error).toBeInstanceOf(Error);
+  expect(error!.message).toMatch(/pty driver/);
+  expect(error!.message).not.toMatch(/JSON|Unexpected token/);
+});

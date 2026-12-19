@@ -11,7 +11,15 @@ const driver = fileURLToPath(new URL("./pty_drive.py", import.meta.url));
 
 export async function drive(h: Awaited<ReturnType<typeof createHarness>>, spec: Spec) {
   const r = await h.run([driver, JSON.stringify(spec)], { bin: "python3", timeoutMs: spec.timeoutMs + 3000 });
-  return { ...r, ...(JSON.parse(r.stderr.trim().split("\n").pop()!) as Result) };
+  const last = r.stderr.trim().split("\n").pop() ?? "";
+  let result: Result;
+  try {
+    result = JSON.parse(last) as Result;
+  } catch {
+    const how = r.timedOut ? `timed out after ${spec.timeoutMs + 3000} ms` : `ended with status ${r.status} and signal ${r.signal}`;
+    throw new Error(`pty driver gave no result: it ${how}; last stderr line: ${JSON.stringify(last.slice(-300))}`);
+  }
+  return { ...r, ...result };
 }
 
 function emulate(bytes: string, cols: number, rows: number) {

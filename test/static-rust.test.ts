@@ -756,8 +756,12 @@ describe("no dead code is kept alive by an attribute", () => {
       return entry.isDirectory() ? sources(path) : entry.name.endsWith(".rs") ? [path] : [];
     });
 
-  test("no file under src has an allow or expect attribute for dead_code or unused", () => {
-    const hits = sources(join(repo, "src")).filter((path) => /\b(?:allow|expect)\s*\([^)]*\b(?:dead_code|unused\w*)\b/.test(readFileSync(path, "utf8")));
+  test("no file under src has an allow or expect attribute for dead_code, unused or warnings", () => {
+    const hits = sources(join(repo, "src")).filter((path) => /\b(?:allow|expect)\s*\([^)]*\b(?:dead_code|unused\w*|warnings)\b/.test(readFileSync(path, "utf8")));
     expect(hits.map((path) => relative(repo, path))).toEqual([]);
+  });
+
+  test("Cargo.toml has no lints table", () => {
+    expect(readFileSync(join(repo, "Cargo.toml"), "utf8")).not.toMatch(/^\s*\[(?:workspace\.)?lints(?:[.\]])/m);
   });
 });
