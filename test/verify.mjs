@@ -6,22 +6,20 @@ import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const rust = process.env.MIZERO_IMPL === "rust";
 const env = { ...process.env };
 env.MIZERO_REAL = args.includes("--real") ? "1" : "";
 const rest = args.filter((a) => a !== "--real" && a !== "--list");
 
-const movedSource = /^(?:\s*(?:import|export)\b[^\n]*?\bfrom\s*|[^\n"'`]*?\bawait\s+import\(\s*)["']\.\.\/src(?:-ts)?["'/]/m;
-const rustTestFiles = () => {
+const testFiles = () => {
   const dir = process.env.MIZERO_TEST_DIR || join(repo, "test");
   return readdirSync(dir)
-    .filter((name) => name.endsWith(".test.ts") && name !== "static.test.ts" && !movedSource.test(readFileSync(join(dir, name), "utf8")))
+    .filter((name) => name.endsWith(".test.ts"))
     .sort()
     .map((name) => join(dir, name));
 };
 
 if (args.includes("--list")) {
-  if (rust) console.log(rustTestFiles().join("\n"));
+  console.log(testFiles().join("\n"));
   process.exit(0);
 }
 
@@ -49,20 +47,19 @@ const runCaptured = (command, commandArgs, options) =>
 const allowedClippyLine = /^(?:warning: unused dependency `unicode-(?:width|segmentation)`|warning: `mizero` \(manifest\) generated \d+ warnings?)$/;
 const strayClippyLines = (out) => out.split("\n").filter((line) => /^(?:warning|error)\b/.test(line) && !allowedClippyLine.test(line));
 
-const files = rust && !rest.some((a) => !a.startsWith("-")) ? rustTestFiles() : [];
+const files = rest.some((a) => !a.startsWith("-")) ? [] : testFiles();
 const build = spawnSync("cargo", ["build", "--release"], { cwd: repo, stdio: "inherit" });
 let failed = false;
 if (build.status !== 0) {
-  if (!rust) process.exit(build.status ?? 1);
   console.log("cargo build --release: failed");
   failed = true;
 }
 const rustBin = join(repo, "target", "release", "mizero");
 env.MIZERO_RUST_BIN = rustBin;
-if (rust) env.MIZERO_BIN = rustBin;
+env.MIZERO_BIN = rustBin;
 
 let cargoCount = 0;
-if (rust) {
+{
   const fmt = await runCaptured("cargo", ["fmt", "--check"], { cwd: repo, env });
   if (fmt.status !== 0 || fmt.out !== "") {
     console.log("cargo fmt --check: failed");
@@ -84,7 +81,7 @@ if (rust) {
   }
 }
 
-if (rust && !env.MIZERO_TS_BIN) {
+if (!env.MIZERO_TS_BIN) {
   const goldenDir = env.GOLDEN_TS_DIR || join(tmpdir(), "mizero-golden-eb77c45");
   mkdirSync(goldenDir, { recursive: true });
   const golden = spawnSync("node", [join(repo, "test", "golden", "build-ts.mjs")], {
@@ -99,9 +96,7 @@ if (rust && !env.MIZERO_TS_BIN) {
   }
 }
 
-const speedOnlyInRust = rust || rest.some((a) => !a.startsWith("-")) ? [] : ["--exclude", "test/s15-speed.test.ts"];
-const vitest = await run("vitest", ["run", ...rest, ...files, ...speedOnlyInRust], { env });
-if (!rust) process.exit(vitest.status);
+const vitest = await run("vitest", ["run", ...rest, ...files], { env });
 
 const vitestCount = Number(/^checks: (\d+)$/m.exec(vitest.out)?.[1] ?? 0);
 if (vitest.status !== 0) failed = true;

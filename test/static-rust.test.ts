@@ -692,53 +692,6 @@ describe("the S20 wording checks fail on their planted violations", () => {
   });
 });
 
-describe("verify:rust scan rule", () => {
-  const listed = (dir?: string) => {
-    const env = { ...process.env, MIZERO_IMPL: "rust" } as Record<string, string | undefined>;
-    if (dir) env.MIZERO_TEST_DIR = dir;
-    const r = spawnSync("node", [join(repo, "test", "verify.mjs"), "--list"], { cwd: repo, encoding: "utf8", env, timeout: 60_000 });
-    return { status: r.status, files: r.stdout.split("\n").filter(Boolean), stderr: r.stderr };
-  };
-
-  test("package.json has a verify:rust script that does not name the TS-only static test", () => {
-    const scripts = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).scripts as Record<string, string>;
-    expect(scripts["verify:rust"]).toBeDefined();
-    expect(scripts["verify:rust"]).toMatch(/rust/i);
-    expect(scripts["verify:rust"]).not.toContain("static.test");
-    expect(scripts.verify).toBeDefined();
-  });
-
-  test("a temp test file importing ../src-ts is excluded, one without the import is included, static.test.ts is excluded", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mizero-scan-"));
-    throwaways.push(dir);
-    const put = (name: string, text: string) => writeFileSync(join(dir, name), text);
-    put("with-import.test.ts", 'import { x } from "../src-ts/x";\n');
-    put("with-old-import.test.ts", 'import { x } from "../src/x";\n');
-    put("with-dynamic-import.test.ts", 'const m = await import("../src-ts/y");\n');
-    put("without-import.test.ts", 'import { expect } from "vitest";\n');
-    put("static.test.ts", 'import { expect } from "vitest";\n');
-    put("helper.ts", "export const a = 1;\n");
-    const { status, files, stderr } = listed(dir);
-    expect(status, stderr).toBe(0);
-    const names = files.map((f) => basename(f)).sort();
-    expect(names).toEqual(["without-import.test.ts"]);
-  });
-
-  test("on the real test folder it lists exactly the test files that do not import the moved source", () => {
-    const testDir = join(repo, "test");
-    const imports = /^[^"'`\n]*\b(?:from\s*|import\s*\(\s*)["']\.\.\/src(?:-ts)?["'/]/m;
-    const expected = readdirSync(testDir)
-      .filter((f) => f.endsWith(".test.ts") && f !== "static.test.ts" && !imports.test(readFileSync(join(testDir, f), "utf8")))
-      .sort();
-    const { status, files, stderr } = listed();
-    expect(status, stderr).toBe(0);
-    expect(files.map((f) => basename(f)).sort()).toEqual(expected);
-    expect(expected).toContain("static-rust.test.ts");
-    expect(expected).toContain("golden-kit.test.ts");
-    expect(expected).toContain("s14-cli.test.ts");
-  });
-});
-
 describe("the Rust-only guard in install.ts", () => {
   const saved = { ...process.env };
   const attempt = async () => {

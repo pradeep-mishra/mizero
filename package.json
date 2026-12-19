@@ -9,8 +9,7 @@
     "url": "https://prmworks.com"
   },
   "scripts": {
-    "verify": "npm run build && node test/verify.mjs",
-    "verify:rust": "MIZERO_IMPL=rust node test/verify.mjs"
+    "verify": "cargo build --release && node test/verify.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

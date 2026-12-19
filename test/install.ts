@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,15 +17,8 @@ function useRustBinary() {
   const version = execFileSync(bin, ["--version"], { encoding: "utf8" }).trim();
   if (version !== "0.1.0") throw new Error(`MIZERO_BIN --version printed ${version}, expected 0.1.0`);
   process.env.MIZERO_BIN = bin;
-  return () => {};
 }
 
 export default function setup() {
-  if (process.env.MIZERO_IMPL === "rust") return useRustBinary();
-  const t = mkdtempSync(join(tmpdir(), "mizero-install-"));
-  const run = (args: string[]) => execFileSync("npm", args, { encoding: "utf8" }).trim();
-  const tgz = run(["pack", "--silent", "--pack-destination", t]).split("\n").pop()!;
-  run(["install", "-g", "--silent", "--prefix", join(t, "prefix"), join(t, tgz)]);
-  process.env.MIZERO_BIN = join(t, "prefix", "bin", "mizero");
-  return () => rmSync(t, { recursive: true, force: true });
+  useRustBinary();
 }
