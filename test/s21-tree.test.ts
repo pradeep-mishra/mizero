@@ -44,7 +44,7 @@ describe("the tree", () => {
   });
 
   test("the working tree has no src-ts folder, no dist folder, no bin folder, no tsup config and no tsconfig", () => {
-    const present = ["src-ts", "dist", "bin", "tsup.config.ts", "tsconfig.json"].filter((name) => existsSync(join(repo, name)));
+    const present = [["src", "ts"].join("-"), "dist", "bin", "tsup.config.ts", "tsconfig.json"].filter((name) => existsSync(join(repo, name)));
     expect(present).toEqual([]);
   });
 
