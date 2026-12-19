@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { drive, reverseCells, screen } from "./pty";
 import { emulate, type Size } from "./reflow";
-import { slashTuiCases, tuiCases, type TuiCase } from "./golden/cases";
+import { tuiCases, type TuiCase } from "./golden/cases";
 import { compare } from "./golden/compare";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -104,7 +104,7 @@ describe("the TUI rows at quiet points are the TS rows", () => {
 
 describe("the compare itself", () => {
   test("every case run on TS twice is equal to itself", async () => {
-    for (const c of [...tuiCases, ...slashTuiCases]) {
+    for (const c of tuiCases) {
       const { verdict } = await both(c, tsBin);
       expect([c.name, verdict.equal ? "equal" : verdict.message]).toEqual([c.name, "equal"]);
     }

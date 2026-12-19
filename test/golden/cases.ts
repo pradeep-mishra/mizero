@@ -191,9 +191,6 @@ export const tuiCases: TuiCase[] = [
   { name: "--resume at 160 columns", cols: 160, rows: 20, args: ["--resume"], before: ["-p", "first"], server: [{ text: "first answer" }], steps: [{ ...ready, quiet: true }, ...exitNow] },
   { name: "no API key: a submitted turn shows the error block", cols: 100, rows: 20, noKey: true, steps: [ready, press("hi"), press("\r"), { after: 1500, quiet: true }, ...exitNow] },
   { name: "--resume at 40 columns", cols: 40, rows: 12, args: ["--resume"], before: ["-p", "first"], server: [{ text: "first answer" }], steps: [{ ...ready, quiet: true }, ...exitNow] },
-];
-
-export const slashTuiCases: TuiCase[] = [
   {
     name: "history",
     cols: 100,
