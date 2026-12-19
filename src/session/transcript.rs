@@ -1,6 +1,6 @@
 use crate::jsnum::normalize_numbers;
 use crate::llm::types::Message;
-use crate::nodecompat::{escape_lone_surrogates, node_error};
+use crate::nodecompat::{decode_lone_surrogates, escape_lone_surrogates, node_error};
 use crate::session::journal::journal;
 use crate::session::store::write_atomic;
 use serde_json::{Value, json};
@@ -137,14 +137,15 @@ fn message_list(value: &Value) -> Option<Vec<Message>> {
 }
 
 pub fn read_message_list(path: &Path) -> Option<Vec<Message>> {
-    message_list(&serde_json::from_str(&read_text(path).ok()?).ok()?)
+    message_list(&serde_json::from_str(&decode_lone_surrogates(&read_text(path).ok()?)).ok()?)
 }
 
 pub fn last_good(dir: &Path) -> Result<Option<Vec<Message>>, String> {
     let Ok(text) = read_text(&dir.join("transcript.last_good.json")) else {
         return Ok(None);
     };
-    let value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let value: Value =
+        serde_json::from_str(&decode_lone_surrogates(&text)).map_err(|error| error.to_string())?;
     Ok(message_list(&value))
 }
 
@@ -171,7 +172,8 @@ fn read_edited(path: &Path, hash: &str) -> Result<Option<Vec<Message>>, String> 
     if sha256_hex(text.as_bytes()) == hash {
         return Ok(None);
     }
-    let file: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let file: Value =
+        serde_json::from_str(&decode_lone_surrogates(&text)).map_err(|error| error.to_string())?;
     message_list(&file)
         .map(Some)
         .ok_or_else(|| "not a valid message list".to_string())
