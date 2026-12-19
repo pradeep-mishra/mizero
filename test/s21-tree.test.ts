@@ -80,6 +80,29 @@ describe("the tree", () => {
   });
 });
 
+describe("the Rust layout", () => {
+  test(".gitignore lists target", () => {
+    expect(readFileSync(join(repo, ".gitignore"), "utf8").split("\n").map((line) => line.trim())).toContain("target");
+  });
+
+  test("git ls-files shows Rust sources under src, Cargo.toml and Cargo.lock", () => {
+    expect(tracked.filter((path) => /^src\/.+\.rs$/.test(path)).length).toBeGreaterThan(0);
+    expect(tracked).toContain("Cargo.toml");
+    expect(tracked).toContain("Cargo.lock");
+  });
+
+  test("git ls-files shows no .ts or .mts file outside test/ except vitest.config.ts", () => {
+    expect(tracked.filter((path) => /\.m?ts$/.test(path) && !path.startsWith("test/") && path !== "vitest.config.ts")).toEqual([]);
+  });
+
+  test("PLAN.md's Language row says Rust and not TypeScript", () => {
+    const row = /^\| Language \|[^\n]*$/m.exec(readFileSync(join(repo, "PLAN.md"), "utf8"))?.[0];
+    expect(row).toBeDefined();
+    expect(row).toMatch(/\bRust\b/);
+    expect(row).not.toMatch(/TypeScript|Node/);
+  });
+});
+
 describe("package.json and the lockfile", () => {
   test("package.json has no bin and no files", () => {
     expect(Object.keys(packageJson).filter((key) => ["bin", "files"].includes(key))).toEqual([]);
