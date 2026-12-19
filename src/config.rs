@@ -1,3 +1,4 @@
+pub use crate::nodecompat::node_read_error;
 use crate::nodecompat::normalize_path;
 use serde_json::{Map, Value};
 use std::fmt;

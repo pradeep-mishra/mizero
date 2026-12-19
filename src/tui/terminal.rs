@@ -1,3 +1,4 @@
+use crate::config::node_read_error;
 use crate::session::journal::journal;
 use crate::sys;
 pub use crate::sys::{SIGHUP, SIGWINCH};
@@ -209,7 +210,7 @@ pub fn start(
                 Err(error) if error.raw_os_error() == Some(READ_EIO) => {
                     break Some("read EIO".to_string());
                 }
-                Err(error) => break Some(error.to_string()),
+                Err(error) => break Some(node_read_error(&error)),
             };
             let mut state = pending.lock().unwrap();
             state.tail.extend_from_slice(&buffer[..count]);

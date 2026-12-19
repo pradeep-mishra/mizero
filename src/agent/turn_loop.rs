@@ -616,6 +616,36 @@ fn sleep_unless_aborted(wait_ms: f64, abort: &Arc<AtomicBool>) -> bool {
     !abort.load(Ordering::SeqCst)
 }
 
+fn compact_turns(
+    session: &mut Session,
+    emit: &dyn Fn(AgentEvent),
+    abort: &Arc<AtomicBool>,
+) -> Result<String, AgentError> {
+    let mut saved = session.messages.len();
+    let mut notes: Vec<Message> = Vec::new();
+    let edited = reload_edits(session, saved, &mut notes);
+    if repair(&mut session.messages) || edited {
+        save_transcript_and_meta(session, &mut saved)?;
+    }
+    session.messages.append(&mut notes);
+    if !shrink(session, "command", abort, emit, &mut saved)? {
+        save_transcript_and_meta(session, &mut saved)?;
+        emit(AgentEvent::Notice {
+            text: "nothing to compact yet".to_string(),
+        });
+    }
+    Ok(String::new())
+}
+
+pub fn compact_now(
+    mut session: Session,
+    emit: &dyn Fn(AgentEvent),
+    abort: Arc<AtomicBool>,
+) -> (Session, Result<String, AgentError>) {
+    let result = compact_turns(&mut session, emit, &abort);
+    (session, result)
+}
+
 pub fn submit(
     mut session: Session,
     text: &str,

@@ -73,6 +73,13 @@ pub fn node_error(error: io::Error, syscall: &str, paths: &[&Path]) -> io::Error
     ))
 }
 
+pub fn node_read_error(error: &io::Error) -> String {
+    match errno_names(error) {
+        Some((code, _)) => format!("read {code}"),
+        None => error.to_string(),
+    }
+}
+
 pub fn node_spawn_error(error: &io::Error) -> String {
     match errno_names(error) {
         Some((code, _)) => format!("spawn bash {code}"),

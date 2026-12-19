@@ -8,7 +8,7 @@ use super::width::text_width;
 use crate::agent::compact::estimate;
 use crate::agent::events::AgentEvent;
 use crate::agent::status::format_tokens;
-use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
+use crate::agent::turn_loop::{AgentError, Session, compact_now, error_message, submit};
 use crate::config::{env_text, home_dir};
 use crate::headless::setup;
 use crate::llm::types::ErrorKind;
@@ -90,6 +90,7 @@ enum AppEvent {
     StdinEnded(Option<String>),
     Agent(AgentEvent),
     ConfirmAsk(String, Sender<bool>),
+    Fail(String),
     TurnDone(Box<Session>, Result<String, AgentError>),
 }
 
@@ -174,6 +175,43 @@ fn cut(text: &str, width: usize) -> String {
     kept + look::ELLIPSIS
 }
 
+fn command(
+    session: Session,
+    text: &str,
+    emit: &dyn Fn(AgentEvent),
+    abort: Arc<AtomicBool>,
+    approver: Option<&dyn Fn(&str) -> bool>,
+    fail: &dyn Fn(String),
+) -> (Session, Result<String, AgentError>) {
+    let name = text.split(' ').next().unwrap_or("");
+    let argument = match text.find(' ') {
+        Some(at) => text[at + 1..].trim_matches(is_space),
+        None => text,
+    };
+    match name {
+        "/compact" => compact_now(session, emit, abort),
+        "/model" if !text.contains(' ') || argument.is_empty() => {
+            fail("/model needs a model name, for example: /model anthropic/claude-opus-5.5".into());
+            (session, Ok(String::new()))
+        }
+        "/model" => {
+            let mut session = session;
+            session.model = Value::String(argument.to_string());
+            session.meta.model = Value::String(argument.to_string());
+            (session, Ok(String::new()))
+        }
+        "/clear" => {
+            journal(&session.dir, "end", json!({ "reason": "done" }));
+            let mut known_dir = None;
+            match setup(Some(model_text(&session.model)), None, true, &mut known_dir) {
+                Ok(fresh) => (fresh, Ok(String::new())),
+                Err(message) => (session, Err(AgentError::Io(message))),
+            }
+        }
+        _ => submit(session, text, emit, abort, approver),
+    }
+}
+
 fn bold_digits(row: &str) -> String {
     let mut text = String::new();
     let mut digits = String::new();
@@ -240,6 +278,7 @@ struct App {
     replied: bool,
     retrying: String,
     running: String,
+    command: String,
     confirm: bool,
     asking: Option<Asking>,
     skipped: bool,
@@ -785,6 +824,7 @@ impl App {
             .collect();
         self.commit(bars, true);
         self.abort = Arc::new(AtomicBool::new(false));
+        self.command = text.split(' ').next().unwrap_or("").to_string();
         self.wrote = false;
         self.replied = false;
         self.markdown = Markdown::new();
@@ -806,7 +846,10 @@ impl App {
             let emit = |event| {
                 let _ = events.send(AppEvent::Agent(event));
             };
-            let (session, result) = submit(session, &text, &emit, abort, approver);
+            let fail = |message: String| {
+                let _ = events.send(AppEvent::Fail(message));
+            };
+            let (session, result) = command(session, &text, &emit, abort, approver, &fail);
             let _ = events.send(AppEvent::TurnDone(Box::new(session), result));
         });
     }
@@ -816,6 +859,13 @@ impl App {
         *self.dir.lock().unwrap() = session.dir.clone();
         self.end_run();
         self.commit_thought();
+        if result.is_ok() {
+            match self.command.as_str() {
+                "/clear" => self.used = 0.0,
+                "/compact" => self.used = estimate(&session.system, &session.messages).round(),
+                _ => {}
+            }
+        }
         if let Err(failure) = result
             && !self.abort.load(Ordering::SeqCst)
         {
@@ -1019,6 +1069,7 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         replied: false,
         retrying: String::new(),
         running: String::new(),
+        command: String::new(),
         confirm: args.iter().any(|arg| arg == "--confirm"),
         asking: None,
         skipped: false,
@@ -1077,6 +1128,7 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
             AppEvent::StdinEnded(None) => app.exit(SIGNAL_BASE + terminal::SIGHUP, "aborted"),
             AppEvent::StdinEnded(Some(message)) => fatal(&message, &app.dir(), &app.renderer),
             AppEvent::Agent(event) => app.on_event(event),
+            AppEvent::Fail(message) => app.fail(&message),
             AppEvent::ConfirmAsk(command, reply) => {
                 app.asking = Some(Asking {
                     command,
