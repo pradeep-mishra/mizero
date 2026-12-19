@@ -12,6 +12,7 @@ type D = Awaited<ReturnType<typeof drive>>;
 const base = join(".ril", "evidence", "S11", process.env.EVIDENCE_VERSION ?? "local", "t3-strip");
 const bin = process.env.MIZERO_BIN!;
 const term = ["TERM=xterm-256color", bin];
+const frameEnd = "\x1b[?2026l";
 const call = (id: string, args: object): Step => ({ toolCalls: [{ id, name: "bash", arguments: JSON.stringify(args) }] });
 
 let hA: H;
@@ -56,7 +57,7 @@ beforeAll(async () => {
       { until: "third part", after: 300 },
       { after: 600 },
       { after: 300, cols: 60, rows: 20 },
-      { after: 800 },
+      { until: frameEnd, after: 0 },
     ],
   });
   hB = await createHarness([{ text: Array.from({ length: 100 }, (_, i) => `row ${String(i + 1).padStart(3, "0")}\n`), usage: { prompt_tokens: 100, completion_tokens: 5 } }]);
@@ -97,11 +98,16 @@ afterAll(async () => {
   await hE?.cleanup(join(base, "resize"));
 }, 30000);
 
-const view = (r: D, mark: number, cols: number, rows: number) => {
-  const bytes = Buffer.from(r.stdout).subarray(0, r.marks[mark]).toString();
+const viewTo = (r: D, end: number, cols: number, rows: number) => {
+  const bytes = Buffer.from(r.stdout).subarray(0, end).toString();
   const v = screen(bytes, cols, rows);
   while (v.lines.length && v.lines[v.lines.length - 1] === "") v.lines.pop();
   return v;
+};
+const view = (r: D, mark: number, cols: number, rows: number) => viewTo(r, r.marks[mark]!, cols, rows);
+const throughFrameWith = (r: D, text: string) => {
+  const bytes = Buffer.from(r.stdout);
+  return bytes.indexOf(frameEnd, bytes.indexOf(text)) + frameEnd.length;
 };
 
 const expectStrip = (v: ReturnType<typeof view>, cols: number, rows: number) => {
@@ -137,7 +143,7 @@ test("the strip is the last four rows while a tool runs", () => {
 });
 
 test("the strip is the last four rows while a reply streams", () => {
-  const v = view(A, 4, 100, 46);
+  const v = viewTo(A, throughFrameWith(A, "first part"), 100, 46);
   expect(v.lines.join("\n")).toContain("first part");
   expect(v.lines.join("\n")).not.toContain("third part");
   expect(v.lines[0]).toMatch(/^❯ go/);
