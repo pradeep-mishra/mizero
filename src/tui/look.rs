@@ -5,7 +5,6 @@ mod tests;
 
 pub const ASSISTANT: &str = "● ";
 pub const PROMPT: &str = "❯ ";
-pub const HANG: usize = 2;
 pub const BULLET: &str = "- ";
 pub const NESTED: &str = "◦ ";
 pub const CORNER: &str = "└ ";

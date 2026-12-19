@@ -67,6 +67,12 @@ fn classify(command: &str) -> Class {
     }
 }
 
+struct Asking {
+    command: String,
+    reply: Sender<bool>,
+    at: Instant,
+}
+
 struct Call {
     command: String,
     output: Option<String>,
@@ -83,6 +89,7 @@ enum AppEvent {
     Resize,
     StdinEnded(Option<String>),
     Agent(AgentEvent),
+    ConfirmAsk(String, Sender<bool>),
     TurnDone(Box<Session>, Result<String, AgentError>),
 }
 
@@ -233,6 +240,9 @@ struct App {
     replied: bool,
     retrying: String,
     running: String,
+    confirm: bool,
+    asking: Option<Asking>,
+    skipped: bool,
     run: Vec<Class>,
     calls: Vec<Call>,
     finished: Vec<Call>,
@@ -297,34 +307,133 @@ impl App {
         (self.reasoning.encode_utf16().count() as f64 / 4.0).round()
     }
 
+    fn prompt(&self, width: usize) -> (Vec<String>, Vec<String>) {
+        if self.asking.is_none() {
+            return (Vec::new(), Vec::new());
+        }
+        let question = "run this command? [y/N]";
+        let hint = "enter or n refuses, esc stops the turn";
+        let lead_full = format!(
+            "  {} {} {}",
+            look::yellow("run this command?"),
+            look::bold("[y/N]"),
+            look::dim(hint)
+        );
+        if text_width(&format!("  {question} {hint}")) <= width {
+            return (vec![lead_full], Vec::new());
+        }
+        let lead = if text_width(&format!("  {question}")) <= width {
+            format!(
+                "  {} {}",
+                look::yellow("run this command?"),
+                look::bold("[y/N]")
+            )
+        } else {
+            format!(
+                "  {}",
+                look::yellow(&cut(question, width.saturating_sub(2)))
+            )
+        };
+        (
+            vec![lead],
+            vec![look::dim(&cut(&format!("  {hint}"), width))],
+        )
+    }
+
     fn strip(&mut self, renderer: &Drawer, extra: usize) -> (Vec<String>, Cursor) {
         let width = columns();
         let height = screen_rows();
-        let view = self.input.view(width, height.saturating_sub(3).clamp(1, 8));
-        let room = height as isize - view.rows.len() as isize - 3;
-        let tail_rows = if self.busy && room >= 2 {
+        let (confirm_lead, confirm_hint) = self.prompt(width);
+        let view = self.input.view(
+            width,
+            (height as isize - 3 - confirm_lead.len() as isize).clamp(1, 8) as usize,
+        );
+        let room = height as isize - view.rows.len() as isize - 3 - confirm_lead.len() as isize;
+        let asking = self.asking.is_some();
+        let activity_rows = if self.busy && !asking && room >= 2 {
             vec![String::new(), self.activity(width)]
         } else {
             Vec::new()
         };
-        let left = room.max(0) as usize - tail_rows.len().min(room.max(0) as usize);
+        let hint_rows = if room - activity_rows.len() as isize >= 1 {
+            confirm_hint
+        } else {
+            Vec::new()
+        };
+        let left = room - activity_rows.len() as isize - hint_rows.len() as isize;
+        let command: Vec<String> = match &self.asking {
+            Some(ask) => {
+                let mut rows = vec![String::new()];
+                for (index, row) in wrap_words(
+                    &escape_controls(&ask.command),
+                    width.saturating_sub(4).max(1),
+                    false,
+                )
+                .into_iter()
+                .enumerate()
+                {
+                    let lead = if index > 0 {
+                        "    ".to_string()
+                    } else {
+                        format!("  {}", look::dim(look::SHELL_MARK))
+                    };
+                    rows.push(format!("{lead}{row}"));
+                }
+                rows
+            }
+            None => Vec::new(),
+        };
+        let command_shown = if left > 0 {
+            command[command.len().saturating_sub(left as usize)..].to_vec()
+        } else {
+            Vec::new()
+        };
         let live = self.markdown.push("", width).live;
         let content = if !live.is_empty() && self.gap {
             [vec![String::new()], live].concat()
         } else {
             live
         };
-        let shown = content[content.len().saturating_sub(left)..].to_vec();
+        let free = left - command_shown.len() as isize;
+        let shown = if free > 0 {
+            content[content.len().saturating_sub(free as usize)..].to_vec()
+        } else {
+            Vec::new()
+        };
+        let mut tail_rows = command_shown;
+        tail_rows.extend(confirm_lead.iter().cloned());
+        tail_rows.extend(hint_rows.iter().cloned());
+        tail_rows.extend(activity_rows);
         let base = shown.len() + tail_rows.len() + view.rows.len() + 3;
         let pad = height.saturating_sub(renderer.shown() + extra + base);
         let mut lines = shown;
         lines.extend(vec![String::new(); pad]);
         lines.extend(tail_rows);
-        let row = lines.len() + 1 + view.row;
+        let above = lines.len();
+        let row = above + 1 + view.row;
         lines.push(look::rule(width));
         lines.extend(view.rows);
         lines.push(look::rule(width));
         lines.push(self.status(width));
+        if asking && lines.len() > height {
+            lines.truncate(height);
+            let cursor = Cursor {
+                row: 0,
+                col: width.saturating_sub(1).min(text_width(&confirm_lead[0])),
+                hidden: true,
+            };
+            return (lines, cursor);
+        }
+        if asking {
+            let cursor = Cursor {
+                row: (above - hint_rows.len()).saturating_sub(1),
+                col: width
+                    .saturating_sub(1)
+                    .min(2 + text_width("run this command? [y/N]")),
+                hidden: true,
+            };
+            return (lines, cursor);
+        }
         let cursor = Cursor {
             row,
             col: view.col,
@@ -389,6 +498,33 @@ impl App {
             .commit;
         if !rows.is_empty() {
             self.commit(rows, false);
+        }
+    }
+
+    fn answer(&mut self, key: Key) {
+        let Some(ask) = &self.asking else {
+            return;
+        };
+        if ask.at.elapsed() < Duration::from_millis(300) {
+            return;
+        }
+        let refuse = matches!(&key, Key::Enter) || matches!(&key, Key::Text(text) if text == "n");
+        if matches!(key, Key::Esc) {
+            self.abort.store(true, Ordering::SeqCst);
+            self.skipped = true;
+        } else if refuse {
+            let tail = " · refused";
+            let command = escape_controls(&ask.command);
+            let room = columns().saturating_sub(4 + tail.chars().count());
+            let line = format!("  {}{}{tail}", look::SHELL_MARK, cut(&command, room));
+            self.gap = true;
+            self.commit(vec![look::dim(&line)], false);
+            self.gap = true;
+        } else if !matches!(&key, Key::Text(text) if text == "y") {
+            return;
+        }
+        if let Some(ask) = self.asking.take() {
+            let _ = ask.reply.send(!refuse);
         }
     }
 
@@ -590,9 +726,10 @@ impl App {
             } => {
                 self.commit_thought();
                 self.running.clear();
-                if output == "[refused by user]" {
+                if output == "[refused by user]" || self.skipped {
                     self.run.pop();
                 }
+                self.skipped = false;
                 if let Some(call) = self.calls.last_mut() {
                     call.output = Some(output);
                     call.exit = exit;
@@ -654,11 +791,22 @@ impl App {
         let session = self.session.take().expect("session between turns");
         let abort = Arc::clone(&self.abort);
         let events = self.events.clone();
+        let confirm = self.confirm;
+        let confirm_abort = Arc::clone(&self.abort);
         std::thread::spawn(move || {
+            let approve = |command: &str| {
+                if confirm_abort.load(Ordering::SeqCst) {
+                    return true;
+                }
+                let (reply, answer) = mpsc::channel();
+                let _ = events.send(AppEvent::ConfirmAsk(command.to_string(), reply));
+                answer.recv().unwrap_or(false)
+            };
+            let approver: Option<&dyn Fn(&str) -> bool> = confirm.then_some(&approve);
             let emit = |event| {
                 let _ = events.send(AppEvent::Agent(event));
             };
-            let (session, result) = submit(session, &text, &emit, abort, None);
+            let (session, result) = submit(session, &text, &emit, abort, approver);
             let _ = events.send(AppEvent::TurnDone(Box::new(session), result));
         });
     }
@@ -723,6 +871,7 @@ impl App {
                     look::set_background(value);
                 }
             }
+            key if self.asking.is_some() => self.answer(key),
             Key::Text(text) | Key::Paste(text) => self.input.insert(&text),
             Key::AltEnter | Key::ShiftEnter => self.input.insert("\n"),
             Key::Backspace => self.input.backspace(),
@@ -870,6 +1019,9 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         replied: false,
         retrying: String::new(),
         running: String::new(),
+        confirm: args.iter().any(|arg| arg == "--confirm"),
+        asking: None,
+        skipped: false,
         run: Vec::new(),
         calls: Vec::new(),
         finished: Vec::new(),
@@ -925,6 +1077,14 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
             AppEvent::StdinEnded(None) => app.exit(SIGNAL_BASE + terminal::SIGHUP, "aborted"),
             AppEvent::StdinEnded(Some(message)) => fatal(&message, &app.dir(), &app.renderer),
             AppEvent::Agent(event) => app.on_event(event),
+            AppEvent::ConfirmAsk(command, reply) => {
+                app.asking = Some(Asking {
+                    command,
+                    reply,
+                    at: Instant::now(),
+                });
+                app.draw();
+            }
             AppEvent::TurnDone(session, result) => app.finish_turn(*session, result),
         }
     }
