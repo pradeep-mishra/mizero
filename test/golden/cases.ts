@@ -409,3 +409,67 @@ export const matrixCases: TuiCase[] = [
   matrix("--color", [], ["--color"], light),
   matrix("--no-color with FORCE_COLOR=1", ["FORCE_COLOR=1"], ["--no-color"], dark),
 ];
+
+export type SetupCase = { name: string; steps: Step[]; args: string[]; setup: "no bash" | "unwritable HOME" };
+
+export const setupCases: SetupCase[] = [
+  { name: "missing bash: the tool result is error: spawn bash ENOENT and the run goes on", steps: [bash("call_ls", "ls | wc -l"), { text: "No shell here." }], args: prompt, setup: "no bash" },
+  { name: "missing bash as --json", steps: [bash("call_ls", "ls | wc -l"), { text: "No shell here." }], args: [...prompt, "--json"], setup: "no bash" },
+  { name: "unwritable HOME: one error line, exit 1", steps: [], args: prompt, setup: "unwritable HOME" },
+  { name: "unwritable HOME as --json", steps: [], args: [...prompt, "--json"], setup: "unwritable HOME" },
+];
+
+export type ExitStep = { until?: string; after?: number; send?: string; signal?: "SIGINT" | "SIGTERM" | "SIGHUP"; closeExtra?: boolean };
+
+export type ExitCase = { name: string; expect: number; extra?: "stdin" | "stdout" | "pipe"; steps: ExitStep[] };
+
+const idle: ExitStep = { until: "❯ ", after: 300 };
+
+export const exitCases: ExitCase[] = [
+  { name: "exit: /exit", expect: 0, steps: [idle, { send: "/exit" }, { after: 300, send: "\r" }] },
+  { name: "exit: Ctrl+C twice on empty input", expect: 0, steps: [idle, { send: "\x03" }, { after: 300, send: "\x03" }] },
+  { name: "exit: SIGINT", expect: 130, steps: [{ ...idle, signal: "SIGINT" }] },
+  { name: "exit: SIGTERM", expect: 143, steps: [{ ...idle, signal: "SIGTERM" }] },
+  { name: "exit: SIGHUP", expect: 129, steps: [{ ...idle, signal: "SIGHUP" }] },
+  { name: "exit: stdin end", expect: 129, extra: "stdin", steps: [{ ...idle, closeExtra: true }] },
+  { name: "exit: stdout EIO", expect: 129, extra: "stdout", steps: [{ ...idle, closeExtra: true }, { after: 300, send: "a" }] },
+  { name: "exit: stdout a pipe is refused", expect: 1, extra: "pipe", steps: [{ after: 1000 }] },
+];
+
+const names = (list: { name: string }[]) => list.map((c) => c.name);
+const matrixNamed = (...suffixes: string[]) => suffixes.map((s) => `colour matrix: ${s}`);
+
+export const inventory: Record<string, string[]> = {
+  "config error: cannot read": ["config: config.json is a folder"],
+  "config error: invalid JSON": ["config: invalid JSON", "config: invalid JSON as --json", "config: a JSON array", "config: JSON null"],
+  "config error: unknown provider": ["config: unknown provider in the file", "config: unknown provider in MIZERO_PROVIDER"],
+  "config error: cacheControl must be true or false": ["config: cacheControl a string"],
+  "config error: no API key": ["config: no key anywhere", "no key"],
+  "config error: no API key with a $NAME": ["config: a $NAME key whose variable is unset", "config: a bare $ key", "config: a $NAME key whose variable is set"],
+  "precedence: flag, env, file, default": [
+    "precedence: --model beats MIZERO_MODEL beats the file",
+    "precedence: MIZERO_MODEL beats the file",
+    "precedence: the file's model beats the default",
+    "precedence: the default model",
+    "precedence: MIZERO_BASE_URL beats the file's baseURL",
+    "precedence: MIZERO_API_KEY beats the file's key",
+    "config: unknown provider in MIZERO_PROVIDER",
+  ],
+  "resume error: no session to resume": ["resume: nothing to resume"],
+  "resume error: no session named": ["resume: an unknown id"],
+  "resume error: no readable meta.json": ["resume: an unreadable meta.json"],
+  "resume error: no valid transcript": ["resume: neither transcript valid", "resume: neither transcript valid as --json"],
+  "resume: the fallback warning": ["resume: an invalid transcript.json falls back to transcript.last_good.json"],
+  "interactive exit: Ctrl+C and /exit 0": ["exit: /exit", "exit: Ctrl+C twice on empty input"],
+  "interactive exit: SIGINT 130": ["exit: SIGINT"],
+  "interactive exit: SIGTERM 143": ["exit: SIGTERM"],
+  "interactive exit: SIGHUP and stdin end 129": ["exit: SIGHUP", "exit: stdin end"],
+  "interactive exit: stdout EIO or EPIPE 129": ["exit: stdout EIO", "exit: stdout a pipe is refused"],
+  "colour detection: NO_COLOR, FORCE_COLOR, CI, TERM=dumb, flags": matrixNamed("NO_COLOR=1", "NO_COLOR empty", "FORCE_COLOR=0", "FORCE_COLOR=1", "CI=1", "TERM=dumb", "--no-color", "--color", "--no-color with FORCE_COLOR=1"),
+  "colour detection: non-TTY": ["success with a tool call", "success with a tool call as --json"],
+  "OSC 11 accent per reply": matrixNamed("default, light background", "default, dark background"),
+  "a missing bash": ["missing bash: the tool result is error: spawn bash ENOENT and the run goes on", "missing bash as --json"],
+  "an unwritable HOME": ["unwritable HOME: one error line, exit 1", "unwritable HOME as --json"],
+};
+
+export const registeredNames = (): string[] => [...names(cases), ...names(fileCases), ...names(tuiCases), ...names(lookCases), ...names(matrixCases), ...names(setupCases), ...names(exitCases)];
