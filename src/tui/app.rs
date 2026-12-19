@@ -13,7 +13,7 @@ use crate::config::{env_text, home_dir};
 use crate::headless::setup;
 use crate::llm::types::ErrorKind;
 use crate::session::journal::journal;
-use crate::tools::bash::kill_running_group;
+use crate::tools::bash::begin_exit;
 use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Write};
@@ -84,7 +84,7 @@ struct Call {
 mod tests;
 
 enum AppEvent {
-    Key(Key),
+    Keys(Vec<Key>),
     Signal(i32),
     Resize,
     StdinEnded(Option<String>),
@@ -292,6 +292,7 @@ struct App {
     running: String,
     confirm: bool,
     asking: Option<Asking>,
+    answered: Option<(Sender<bool>, bool)>,
     skipped: bool,
     run: Vec<Class>,
     calls: Vec<Call>,
@@ -574,7 +575,13 @@ impl App {
             return;
         }
         if let Some(ask) = self.asking.take() {
-            let _ = ask.reply.send(!refuse);
+            self.answered = Some((ask.reply, !refuse));
+        }
+    }
+
+    fn release(&mut self) {
+        if let Some((reply, accepted)) = self.answered.take() {
+            let _ = reply.send(accepted);
         }
     }
 
@@ -798,7 +805,7 @@ impl App {
 
     fn exit(&mut self, code: i32, reason: &str) -> ! {
         self.abort.store(true, Ordering::SeqCst);
-        kill_running_group();
+        begin_exit();
         self.renderer.lock().unwrap().clear();
         let _ = terminal::stop(&mut io::stdout());
         journal(&self.dir(), "end", json!({ "reason": reason }));
@@ -1003,7 +1010,7 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 }
 
 fn fatal(message: &str, dir: &Path, renderer: &Mutex<Drawer>) -> ! {
-    kill_running_group();
+    begin_exit();
     let restore = || {
         if let Ok(mut renderer) = renderer.try_lock() {
             renderer.clear();
@@ -1034,8 +1041,8 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
     let ended = events.clone();
     let signals = events.clone();
     let started = terminal::start(
-        move |key| {
-            let _ = keys.send(AppEvent::Key(key));
+        move |batch| {
+            let _ = keys.send(AppEvent::Keys(batch));
         },
         move |failure| {
             let _ = ended.send(AppEvent::StdinEnded(failure));
@@ -1088,6 +1095,7 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         running: String::new(),
         confirm: args.iter().any(|arg| arg == "--confirm"),
         asking: None,
+        answered: None,
         skipped: false,
         run: Vec::new(),
         calls: Vec::new(),
@@ -1134,9 +1142,12 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
             Err(RecvTimeoutError::Disconnected) => app.exit(1, "error"),
         };
         match event {
-            AppEvent::Key(key) => {
+            AppEvent::Keys(batch) => {
                 let was_busy = app.busy;
-                app.on_key(key);
+                for key in batch {
+                    app.on_key(key);
+                }
+                app.release();
                 if app.busy && !was_busy {
                     tick = Instant::now() + SPINNER_TICK;
                 }

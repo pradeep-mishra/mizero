@@ -140,7 +140,11 @@ enum Frame {
         pc: usize,
         low: usize,
         high: usize,
-        lazy: bool,
+    },
+    Lazy {
+        inst: usize,
+        at: usize,
+        reach: usize,
     },
 }
 
@@ -305,8 +309,9 @@ impl Regex {
         };
         let matcher = Matcher { input };
         let mut slots = vec![NONE; self.slots];
+        let mut stack = Vec::new();
         for start in from..=last {
-            if let Some(end) = matcher.exec(&self.program, start, &mut slots) {
+            if let Some(end) = matcher.exec(&self.program, start, &mut slots, &mut stack) {
                 let mut spans: Spans = (0..=self.groups)
                     .map(|group| match (slots[2 * group], slots[2 * group + 1]) {
                         (NONE, _) | (_, NONE) => None,
@@ -326,8 +331,14 @@ struct Matcher<'input> {
 }
 
 impl Matcher<'_> {
-    fn exec(&self, program: &[Inst], start: usize, slots: &mut [usize]) -> Option<usize> {
-        let mut stack = Vec::new();
+    fn exec(
+        &self,
+        program: &[Inst],
+        start: usize,
+        slots: &mut [usize],
+        stack: &mut Vec<Frame>,
+    ) -> Option<usize> {
+        let base = stack.len();
         let (mut pc, mut position) = (0, start);
         loop {
             let mut ok = true;
@@ -348,19 +359,35 @@ impl Matcher<'_> {
                     lazy,
                 } => {
                     let reach = self.input.len().min(position.saturating_add(*max));
-                    let available = (position..reach)
-                        .take_while(|&at| single.accepts(self.input[at]))
-                        .count();
-                    if available < *min {
-                        ok = false;
+                    if *lazy {
+                        let low = position.saturating_add(*min);
+                        if low > reach
+                            || !self.input[position..low].iter().all(|&c| single.accepts(c))
+                        {
+                            ok = false;
+                        } else {
+                            stack.push(Frame::Lazy {
+                                inst: pc,
+                                at: low,
+                                reach,
+                            });
+                            position = low;
+                            pc += 1;
+                        }
                     } else {
-                        stack.push(Frame::Many {
-                            pc: pc + 1,
-                            low: position + min,
-                            high: position + available,
-                            lazy: *lazy,
-                        });
-                        ok = false;
+                        let available = (position..reach)
+                            .take_while(|&at| single.accepts(self.input[at]))
+                            .count();
+                        if available < *min {
+                            ok = false;
+                        } else {
+                            stack.push(Frame::Many {
+                                pc: pc + 1,
+                                low: position + min,
+                                high: position + available,
+                            });
+                            ok = false;
+                        }
                     }
                 }
                 Inst::Start => {
@@ -396,24 +423,36 @@ impl Matcher<'_> {
                     ahead,
                     negated,
                 } => {
-                    let mut probe = slots.to_vec();
+                    let before = stack.len();
                     let hit = if *ahead {
-                        self.exec(body, position, &mut probe).is_some()
+                        self.exec(body, position, slots, stack).is_some()
                     } else {
-                        position > 0 && self.exec(body, position - 1, &mut probe) == Some(position)
+                        position > 0
+                            && self.exec(body, position - 1, slots, stack) == Some(position)
                     };
-                    if hit == *negated {
-                        ok = false;
-                    } else {
-                        if hit {
-                            for (slot, &value) in probe.iter().enumerate() {
-                                if slots[slot] != value {
-                                    stack.push(Frame::Restore(slot, slots[slot]));
+                    if hit {
+                        if *negated {
+                            while stack.len() > before {
+                                if let Some(Frame::Restore(slot, value)) = stack.pop() {
                                     slots[slot] = value;
                                 }
                             }
+                            ok = false;
+                        } else {
+                            let mut kept = before;
+                            for index in before..stack.len() {
+                                if matches!(stack[index], Frame::Restore(..)) {
+                                    stack.swap(kept, index);
+                                    kept += 1;
+                                }
+                            }
+                            stack.truncate(kept);
+                            pc += 1;
                         }
+                    } else if *negated {
                         pc += 1;
+                    } else {
+                        ok = false;
                     }
                 }
                 Inst::Backreference(group) => {
@@ -434,6 +473,9 @@ impl Matcher<'_> {
                 }
             }
             while !ok {
+                if stack.len() == base {
+                    return None;
+                }
                 match stack.pop()? {
                     Frame::Restore(slot, value) => slots[slot] = value,
                     Frame::Branch(target, at) => {
@@ -445,30 +487,31 @@ impl Matcher<'_> {
                         pc: target,
                         low,
                         high,
-                        lazy,
                     } => {
                         pc = target;
+                        position = high;
                         ok = true;
-                        if lazy {
-                            position = low;
-                            if low < high {
-                                stack.push(Frame::Many {
-                                    pc: target,
-                                    low: low + 1,
-                                    high,
-                                    lazy,
-                                });
-                            }
-                        } else {
-                            position = high;
-                            if low < high {
-                                stack.push(Frame::Many {
-                                    pc: target,
-                                    low,
-                                    high: high - 1,
-                                    lazy,
-                                });
-                            }
+                        if low < high {
+                            stack.push(Frame::Many {
+                                pc: target,
+                                low,
+                                high: high - 1,
+                            });
+                        }
+                    }
+                    Frame::Lazy { inst, at, reach } => {
+                        let Inst::Many { single, .. } = &program[inst] else {
+                            unreachable!()
+                        };
+                        if at < reach && single.accepts(self.input[at]) {
+                            pc = inst + 1;
+                            position = at + 1;
+                            ok = true;
+                            stack.push(Frame::Lazy {
+                                inst,
+                                at: at + 1,
+                                reach,
+                            });
                         }
                     }
                 }

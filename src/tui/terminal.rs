@@ -184,7 +184,7 @@ struct Pending {
 }
 
 pub fn start(
-    on_key: impl Fn(Key) + Send + Sync + 'static,
+    on_keys: impl Fn(Vec<Key>) + Send + Sync + 'static,
     on_end: impl FnOnce(Option<String>) + Send + 'static,
     on_signal: impl Fn(i32) + Send + 'static,
     query_background: bool,
@@ -195,7 +195,7 @@ pub fn start(
         &[sys::SIGTERM, sys::SIGINT, sys::SIGHUP, sys::SIGWINCH],
         on_signal,
     );
-    let on_key = Arc::new(on_key);
+    let on_keys = Arc::new(on_keys);
     let pending = Arc::new(Mutex::new(Pending {
         tail: Vec::new(),
         reads: 0,
@@ -226,19 +226,19 @@ pub fn start(
             };
             let read = state.reads;
             drop(state);
-            for key in keys {
-                on_key(key);
+            if !keys.is_empty() {
+                on_keys(keys);
             }
             if let Some(wait) = wait {
                 let pending = Arc::clone(&pending);
-                let on_key = Arc::clone(&on_key);
+                let on_keys = Arc::clone(&on_keys);
                 thread::spawn(move || {
                     thread::sleep(wait);
                     let mut state = pending.lock().unwrap();
                     if state.reads == read {
                         state.tail.drain(..rest);
                         drop(state);
-                        on_key(Key::Esc);
+                        on_keys(vec![Key::Esc]);
                     }
                 });
             }

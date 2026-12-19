@@ -6,10 +6,12 @@ use crate::llm::retry::{EMPTY_TRIES, MAX_TRIES, RetryError, RetryInfo, random_ji
 use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
 };
-use crate::session::journal::{journal, now_ms};
+use crate::session::journal::{journal as write_journal, now_ms};
 use crate::session::store::{Meta, save_meta};
 use crate::session::transcript::{insert_tool_result, last_good, reload, save_transcript};
-use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash};
+use crate::tools::bash::{
+    BashArgs, BashCtx, BashOutcome, parse_bash_args, run_bash, unless_exiting,
+};
 use serde_json::{Map, Value, json};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -28,6 +30,10 @@ pub struct Live {
     pub input: f64,
     pub output: f64,
     pub cwd: PathBuf,
+}
+
+fn journal(dir: &Path, kind: &str, fields: Value) {
+    unless_exiting(|| write_journal(dir, kind, fields));
 }
 
 pub struct Session {

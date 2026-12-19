@@ -8,7 +8,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const SIGKILL: i32 = 9;
@@ -137,13 +137,29 @@ fn spawn_error_text(error: &std::io::Error) -> String {
 
 static RUNNING_GROUP: AtomicU32 = AtomicU32::new(0);
 static SPAWN: Mutex<()> = Mutex::new(());
+static EXITING: AtomicBool = AtomicBool::new(false);
 
-pub fn kill_running_group() {
-    let _guard = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
+fn lock() -> MutexGuard<'static, ()> {
+    SPAWN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn begin_exit() {
+    if EXITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let guard = lock();
     let group = RUNNING_GROUP.swap(0, Ordering::SeqCst);
     if group != 0 {
         sys::kill_process_group(group, SIGSTOP);
         sys::kill_process_group(group, SIGKILL);
+    }
+    std::mem::forget(guard);
+}
+
+pub fn unless_exiting(act: impl FnOnce()) {
+    let _guard = lock();
+    if !EXITING.load(Ordering::SeqCst) {
+        act();
     }
 }
 
@@ -157,7 +173,8 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         killed: true,
         path: PathBuf::new(),
     };
-    if ctx.abort.load(Ordering::SeqCst) {
+    let guard = lock();
+    if ctx.abort.load(Ordering::SeqCst) || EXITING.load(Ordering::SeqCst) {
         return aborted();
     }
     let timeout_s = args
@@ -219,10 +236,6 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     }
     sys::spawn_in_new_session(&mut command);
     let started = (ctx.clock)();
-    let guard = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
-    if ctx.abort.load(Ordering::SeqCst) {
-        return aborted();
-    }
     let spawned = command.spawn();
     if let Ok(child) = &spawned {
         RUNNING_GROUP.store(child.id(), Ordering::SeqCst);
