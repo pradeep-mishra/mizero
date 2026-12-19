@@ -436,6 +436,14 @@ export const exitCases: ExitCase[] = [
   { name: "exit: stdout a pipe is refused", expect: 1, extra: "pipe", steps: [{ after: 1000 }] },
 ];
 
+export type ClosedPipeCase = { name: string; args: string[]; closed: "stdout" | "stderr"; expect: number };
+
+export const closedPipeCases: ClosedPipeCase[] = [
+  { name: "closed stdout: --version writes nothing to stderr and exits 0", args: ["--version"], closed: "stdout", expect: 0 },
+  { name: "closed stderr: --nope exits 1", args: ["--nope"], closed: "stderr", expect: 1 },
+  { name: "closed stderr: -p with no prompt exits 1", args: ["-p"], closed: "stderr", expect: 1 },
+];
+
 const names = (list: { name: string }[]) => list.map((c) => c.name);
 const matrixNamed = (...suffixes: string[]) => suffixes.map((s) => `colour matrix: ${s}`);
 
@@ -470,6 +478,7 @@ export const inventory: Record<string, string[]> = {
   "OSC 11 accent per reply": matrixNamed("default, light background", "default, dark background"),
   "a missing bash": ["missing bash: the tool result is error: spawn bash ENOENT and the run goes on", "missing bash as --json"],
   "an unwritable HOME": ["unwritable HOME: one error line, exit 1", "unwritable HOME as --json"],
+  "a closed stdout or stderr pipe": closedPipeCases.map((c) => c.name),
 };
 
-export const registeredNames = (): string[] => [...names(cases), ...names(fileCases), ...names(tuiCases), ...names(lookCases), ...names(matrixCases), ...names(setupCases), ...names(exitCases)];
+export const registeredNames = (): string[] => [...names(cases), ...names(fileCases), ...names(tuiCases), ...names(lookCases), ...names(matrixCases), ...names(setupCases), ...names(exitCases), ...names(closedPipeCases)];

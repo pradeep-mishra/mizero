@@ -1,19 +1,21 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { drive } from "./pty";
-import { exitCases, inventory, registeredNames, setupCases, type ExitCase, type SetupCase } from "./golden/cases";
+import { closedPipeCases, exitCases, inventory, registeredNames, setupCases, type ClosedPipeCase, type ExitCase, type SetupCase } from "./golden/cases";
 import { compare } from "./golden/compare";
+import { saveNormalised } from "./golden/evidence";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rustBin = process.env.MIZERO_RUST_BIN || process.env.MIZERO_BIN!;
 let tsBin = "";
+let builtTsDir = "";
 
 const mask = (text: string, h: Harness) =>
   text.split(h.canary).join("<key>").split(h.home).join("<home>").split(h.root).join("<root>").replace(/127\.0\.0\.1:\d+/g, "127.0.0.1:<port>");
@@ -78,6 +80,28 @@ async function runExit(c: ExitCase, bin: string) {
   }
 }
 
+const closedScript = `
+import json, os, subprocess, sys
+closed, binary, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+read_end, write_end = os.pipe()
+os.close(read_end)
+kept = subprocess.PIPE
+streams = {"stdout": write_end if closed == "stdout" else kept, "stderr": write_end if closed == "stderr" else kept}
+done = subprocess.run([binary, *args], stdin=subprocess.DEVNULL, stdout=streams["stdout"], stderr=streams["stderr"])
+print(json.dumps({"status": done.returncode, "stdout": done.stdout.decode("utf8", "replace") if done.stdout else "", "stderr": done.stderr.decode("utf8", "replace") if done.stderr else ""}))
+`;
+
+async function runClosed(c: ClosedPipeCase, bin: string) {
+  const h = await createHarness([]);
+  try {
+    const r = await h.run(["-c", closedScript, c.closed, bin, ...c.args], { bin: "python3", timeoutMs: 20000 });
+    const seen = JSON.parse(r.stdout) as { status: number; stdout: string; stderr: string };
+    return { status: seen.status, stdout: mask(seen.stdout, h), stderr: mask(seen.stderr, h), requests: h.server.requests.length };
+  } finally {
+    await h.cleanup();
+  }
+}
+
 beforeAll(() => {
   if (process.env.MIZERO_TS_BIN) {
     tsBin = process.env.MIZERO_TS_BIN;
@@ -86,7 +110,12 @@ beforeAll(() => {
   const built = spawnSync("node", [join(repo, "test", "golden", "build-ts.mjs")], { cwd: repo, encoding: "utf8", env: { ...process.env }, timeout: 600_000 });
   if (built.status !== 0) throw new Error(`build-ts.mjs exited ${built.status}: ${built.stderr || built.stdout}`);
   tsBin = built.stdout.trim().split("\n").pop()!;
+  builtTsDir = dirname(dirname(tsBin));
 }, 660_000);
+
+afterAll(() => {
+  if (builtTsDir) rmSync(builtTsDir, { recursive: true, force: true });
+});
 
 describe("the S15 inventory checklist", () => {
   test("every bullet of the inventory names cases that are registered", () => {
@@ -110,6 +139,8 @@ describe("a missing bash and an unwritable HOME equal the TS results", () => {
   test.each(setupCases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const a = await runSetup(c, tsBin);
     const b = await runSetup(c, rustBin);
+    saveNormalised("t1", c.name, "ts", a.result);
+    saveNormalised("t1", c.name, "rust", b.result);
     const verdict = compare(a.result, b.result, a.context, b.context);
     expect(verdict.equal ? "equal" : verdict.message).toBe("equal");
   }, 120000);
@@ -131,9 +162,43 @@ describe("interactive exit codes and the journal end are the TS ones", () => {
   test.each(exitCases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const a = await runExit(c, tsBin);
     const b = await runExit(c, rustBin);
+    saveNormalised("t1", c.name, "ts", a);
+    saveNormalised("t1", c.name, "rust", b);
     expect([a.exit, b.exit]).toEqual([c.expect, c.expect]);
     const verdict = compare(a, b);
     expect(verdict.equal ? "equal" : verdict.message).toBe("equal");
+  }, 60000);
+});
+
+describe("a closed stdout or stderr pipe gives the TS exit code and text", () => {
+  test.each(closedPipeCases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const a = await runClosed(c, tsBin);
+    const b = await runClosed(c, rustBin);
+    saveNormalised("t1", c.name, "ts", a);
+    saveNormalised("t1", c.name, "rust", b);
+    expect(a.status).toBe(c.expect);
+    expect(a.requests).toBe(0);
+    expect(compare(a, b).equal ? "equal" : `${c.name}: TS ${JSON.stringify(a)} against Rust ${JSON.stringify(b)}`).toBe("equal");
+  }, 60000);
+
+  test("on TS a closed stdout under --version leaves stderr empty", async () => {
+    const a = await runClosed(closedPipeCases[0]!, tsBin);
+    expect([a.status, a.stdout, a.stderr]).toEqual([0, "", ""]);
+  }, 60000);
+
+  test("a planted exit 101 on a closed pipe makes the case fail", async () => {
+    const holder = await createHarness();
+    try {
+      const planted = join(holder.root, "planted-panic.sh");
+      writeFileSync(planted, `#!/bin/sh\n'${rustBin}' "$@"\ncode=$?\n[ $code -eq 0 ] && exit 101\nexit $code\n`);
+      chmodSync(planted, 0o755);
+      const c = closedPipeCases[0]!;
+      const a = await runClosed(c, tsBin);
+      const b = await runClosed(c, planted);
+      expect(compare(a, b).equal).toBe(false);
+    } finally {
+      await holder.cleanup();
+    }
   }, 60000);
 });
 

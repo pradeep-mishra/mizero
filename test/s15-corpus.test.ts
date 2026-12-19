@@ -1,15 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
+import { saveNormalised } from "./golden/evidence";
 import { drive, screen } from "./pty";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rustBin = process.env.MIZERO_RUST_BIN || process.env.MIZERO_BIN!;
 let tsBin = "";
+let builtTsDir = "";
 
 const END = "zzend";
 const widths = [20, 40, 100, 300];
@@ -93,13 +95,21 @@ async function typed(bin: string, text: string, cols: number) {
   }
 }
 
-async function renderedBoth(item: (typeof items)[number], seed: number | null, cols: number, rust = rustBin) {
+async function renderedBoth(item: (typeof items)[number], seed: number | null, cols: number, rust = rustBin, label = "") {
   const [a, b] = await Promise.all([rendered(tsBin, item.text, seed, cols), rendered(rust, item.text, seed, cols)]);
+  if (label) {
+    saveNormalised("t2", label, "ts", a);
+    saveNormalised("t2", label, "rust", b);
+  }
   return { a, b, difference: firstDifference(a.lines, b.lines) };
 }
 
-async function typedBoth(item: (typeof items)[number], cols: number, rust = rustBin) {
+async function typedBoth(item: (typeof items)[number], cols: number, rust = rustBin, label = "") {
   const [a, b] = await Promise.all([typed(tsBin, item.text, cols), typed(rust, item.text, cols)]);
+  if (label) {
+    saveNormalised("t2", label, "ts", a);
+    saveNormalised("t2", label, "rust", b);
+  }
   const column = a.cursors.findIndex((c, k) => c.row !== b.cursors[k]?.row || c.col !== b.cursors[k]?.col);
   const cursorDifference = column < 0 ? null : `after grapheme ${column + 1} (${JSON.stringify(a.graphemes[column])}): TS ${JSON.stringify(a.cursors[column])} against Rust ${JSON.stringify(b.cursors[column])}`;
   return { a, b, difference: cursorDifference ?? firstDifference(a.lines, b.lines) };
@@ -113,12 +123,17 @@ beforeAll(() => {
   const built = spawnSync("node", [join(repo, "test", "golden", "build-ts.mjs")], { cwd: repo, encoding: "utf8", env: { ...process.env }, timeout: 600_000 });
   if (built.status !== 0) throw new Error(`build-ts.mjs exited ${built.status}: ${built.stderr || built.stdout}`);
   tsBin = built.stdout.trim().split("\n").pop()!;
+  builtTsDir = dirname(dirname(tsBin));
 }, 660_000);
+
+afterAll(() => {
+  if (builtTsDir) rmSync(builtTsDir, { recursive: true, force: true });
+});
 
 describe("the corpus streamed whole and cut at random points: the rows at the quiet point are the TS rows", () => {
   const cases = items.flatMap((item, index) => widths.flatMap((cols) => [[item, index, cols, "whole"] as const, [item, index, cols, "cut"] as const]));
   test.each(cases.map((c) => [`${c[0].name} at ${c[2]} columns, ${c[3]}`, c] as const))("%s", async (_name, [item, index, cols, mode]) => {
-    const { a, b, difference } = await renderedBoth(item, mode === "whole" ? null : 1000 + index * 7 + cols, cols);
+    const { a, b, difference } = await renderedBoth(item, mode === "whole" ? null : 1000 + index * 7 + cols, cols, rustBin, `${item.name} at ${cols} columns, ${mode}`);
     expect([a.fired, a.exit, b.fired, b.exit]).toEqual([true, 0, true, 0]);
     expect(difference === null ? "equal" : `${item.name} at ${cols} columns (${mode}): first differing ${difference}`).toBe("equal");
   }, 180000);
@@ -127,7 +142,7 @@ describe("the corpus streamed whole and cut at random points: the rows at the qu
 describe("the corpus typed into the input editor: the cursor after each grapheme and the final rows are the TS ones", () => {
   const cases = items.filter((item) => item.typed).flatMap((item) => inputWidths.map((cols) => [item, cols] as const));
   test.each(cases.map((c) => [`${c[0].name} at ${c[1]} columns`, c] as const))("%s", async (_name, [item, cols]) => {
-    const { a, b, difference } = await typedBoth(item, cols);
+    const { a, b, difference } = await typedBoth(item, cols, rustBin, `typed ${item.name} at ${cols} columns`);
     expect([a.fired, a.exit, b.fired, b.exit]).toEqual([true, 0, true, 0]);
     expect(difference === null ? "equal" : `${item.name} at ${cols} columns (typed): first differing ${difference}`).toBe("equal");
   }, 240000);
