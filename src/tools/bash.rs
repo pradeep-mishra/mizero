@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const MAX_TIMEOUT_S: f64 = 2147483.0;
+const KILL_ATTEMPTS: u32 = 100;
 
 #[derive(Debug)]
 pub struct BashArgs {
@@ -143,6 +144,15 @@ fn lock() -> MutexGuard<'static, ()> {
     SPAWN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn kill_until_gone(group: u32) {
+    for _ in 0..KILL_ATTEMPTS {
+        if !sys::kill_process_group(group, sys::SIGKILL) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
 pub fn begin_exit() {
     if EXITING.swap(true, Ordering::SeqCst) {
         return;
@@ -151,7 +161,7 @@ pub fn begin_exit() {
     let group = RUNNING_GROUP.swap(0, Ordering::SeqCst);
     if group != 0 {
         sys::kill_process_group(group, sys::SIGSTOP);
-        sys::kill_process_group(group, sys::SIGKILL);
+        kill_until_gone(group);
     }
     std::mem::forget(guard);
 }
@@ -280,6 +290,9 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         }
     };
     RUNNING_GROUP.store(0, Ordering::SeqCst);
+    if killed {
+        kill_until_gone(child.id());
+    }
     let seconds = seconds_since(started);
     let tracked = if killed {
         None

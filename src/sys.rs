@@ -285,10 +285,8 @@ pub struct LocalTime {
     pub second: u32,
 }
 
-pub fn kill_process_group(process_group: u32, signal: i32) {
-    unsafe {
-        killpg(process_group as i32, signal);
-    }
+pub fn kill_process_group(process_group: u32, signal: i32) -> bool {
+    unsafe { killpg(process_group as i32, signal) == 0 }
 }
 
 pub fn spawn_in_new_session(command: &mut Command) {

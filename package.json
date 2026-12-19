@@ -8,29 +8,14 @@
     "email": "pradeep23oct@gmail.com",
     "url": "https://prmworks.com"
   },
-  "bin": {
-    "mizero": "bin/mizero"
-  },
-  "files": [
-    "bin",
-    "dist"
-  ],
   "scripts": {
-    "build": "tsup",
     "verify": "npm run build && node test/verify.mjs",
-    "verify:rust": "MIZERO_IMPL=rust node test/verify.mjs",
-    "link": "npm run build && npm link",
-    "unlink": "npm unlink -g mizero"
+    "verify:rust": "MIZERO_IMPL=rust node test/verify.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "tsup": "^8.0.0",
+    "string-width": "^9.0.0",
     "typescript": "^5.9.3",
     "vitest": "^3.0.0"
-  },
-  "dependencies": {
-    "marked": "18.4.1",
-    "picocolors": "^1.1.1",
-    "string-width": "^9.0.0"
   }
 }
