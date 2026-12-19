@@ -436,12 +436,32 @@ export const exitCases: ExitCase[] = [
   { name: "exit: stdout a pipe is refused", expect: 1, extra: "pipe", steps: [{ after: 1000 }] },
 ];
 
-export type ClosedPipeCase = { name: string; args: string[]; closed: "stdout" | "stderr"; expect: number };
+export type ClosedPipeCase = { name: string; args: string[]; closed: "stdout" | "stderr"; expect: number; steps?: Step[]; journal?: string[]; requests?: number; toolRan?: boolean };
 
 export const closedPipeCases: ClosedPipeCase[] = [
   { name: "closed stdout: --version writes nothing to stderr and exits 0", args: ["--version"], closed: "stdout", expect: 0 },
   { name: "closed stderr: --nope exits 1", args: ["--nope"], closed: "stderr", expect: 1 },
   { name: "closed stderr: -p with no prompt exits 1", args: ["-p"], closed: "stderr", expect: 1 },
+  {
+    name: "closed stderr during -p: the model calls bash, the tool never runs",
+    args: ["-p", "go"],
+    closed: "stderr",
+    expect: 1,
+    steps: [bash("call_t", "touch tool-ran"), { text: "done" }],
+    journal: ["start", "request"],
+    requests: 1,
+    toolRan: false,
+  },
+  {
+    name: "closed stderr during -p: a 503 retry then ok exits at the retry notice",
+    args: ["-p", "go"],
+    closed: "stderr",
+    expect: 1,
+    steps: [failure(503, "1"), { text: "ok" }],
+    journal: ["start", "request", "retry"],
+    requests: 1,
+    toolRan: false,
+  },
 ];
 
 const names = (list: { name: string }[]) => list.map((c) => c.name);

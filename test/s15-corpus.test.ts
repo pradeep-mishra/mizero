@@ -123,7 +123,7 @@ beforeAll(() => {
   const built = spawnSync("node", [join(repo, "test", "golden", "build-ts.mjs")], { cwd: repo, encoding: "utf8", env: { ...process.env }, timeout: 600_000 });
   if (built.status !== 0) throw new Error(`build-ts.mjs exited ${built.status}: ${built.stderr || built.stdout}`);
   tsBin = built.stdout.trim().split("\n").pop()!;
-  builtTsDir = dirname(dirname(tsBin));
+  if (!process.env.GOLDEN_TS_DIR) builtTsDir = dirname(dirname(tsBin));
 }, 660_000);
 
 afterAll(() => {

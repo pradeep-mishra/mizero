@@ -33,6 +33,8 @@ const sessionLines = (h: Harness, name: string) => {
 const missingFromInventory = (wanted: Record<string, string[]>, registered: string[]) =>
   Object.entries(wanted).flatMap(([bullet, names]) => (names.length === 0 ? [`${bullet}: no case named`] : names.filter((n) => !registered.includes(n)).map((n) => `${bullet}: no case "${n}"`)));
 
+const sessionTypes = (h: Harness) => sessionLines(h, "journal.jsonl").map((line) => (JSON.parse(line) as { type: string }).type);
+
 async function runSetup(c: SetupCase, bin: string) {
   const h = await createHarness(JSON.parse(JSON.stringify(c.steps)));
   const dotMizero = join(h.home, ".mizero");
@@ -92,11 +94,11 @@ print(json.dumps({"status": done.returncode, "stdout": done.stdout.decode("utf8"
 `;
 
 async function runClosed(c: ClosedPipeCase, bin: string) {
-  const h = await createHarness([]);
+  const h = await createHarness(JSON.parse(JSON.stringify(c.steps ?? [])));
   try {
     const r = await h.run(["-c", closedScript, c.closed, bin, ...c.args], { bin: "python3", timeoutMs: 20000 });
     const seen = JSON.parse(r.stdout) as { status: number; stdout: string; stderr: string };
-    return { status: seen.status, stdout: mask(seen.stdout, h), stderr: mask(seen.stderr, h), requests: h.server.requests.length };
+    return { status: seen.status, stdout: mask(seen.stdout, h), stderr: mask(seen.stderr, h), requests: h.server.requests.length, journal: sessionTypes(h), toolRan: existsSync(join(h.work, "tool-ran")) };
   } finally {
     await h.cleanup();
   }
@@ -110,7 +112,7 @@ beforeAll(() => {
   const built = spawnSync("node", [join(repo, "test", "golden", "build-ts.mjs")], { cwd: repo, encoding: "utf8", env: { ...process.env }, timeout: 600_000 });
   if (built.status !== 0) throw new Error(`build-ts.mjs exited ${built.status}: ${built.stderr || built.stdout}`);
   tsBin = built.stdout.trim().split("\n").pop()!;
-  builtTsDir = dirname(dirname(tsBin));
+  if (!process.env.GOLDEN_TS_DIR) builtTsDir = dirname(dirname(tsBin));
 }, 660_000);
 
 afterAll(() => {
@@ -176,8 +178,7 @@ describe("a closed stdout or stderr pipe gives the TS exit code and text", () =>
     const b = await runClosed(c, rustBin);
     saveNormalised("t1", c.name, "ts", a);
     saveNormalised("t1", c.name, "rust", b);
-    expect(a.status).toBe(c.expect);
-    expect(a.requests).toBe(0);
+    expect([a.status, a.requests, a.journal, a.toolRan]).toEqual([c.expect, c.requests ?? 0, c.journal ?? [], c.toolRan ?? false]);
     expect(compare(a, b).equal ? "equal" : `${c.name}: TS ${JSON.stringify(a)} against Rust ${JSON.stringify(b)}`).toBe("equal");
   }, 60000);
 
