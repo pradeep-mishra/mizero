@@ -129,9 +129,7 @@ fn every_style_equals_the_golden_with_colour_on() {
     set_background(1.0);
 }
 
-#[test]
-#[ignore]
-fn accent_child() {
+fn accent_goldens() {
     let golden = look_golden();
     set_color(true);
     for accent in golden["accents"].as_array().unwrap() {
@@ -152,13 +150,17 @@ fn accent_child() {
 
 #[test]
 fn the_accent_goldens_hold_in_a_process_of_their_own() {
+    if std::env::var_os("MIZERO_ACCENT_CHILD").is_some() {
+        accent_goldens();
+        return;
+    }
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
-            "--ignored",
             "--exact",
-            "tui::look::tests::accent_child",
+            "tui::look::tests::the_accent_goldens_hold_in_a_process_of_their_own",
             "--test-threads=1",
         ])
+        .env("MIZERO_ACCENT_CHILD", "1")
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
