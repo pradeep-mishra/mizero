@@ -1,3 +1,4 @@
+use super::inline::characters::is_space;
 use super::input::Input;
 use super::look;
 use super::markdown::{Markdown, escape_controls};
@@ -12,6 +13,7 @@ use crate::config::{env_text, home_dir};
 use crate::headless::setup;
 use crate::llm::types::ErrorKind;
 use crate::session::journal::journal;
+use crate::tools::bash::kill_running_group;
 use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Write};
@@ -23,6 +25,57 @@ use std::time::{Duration, Instant};
 
 const SIGNAL_BASE: i32 = 128;
 const SPINNER_TICK: Duration = Duration::from_millis(80);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Class {
+    Read,
+    Search,
+    Shell,
+}
+
+impl Class {
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Class::Read => ("read", "file"),
+            Class::Search => ("searched", "pattern"),
+            Class::Shell => ("ran", "shell command"),
+        }
+    }
+}
+
+fn classify(command: &str) -> Class {
+    let head = command.split('|').next().unwrap_or("");
+    let mut words = head
+        .trim_matches(is_space)
+        .split(is_space)
+        .filter(|word| !word.is_empty());
+    let first = words.next().unwrap_or("");
+    let second = words.next().unwrap_or("");
+    if command
+        .chars()
+        .any(|character| character <= '\u{1f}' || character == '\u{7f}')
+    {
+        return Class::Shell;
+    }
+    if ["cat", "head", "tail", "less", "bat"].contains(&first) || (first == "sed" && second == "-n")
+    {
+        Class::Read
+    } else if ["grep", "rg", "find", "fd", "ls"].contains(&first) {
+        Class::Search
+    } else {
+        Class::Shell
+    }
+}
+
+struct Call {
+    command: String,
+    output: Option<String>,
+    exit: Option<String>,
+    killed: bool,
+}
+
+#[cfg(test)]
+mod tests;
 
 enum AppEvent {
     Key(Key),
@@ -114,6 +167,24 @@ fn cut(text: &str, width: usize) -> String {
     kept + look::ELLIPSIS
 }
 
+fn bold_digits(row: &str) -> String {
+    let mut text = String::new();
+    let mut digits = String::new();
+    for character in row.chars().chain(std::iter::once('\0')) {
+        if character.is_ascii_digit() {
+            digits.push(character);
+            continue;
+        }
+        if !digits.is_empty() {
+            text.push_str(&look::bold(&std::mem::take(&mut digits)));
+        }
+        if character != '\0' {
+            text.push(character);
+        }
+    }
+    text
+}
+
 fn columns() -> usize {
     terminal::size().0 as usize
 }
@@ -162,6 +233,9 @@ struct App {
     replied: bool,
     retrying: String,
     running: String,
+    run: Vec<Class>,
+    calls: Vec<Call>,
+    finished: Vec<Call>,
     markdown: Markdown,
     gap: bool,
     last: Option<String>,
@@ -318,6 +392,114 @@ impl App {
         }
     }
 
+    fn end_run(&mut self) {
+        self.running.clear();
+        let mut counts: Vec<(Class, usize)> = Vec::new();
+        for kind in std::mem::take(&mut self.run) {
+            match counts.iter_mut().find(|(seen, _)| *seen == kind) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((kind, 1)),
+            }
+        }
+        if !self.calls.is_empty() {
+            self.finished = std::mem::take(&mut self.calls);
+        }
+        if counts.is_empty() {
+            return;
+        }
+        let text = counts
+            .iter()
+            .map(|(kind, count)| {
+                let (verb, noun) = kind.words();
+                let plural = if *count == 1 { "" } else { "s" };
+                format!("{verb} {count} {noun}{plural}")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut capitalised = text[..1].to_uppercase();
+        capitalised.push_str(&text[1..]);
+        let rows = wrap_words(&capitalised, 8.max(columns().saturating_sub(2)), false);
+        self.gap = true;
+        let lines = rows
+            .iter()
+            .map(|row| format!("  {}", look::dim(&bold_digits(row))))
+            .collect();
+        self.commit(lines, false);
+        self.gap = true;
+    }
+
+    fn expand(&mut self) {
+        let width = columns().saturating_sub(2).max(1);
+        let narrow = columns().saturating_sub(4).max(1);
+        let mut rows: Vec<String> = Vec::new();
+        for line in self
+            .thought
+            .split('\n')
+            .filter(|_| !self.thought.is_empty())
+        {
+            for row in wrap_words(&escape_controls(line), width, false) {
+                rows.push(look::dim(&format!("  {row}")));
+            }
+        }
+        if !rows.is_empty() && !self.finished.is_empty() {
+            rows.push(String::new());
+        }
+        for call in &self.finished {
+            let mut lines: Vec<&str> = call
+                .output
+                .as_deref()
+                .map_or(Vec::new(), |output| output.split('\n').collect());
+            let tail = if call.output.is_some() {
+                lines.pop()
+            } else {
+                None
+            };
+            while lines.last() == Some(&"") {
+                lines.pop();
+            }
+            for (index, row) in wrap_words(&escape_controls(&call.command), narrow, false)
+                .into_iter()
+                .enumerate()
+            {
+                let lead = if index > 0 {
+                    "  ".to_string()
+                } else {
+                    look::dim(look::SHELL_MARK)
+                };
+                rows.push(format!("  {lead}{row}"));
+            }
+            for line in lines {
+                for (index, row) in wrap_words(&escape_controls(line), narrow, true)
+                    .into_iter()
+                    .enumerate()
+                {
+                    let lead = if index > 0 {
+                        look::wrapped()
+                    } else {
+                        look::gutter()
+                    };
+                    rows.push(format!("  {lead}{}", look::dim(&row)));
+                }
+            }
+            if let Some(tail) = tail.filter(|tail| !tail.is_empty()) {
+                let failed = !call.killed && call.exit.as_deref().is_some_and(|exit| exit != "0");
+                let shown = if failed {
+                    look::red(tail)
+                } else {
+                    look::dim(tail)
+                };
+                rows.push(format!("  {}{shown}", look::dim(look::CORNER)));
+            }
+        }
+        self.thought.clear();
+        self.finished.clear();
+        if rows.is_empty() {
+            return;
+        }
+        self.gap = true;
+        self.commit(rows, false);
+    }
+
     fn commit_thought(&mut self) {
         if self.reasoning.is_empty() {
             return;
@@ -366,10 +548,14 @@ impl App {
                 self.draw();
             }
             AgentEvent::Notice { text } => {
+                self.end_run();
                 self.commit_thought();
                 self.commit(vec![look::dim(&text)], false);
             }
             AgentEvent::Text { delta } => {
+                if !delta.trim_matches(is_space).is_empty() {
+                    self.end_run();
+                }
                 self.commit_thought();
                 self.wrote = true;
                 self.replied = true;
@@ -386,10 +572,32 @@ impl App {
                 self.replied = true;
                 self.flush();
                 self.running = escape_controls(command.split('\n').next().unwrap_or(""));
+                if !self.abort.load(Ordering::SeqCst) {
+                    self.run.push(classify(&command));
+                }
+                self.calls.push(Call {
+                    command,
+                    output: None,
+                    exit: None,
+                    killed: false,
+                });
             }
-            AgentEvent::ToolEnd { .. } => {
+            AgentEvent::ToolEnd {
+                output,
+                exit,
+                killed,
+                ..
+            } => {
                 self.commit_thought();
                 self.running.clear();
+                if output == "[refused by user]" {
+                    self.run.pop();
+                }
+                if let Some(call) = self.calls.last_mut() {
+                    call.output = Some(output);
+                    call.exit = exit;
+                    call.killed = killed;
+                }
             }
             _ => self.commit_thought(),
         }
@@ -397,6 +605,7 @@ impl App {
 
     fn exit(&mut self, code: i32, reason: &str) -> ! {
         self.abort.store(true, Ordering::SeqCst);
+        kill_running_group();
         self.renderer.lock().unwrap().clear();
         let _ = terminal::stop(&mut io::stdout());
         journal(&self.dir(), "end", json!({ "reason": reason }));
@@ -457,6 +666,7 @@ impl App {
     fn finish_turn(&mut self, session: Session, result: Result<String, AgentError>) {
         self.shown = Shown::of(&session);
         *self.dir.lock().unwrap() = session.dir.clone();
+        self.end_run();
         self.commit_thought();
         if let Err(failure) = result
             && !self.abort.load(Ordering::SeqCst)
@@ -542,7 +752,11 @@ impl App {
                     self.abort.store(true, Ordering::SeqCst);
                 }
             }
-            Key::CtrlO => {}
+            Key::CtrlO => {
+                if !self.busy {
+                    self.expand();
+                }
+            }
             Key::Enter if self.input.text() == "/exit" => {
                 let reason = if self.busy { "aborted" } else { "done" };
                 self.exit(0, reason)
@@ -573,6 +787,7 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 }
 
 fn fatal(message: &str, dir: &Path, renderer: &Mutex<Drawer>) -> ! {
+    kill_running_group();
     let restore = || {
         if let Ok(mut renderer) = renderer.try_lock() {
             renderer.clear();
@@ -655,6 +870,9 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         replied: false,
         retrying: String::new(),
         running: String::new(),
+        run: Vec::new(),
+        calls: Vec::new(),
+        finished: Vec::new(),
         markdown: Markdown::new(),
         gap: false,
         last: None,

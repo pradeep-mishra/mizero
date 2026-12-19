@@ -8,7 +8,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 const SIGKILL: i32 = 9;
@@ -135,6 +135,16 @@ fn spawn_error_text(error: &std::io::Error) -> String {
     format!("error: {}", node_spawn_error(error))
 }
 
+static RUNNING_GROUP: AtomicU32 = AtomicU32::new(0);
+
+pub fn kill_running_group() {
+    let group = RUNNING_GROUP.swap(0, Ordering::SeqCst);
+    if group != 0 {
+        sys::kill_process_group(group, SIGSTOP);
+        sys::kill_process_group(group, SIGKILL);
+    }
+}
+
 pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     if ctx.abort.load(Ordering::SeqCst) {
         return BashOutcome {
@@ -219,6 +229,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             );
         }
     };
+    RUNNING_GROUP.store(child.id(), Ordering::SeqCst);
     let deadline = Instant::now() + Duration::from_secs_f64(timeout_s.clamp(0.0, MAX_TIMEOUT_S));
     let mut killed = false;
     let status = loop {
@@ -233,6 +244,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(error) => {
+                RUNNING_GROUP.store(0, Ordering::SeqCst);
                 sys::kill_process_group(child.id(), SIGKILL);
                 let _ = child.kill();
                 let _ = child.wait();
@@ -244,6 +256,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             }
         }
     };
+    RUNNING_GROUP.store(0, Ordering::SeqCst);
     let seconds = seconds_since(started);
     let tracked = if killed {
         None
