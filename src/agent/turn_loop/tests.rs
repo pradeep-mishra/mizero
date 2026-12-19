@@ -30,7 +30,6 @@ fn error_message_for_each_kind_equals_the_golden() {
             kind,
             status: None,
             retry_after_ms: None,
-            body: None,
             message: case["message"].as_str().unwrap().to_string(),
         };
         assert_eq!(

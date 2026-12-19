@@ -57,11 +57,6 @@ fn str_field<'a>(value: &'a Value, key: &str) -> &'a str {
 
 fn assert_config(config: &Config, expected: &Value, name: &str) {
     assert_eq!(
-        config.provider,
-        str_field(expected, "provider"),
-        "{name} provider"
-    );
-    assert_eq!(
         config.base_url,
         str_field(expected, "baseURL"),
         "{name} baseURL"

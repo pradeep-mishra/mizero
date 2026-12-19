@@ -204,8 +204,6 @@ pub struct ProviderError {
     pub kind: ErrorKind,
     pub status: Option<u16>,
     pub retry_after_ms: Option<u64>,
-    #[allow(dead_code)]
-    pub body: Option<String>,
     pub message: String,
 }
 

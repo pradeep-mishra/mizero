@@ -138,7 +138,6 @@ fn fatal(message: &str) -> ProviderError {
         kind: ErrorKind::Fatal,
         status: None,
         retry_after_ms: None,
-        body: None,
         message: message.to_string(),
     }
 }
@@ -211,7 +210,6 @@ fn ask(
             kind: ErrorKind::Empty,
             status: None,
             retry_after_ms: None,
-            body: None,
             message: "the model returned an empty reply".to_string(),
         });
     }

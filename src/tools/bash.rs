@@ -275,7 +275,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
                 sys::kill_process_group(child.id(), sys::SIGSTOP);
                 sys::kill_process_group(child.id(), sys::SIGKILL);
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) => std::thread::sleep(Duration::from_millis(2)),
             Err(error) => {
                 RUNNING_GROUP.store(0, Ordering::SeqCst);
                 sys::kill_process_group(child.id(), sys::SIGKILL);

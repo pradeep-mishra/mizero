@@ -43,8 +43,6 @@ impl std::error::Error for ConfigError {}
 
 #[derive(Debug)]
 pub struct Config {
-    #[allow(dead_code)]
-    pub provider: String,
     pub base_url: String,
     pub model: String,
     pub model_value: Value,
@@ -155,7 +153,6 @@ pub fn load_config(
         Some(_) => return Err(ConfigError::CacheControlNotBool),
     };
     let config = Config {
-        provider,
         base_url,
         model,
         model_value,

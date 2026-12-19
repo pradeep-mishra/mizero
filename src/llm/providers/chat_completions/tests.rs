@@ -125,7 +125,6 @@ fn error_view(error: &ProviderError) -> Value {
         "message": error.message,
         "status": error.status,
         "retryAfterMs": error.retry_after_ms,
-        "body": error.body,
     })
 }
 
@@ -234,7 +233,6 @@ fn check_stream_case(case: &Value) {
                 want["message"].as_str().unwrap(),
                 "{name} message"
             );
-            assert_eq!(got.body.as_deref(), want["body"].as_str(), "{name} body");
             assert_eq!(got.status, None, "{name} status");
         }
         (got, want) => panic!("{name}: got {got:?}, wanted {want:?}"),
@@ -428,11 +426,11 @@ fn a_tool_call_without_id_or_name_is_rejected_input() {
 #[test]
 fn an_error_chunk_or_finish_reason_error_is_a_retryable_stream_error() {
     let golden = golden();
-    for (name, body) in [
-        ("error-chunk", "upstream boom"),
-        ("error-chunk-without-message", "stream error"),
-        ("error-chunk-after-text", "later boom"),
-        ("finish-error", "finish_reason error"),
+    for name in [
+        "error-chunk",
+        "error-chunk-without-message",
+        "error-chunk-after-text",
+        "finish-error",
     ] {
         let case = golden["stream"]
             .as_array()
@@ -444,7 +442,6 @@ fn an_error_chunk_or_finish_reason_error_is_a_retryable_stream_error() {
         let error = error.unwrap();
         assert_eq!(error.kind, ErrorKind::Retryable, "{name}");
         assert_eq!(error.message, "stream error", "{name}");
-        assert_eq!(error.body.as_deref(), Some(body), "{name}");
     }
 }
 
@@ -539,7 +536,6 @@ fn classify_equals_the_golden_for_every_status_body_and_header() {
             case["retryAfterMs"].as_u64(),
             "{label}"
         );
-        assert_eq!(error.body.as_deref(), case["errorBody"].as_str(), "{label}");
     }
 }
 
@@ -630,7 +626,7 @@ fn a_timeout_or_connection_failure_is_a_retryable_network_error() {
     let error = classify_transport_error();
     assert_eq!(
         error_view(&error),
-        serde_json::json!({"kind": "retryable", "message": "network error", "status": null, "retryAfterMs": null, "body": null})
+        serde_json::json!({"kind": "retryable", "message": "network error", "status": null, "retryAfterMs": null})
     );
 }
 
@@ -664,39 +660,23 @@ fn events_from_a_chunk_that_also_fails_are_kept_before_the_error() {
             .clone()
     };
     let expect = [
-        (
-            "text-and-finish-error-in-one-chunk",
-            vec!["text"],
-            "finish_reason error",
-        ),
+        ("text-and-finish-error-in-one-chunk", vec!["text"]),
         (
             "usage-text-and-finish-error-in-one-chunk",
             vec!["usage", "text"],
-            "finish_reason error",
         ),
-        (
-            "reasoning-and-finish-error-in-one-chunk",
-            vec!["reasoning"],
-            "finish_reason error",
-        ),
-        ("error-object-with-usage-and-text", vec![], "boom"),
-        (
-            "tool-call-fragment-and-finish-error-in-one-chunk",
-            vec![],
-            "finish_reason error",
-        ),
-        ("valid-call-then-error-chunk", vec![], "late"),
-        ("tool-call-index-then-id-only", vec!["tool_call"], ""),
+        ("reasoning-and-finish-error-in-one-chunk", vec!["reasoning"]),
+        ("error-object-with-usage-and-text", vec![]),
+        ("tool-call-fragment-and-finish-error-in-one-chunk", vec![]),
+        ("valid-call-then-error-chunk", vec![]),
+        ("tool-call-index-then-id-only", vec!["tool_call"]),
     ];
-    for (name, types, body) in expect {
+    for (name, types) in expect {
         let case = find(name);
         let (events, error) = run_stream(case["sse"].as_str().unwrap());
         let got: Vec<&str> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
         assert_eq!(got, types, "{name}");
         let error = error.unwrap_or_else(|| panic!("{name}: no error"));
-        if !body.is_empty() {
-            assert_eq!(error.body.as_deref(), Some(body), "{name}");
-        }
         assert_eq!(
             error.kind.as_str(),
             case["error"]["kind"].as_str().unwrap(),

@@ -27,7 +27,6 @@ fn failure(step: &Value) -> ProviderError {
         retry_after_ms: step["retryAfterMs"]
             .as_i64()
             .and_then(|v| u64::try_from(v).ok()),
-        body: None,
         message: format!("{} failure", step["kind"].as_str().unwrap()),
     }
 }
@@ -215,7 +214,6 @@ fn only_retryable_and_empty_are_retried() {
                     kind,
                     status: None,
                     retry_after_ms: None,
-                    body: None,
                     message: String::new(),
                 })
             },
@@ -243,7 +241,6 @@ fn an_abort_while_the_call_runs_then_a_retryable_error_rejects_at_once_with_no_s
                 kind: ErrorKind::Retryable,
                 status: Some(503),
                 retry_after_ms: Some(5000),
-                body: None,
                 message: String::new(),
             })
         },

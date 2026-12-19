@@ -21,14 +21,24 @@ pub struct ChatCompletions {
     base_url: String,
     auth: Auth,
     cache_control: bool,
+    agent: ureq::Agent,
 }
 
 impl ChatCompletions {
     pub fn new(base_url: String, auth: Auth, cache_control: bool) -> Self {
+        let config = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .proxy(None)
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_recv_response(Some(READ_TIMEOUT))
+            .build();
         ChatCompletions {
             base_url,
             auth,
             cache_control,
+            agent: config.into(),
         }
     }
 }
@@ -175,27 +185,25 @@ pub fn classify(status: u16, body: &str, retry_after: Option<&str>) -> ProviderE
         kind,
         status: Some(status),
         retry_after_ms: retry_after_ms(retry_after),
-        body: Some(body.to_string()),
         message: format!("HTTP {status}"),
     }
 }
 
-fn stream_failure(message: &str, body: Option<String>) -> ProviderError {
+fn stream_failure(message: &str) -> ProviderError {
     ProviderError {
         kind: ErrorKind::Retryable,
         status: None,
         retry_after_ms: None,
-        body,
         message: message.to_string(),
     }
 }
 
 pub fn classify_transport_error() -> ProviderError {
-    stream_failure("network error", None)
+    stream_failure("network error")
 }
 
 pub fn classify_body_error() -> ProviderError {
-    stream_failure("stream interrupted", None)
+    stream_failure("stream interrupted")
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -221,18 +229,13 @@ impl ChunkMerger {
     pub fn push_payload(&mut self, payload: &str) -> (Vec<StreamEvent>, Option<ProviderError>) {
         let json: Value = match serde_json::from_str(&decode_lone_surrogates(payload)) {
             Ok(Value::Null) | Err(_) => {
-                return (Vec::new(), Some(stream_failure("stream interrupted", None)));
+                return (Vec::new(), Some(stream_failure("stream interrupted")));
             }
             Ok(json) => json,
         };
         let mut events = Vec::new();
-        if let Some(error) = json.get("error").filter(|error| truthy(error)) {
-            let text = match error.get("message") {
-                None | Some(Value::Null) => "stream error".to_string(),
-                Some(Value::String(text)) => text.clone(),
-                Some(other) => other.to_string(),
-            };
-            return (events, Some(stream_failure("stream error", Some(text))));
+        if json.get("error").is_some_and(truthy) {
+            return (events, Some(stream_failure("stream error")));
         }
         if let Some(usage) = json.get("usage").filter(|usage| truthy(usage)) {
             events.push(StreamEvent::Usage {
@@ -284,7 +287,7 @@ impl ChunkMerger {
         }
         match choice.get("finish_reason").and_then(Value::as_str) {
             Some("error") => {
-                let error = stream_failure("stream error", Some("finish_reason error".to_string()));
+                let error = stream_failure("stream error");
                 return (events, Some(error));
             }
             Some("stop") => self.finish = Finish::Stop,
@@ -344,7 +347,6 @@ impl ChunkMerger {
                     kind: ErrorKind::RejectedInput,
                     status: None,
                     retry_after_ms: None,
-                    body: None,
                     message: "tool call without id or name".to_string(),
                 };
                 return (events, Some(error));
@@ -472,6 +474,24 @@ fn parse_http_url(text: &str) -> Option<Url<'_>> {
     })
 }
 
+fn fetch_url(text: &str) -> Option<String> {
+    let cleaned: String = text
+        .trim_matches(|c: char| c <= ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect();
+    let cut = cleaned.find(['?', '#']).unwrap_or(cleaned.len());
+    let url = format!(
+        "{}{}",
+        cleaned[..cut].replace('\\', "/").replace(' ', "%20"),
+        &cleaned[cut..]
+    );
+    match parse_http_url(&url) {
+        Some(parsed) if parsed.authority.contains('@') => None,
+        _ => Some(url),
+    }
+}
+
 fn remove_dot_segments(path: &str) -> String {
     let segments: Vec<&str> = path.split('/').collect();
     let last = segments.len() - 1;
@@ -590,23 +610,18 @@ fn follow_redirects(
 }
 
 fn call_model(
+    agent: &ureq::Agent,
     base_url: &str,
     authorization: &str,
     body: String,
     request: &Request,
     sender: &Sender<Result<StreamEvent, ProviderError>>,
 ) {
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .proxy(None)
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_recv_response(Some(READ_TIMEOUT))
-        .build();
-    let agent: ureq::Agent = config.into();
-    let first_url = format!("{base_url}/chat/completions");
-    let response = match follow_redirects(&agent, first_url, authorization, &body) {
+    let first_url = fetch_url(&format!("{base_url}/chat/completions"));
+    let response = match first_url
+        .ok_or(ureq::Error::BadUri(String::new()))
+        .and_then(|url| follow_redirects(agent, url, authorization, &body))
+    {
         Ok(response) => response,
         Err(_) => {
             if !request.abort.load(Ordering::SeqCst) {
@@ -642,6 +657,7 @@ impl Provider for ChatCompletions {
         let base_url = self.base_url.clone();
         let auth = Arc::clone(&self.auth);
         let cache_control = self.cache_control;
+        let agent = self.agent.clone();
         std::thread::spawn(move || {
             let authorization = match auth() {
                 Ok(authorization) => authorization,
@@ -650,7 +666,6 @@ impl Provider for ChatCompletions {
                         kind: ErrorKind::Fatal,
                         status: None,
                         retry_after_ms: None,
-                        body: None,
                         message,
                     }));
                     return;
@@ -658,7 +673,7 @@ impl Provider for ChatCompletions {
             };
             let body =
                 escape_lone_surrogates(build_request_body(&request, cache_control).to_string());
-            call_model(&base_url, &authorization, body, &request, &sender);
+            call_model(&agent, &base_url, &authorization, body, &request, &sender);
         });
         receiver
     }
