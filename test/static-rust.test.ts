@@ -23,13 +23,13 @@ const ALLOWED_USES: Record<string, string[]> = {
   session: ["session", "sys", "entropy", "jsnum", "llm", "nodecompat"],
   config: ["config", "llm", "nodecompat"],
   agent: ["agent", "llm", "session", "tools", "config", "jsnum", "sys", "nodecompat"],
-  headless: ["headless", "agent", "session", "llm", "config", "sys"],
+  headless: ["headless", "agent", "session", "llm", "config", "sys", "nodecompat"],
   sys: ["sys"],
   entropy: ["entropy"],
   jsnum: ["jsnum"],
   nodecompat: ["nodecompat"],
 };
-const NODECOMPAT_USERS = ["config", "agent", "session", "tools", "llm", "tui"];
+const NODECOMPAT_USERS = ["config", "agent", "session", "tools", "llm", "tui", "headless"];
 const GLYPH_POINTS = new Set<number>([0x25cf, 0x276f, 0x25e6, 0x2500, 0x2502, 0x280b, 0x2819, 0x2839, 0x2838, 0x283c, 0x2834, 0x2826, 0x2827, 0x2807, 0x280f]);
 const GLYPH_TEXT = ["●", "❯", "◦", "─", "│", "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const ESC = String.raw`(?:\\x1[bB]|\\u\{0*1[bB]\})`;
@@ -378,8 +378,7 @@ describe("imports fails on its planted violations and leaves the allowed homes a
     ["sys named in agent outside prompt", { "src/agent/planted.rs": "use crate::sys;\n" }, "src/agent/planted.rs: only agent::prompt may use sys"],
     ["entropy named outside its two importers", { "src/tui/planted.rs": "use crate::entropy;\n" }, "src/tui/planted.rs: names entropy outside its importers"],
     ["jsnum named outside its importers", { "src/tui/markdown.rs": "use crate::jsnum;\n" }, "src/tui/markdown.rs: names jsnum outside its importers"],
-    ["nodecompat named outside its six importer folders", { "src/cli.rs": "use crate::nodecompat::js_trim;\n" }, "src/cli.rs: names nodecompat outside its importers"],
-    ["nodecompat named in headless", { "src/headless.rs": "use crate::nodecompat::js_trim;\n" }, "src/headless.rs: names nodecompat outside its importers"],
+    ["nodecompat named outside its seven importer folders", { "src/cli.rs": "use crate::nodecompat::js_trim;\n" }, "src/cli.rs: names nodecompat outside its importers"],
     ["nodecompat using another module", { "src/nodecompat.rs": "use crate::sys;\n" }, "src/nodecompat.rs: nodecompat may not use crate::sys"],
     ["nodecompat using an outside crate", { "src/nodecompat.rs": "use serde_json::Value;\n" }, "src/nodecompat.rs: nodecompat must use std only"],
     ["async fn", { "src/planted.rs": "async fn planted() {}\n" }, "src/planted.rs: async fn or a banned crate"],
@@ -411,6 +410,7 @@ describe("imports fails on its planted violations and leaves the allowed homes a
       "src/config.rs": "use crate::nodecompat::normalize_path;\n",
       "src/agent/planted_ok.rs": "use crate::nodecompat::js_trim;\n",
       "src/tui/planted_ok.rs": "use crate::nodecompat::js_trim;\n",
+      "src/headless.rs": "use crate::nodecompat::js_trim;\n",
       "src/session/planted_ok.rs": "use crate::llm::types::Message;\n",
     });
     expect(fresh("imports", checkImports, root)).toEqual([]);

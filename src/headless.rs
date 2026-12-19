@@ -1,8 +1,9 @@
-use crate::agent::events::{AgentEvent, plain_text};
+use crate::agent::events::AgentEvent;
 use crate::agent::prompt::{current_inputs, system_prompt};
 use crate::agent::turn_loop::{AgentError, Session, error_message, submit};
 use crate::config::{Flags, env_text, home_dir, load_config};
 use crate::llm::providers::chat_completions::ChatCompletions;
+use crate::nodecompat::replace_lone_surrogates;
 use crate::session::journal::journal;
 use crate::session::store::{LoadedSession, create_session, load_session, save_meta};
 use crate::session::transcript::save_transcript;
@@ -22,7 +23,7 @@ fn print_event(event: &AgentEvent, json: bool) -> bool {
     }
     match event {
         AgentEvent::ToolStart { command, .. } => {
-            let _ = writeln!(std::io::stderr(), "$ {command}");
+            let _ = writeln!(std::io::stderr(), "$ {}", replace_lone_surrogates(command));
         }
         AgentEvent::Retry {
             attempt, wait_ms, ..
@@ -35,7 +36,7 @@ fn print_event(event: &AgentEvent, json: bool) -> bool {
             let _ = writeln!(std::io::stderr(), "retry {attempt} in {wait}s");
         }
         AgentEvent::Notice { text } => {
-            let _ = writeln!(std::io::stderr(), "{text}");
+            let _ = writeln!(std::io::stderr(), "{}", replace_lone_surrogates(text));
         }
         _ => {}
     }
@@ -77,7 +78,11 @@ pub fn setup(
             .map_err(|error| error.to_string())?,
     };
     if !session.notice.is_empty() {
-        let _ = writeln!(std::io::stderr(), "{}", session.notice);
+        let _ = writeln!(
+            std::io::stderr(),
+            "{}",
+            replace_lone_surrogates(&session.notice)
+        );
     }
     let LoadedSession {
         dir,
@@ -158,7 +163,11 @@ fn report_failure(
             true,
         );
     } else {
-        let _ = writeln!(std::io::stderr(), "error: {message}");
+        let _ = writeln!(
+            std::io::stderr(),
+            "error: {}",
+            replace_lone_surrogates(&message)
+        );
     }
     1
 }
@@ -217,7 +226,7 @@ pub fn run(prompt: &str, json: bool, model: Option<String>, resume: Option<Strin
             if json {
                 print_event(&AgentEvent::Done { reply }, true);
             } else {
-                let _ = writeln!(std::io::stdout(), "{}", plain_text(&reply));
+                let _ = writeln!(std::io::stdout(), "{}", replace_lone_surrogates(&reply));
             }
             0
         }

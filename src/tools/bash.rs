@@ -1,5 +1,7 @@
 use crate::jsnum::js_number;
-use crate::nodecompat::{js_trim, node_error, node_spawn_error};
+use crate::nodecompat::{
+    decode_lone_surrogates, js_trim, node_error, node_spawn_error, replace_lone_surrogates,
+};
 use crate::sys;
 use serde_json::Value;
 use std::fs::{self, File};
@@ -46,7 +48,7 @@ pub struct BashOutcome {
 }
 
 pub fn parse_bash_args(text: &str) -> Result<BashArgs, String> {
-    let Ok(parsed) = serde_json::from_str::<Value>(text) else {
+    let Ok(parsed) = serde_json::from_str::<Value>(&decode_lone_surrogates(text)) else {
         return Err("error: arguments are not valid JSON".to_string());
     };
     let command = match parsed.get("command").and_then(Value::as_str) {
@@ -211,7 +213,7 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
         .arg("-lc")
         .arg(format!(
             "trap 'pwd > \"$MIZERO_CWD_FILE\"' EXIT; {}",
-            args.command
+            replace_lone_surrogates(&args.command)
         ))
         .current_dir(&dir)
         .env_clear();

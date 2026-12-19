@@ -1,6 +1,6 @@
 use crate::agent::turn_loop::AgentError;
 use crate::llm::types::Message;
-use crate::nodecompat::js_trim;
+use crate::nodecompat::{js_trim, utf16_length};
 
 pub const RESERVE: u32 = 16000;
 pub const SUMMARY_PROMPT: &str = "Summarize the conversation above for a continuation. Use these headings: Goal, Constraints, Done, In progress, Decisions, Next steps, Critical context. Keep file paths, error messages and names verbatim.";
@@ -12,7 +12,7 @@ pub struct Compacted {
 }
 
 fn units(text: &str) -> f64 {
-    text.encode_utf16().count() as f64
+    utf16_length(text) as f64
 }
 
 fn token_estimate(message: &Message) -> f64 {

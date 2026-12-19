@@ -1,6 +1,6 @@
 use crate::jsnum::js_number;
 use crate::llm::types::ErrorKind;
-use crate::nodecompat::{escape_lone_surrogates, replace_lone_surrogates};
+use crate::nodecompat::escape_lone_surrogates;
 use serde_json::{Map, Value};
 
 pub enum AgentEvent {
@@ -50,10 +50,6 @@ pub fn exit_value(exit: &Option<String>) -> Value {
             .parse::<i64>()
             .map_or_else(|_| Value::String(text.clone()), Value::from),
     }
-}
-
-pub fn plain_text(text: &str) -> String {
-    replace_lone_surrogates(text)
 }
 
 impl AgentEvent {

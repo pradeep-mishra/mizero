@@ -184,7 +184,7 @@ fn ask(
                 emit(AgentEvent::Text { delta });
             }
             StreamEvent::Reasoning { delta } => {
-                answer.reasoning.push_str(&delta);
+                push_joining_surrogates(&mut answer.reasoning, &delta);
                 emit(AgentEvent::Reasoning { delta });
             }
             StreamEvent::ToolCall { call } => answer.tool_calls.push(call),

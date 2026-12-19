@@ -12,6 +12,7 @@ use crate::agent::turn_loop::{AgentError, Live, Session, compact_now, error_mess
 use crate::config::{env_text, home_dir};
 use crate::headless::setup;
 use crate::llm::types::ErrorKind;
+use crate::nodecompat::{push_joining_surrogates, utf16_length};
 use crate::session::journal::journal;
 use crate::tools::bash::begin_exit;
 use serde_json::{Map, Value, json};
@@ -355,7 +356,7 @@ impl App {
     }
 
     fn reasoning_tokens(&self) -> f64 {
-        (self.reasoning.encode_utf16().count() as f64 / 4.0).round()
+        (utf16_length(&self.reasoning) as f64 / 4.0).round()
     }
 
     fn prompt(&self, width: usize) -> (Vec<String>, Vec<String>) {
@@ -712,7 +713,7 @@ impl App {
         }
         match event {
             AgentEvent::Reasoning { delta } => {
-                self.reasoning.push_str(&delta);
+                push_joining_surrogates(&mut self.reasoning, &delta);
                 self.draw();
             }
             AgentEvent::Retry {
