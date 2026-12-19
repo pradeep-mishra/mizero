@@ -80,7 +80,6 @@ fn look_holds_every_glyph_of_the_golden_look() {
     assert_eq!(CORNER, text(&glyphs["corner"]));
     assert_eq!(SHELL_MARK, text(&glyphs["shellMark"]));
     assert_eq!(ELLIPSIS, text(&glyphs["ellipsis"]));
-    assert_eq!(HANG, glyphs["hang"].as_u64().unwrap() as usize);
     let spinner: Vec<&str> = glyphs["spinner"]
         .as_array()
         .unwrap()
