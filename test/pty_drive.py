@@ -26,8 +26,11 @@ def flags(fd):
 
 extra = spec.get("extra")
 if extra:
-    extra_fd, extra_slave = os.openpty()
-    size(extra_slave, spec["rows"], spec["cols"])
+    if extra == "pipe":
+        extra_fd, extra_slave = os.pipe()
+    else:
+        extra_fd, extra_slave = os.openpty()
+        size(extra_slave, spec["rows"], spec["cols"])
 pid, fd = pty.fork()
 if pid == 0:
     size(0, spec["rows"], spec["cols"])
@@ -40,7 +43,7 @@ if pid == 0:
 if extra:
     os.close(extra_slave)
 key_fd = extra_fd if extra == "stdin" else fd
-out_fd = extra_fd if extra == "stdout" else fd
+out_fd = extra_fd if extra in ("stdout", "pipe") else fd
 snapshots = []
 
 rec = b""
@@ -89,7 +92,7 @@ while time.time() < deadline:
             last = time.time()
             seen_at = None
             if "cols" in s or "rows" in s:
-                for target in [fd, extra_fd] if extra else [fd]:
+                for target in [fd, extra_fd] if extra in ("stdin", "stdout") else [fd]:
                     size(target, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
             if s.get("termios"):
                 snapshots.append(flags(key_fd))
