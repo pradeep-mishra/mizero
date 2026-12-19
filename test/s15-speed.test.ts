@@ -11,7 +11,7 @@ type Measured = { frames: { count: number; median: number; max: number }[]; late
 
 const base = join(".ril", "evidence", "S19", process.env.EVIDENCE_VERSION ?? "local", "t4", "speed");
 const binaries = {
-  ts: process.env.MIZERO_TS_BIN || process.env.MIZERO_BIN!,
+  ts: process.env.MIZERO_TS_BIN ?? "",
   rust: process.env.MIZERO_RUST_BIN || process.env.MIZERO_BIN!,
 };
 const rows = 46;
@@ -85,6 +85,7 @@ const startupMs = (r: D) => {
 };
 
 beforeAll(async () => {
+  if (!binaries.ts || binaries.ts === binaries.rust) throw new Error("MIZERO_TS_BIN must name a real TS binary, different from the Rust binary under test");
   for (const which of ["ts", "rust"] as const) {
     const bin = binaries[which];
     const frames: Measured["frames"] = [];
