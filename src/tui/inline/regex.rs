@@ -430,13 +430,15 @@ impl Matcher<'_> {
                         position > 0
                             && self.exec(body, position - 1, slots, stack) == Some(position)
                     };
+                    if !hit || *negated {
+                        while stack.len() > before {
+                            if let Some(Frame::Restore(slot, value)) = stack.pop() {
+                                slots[slot] = value;
+                            }
+                        }
+                    }
                     if hit {
                         if *negated {
-                            while stack.len() > before {
-                                if let Some(Frame::Restore(slot, value)) = stack.pop() {
-                                    slots[slot] = value;
-                                }
-                            }
                             ok = false;
                         } else {
                             let mut kept = before;
@@ -476,7 +478,7 @@ impl Matcher<'_> {
                 if stack.len() == base {
                     return None;
                 }
-                match stack.pop()? {
+                match stack.pop().expect("a frame above the base") {
                     Frame::Restore(slot, value) => slots[slot] = value,
                     Frame::Branch(target, at) => {
                         pc = target;

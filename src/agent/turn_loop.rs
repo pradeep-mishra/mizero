@@ -6,7 +6,7 @@ use crate::llm::retry::{EMPTY_TRIES, MAX_TRIES, RetryError, RetryInfo, random_ji
 use crate::llm::types::{
     ErrorKind, Finish, Message, Provider, ProviderError, Request, StreamEvent, ToolCall, ToolSpec,
 };
-use crate::session::journal::{journal as write_journal, now_ms};
+use crate::session::journal::{journal, now_ms};
 use crate::session::store::{Meta, save_meta};
 use crate::session::transcript::{insert_tool_result, last_good, reload, save_transcript};
 use crate::tools::bash::{
@@ -32,8 +32,8 @@ pub struct Live {
     pub cwd: PathBuf,
 }
 
-fn journal(dir: &Path, kind: &str, fields: Value) {
-    unless_exiting(|| write_journal(dir, kind, fields));
+fn guarded_journal(dir: &Path, kind: &str, fields: Value) {
+    unless_exiting(|| journal(dir, kind, fields));
 }
 
 pub struct Session {
@@ -147,7 +147,7 @@ fn ask(
     abort: &Arc<AtomicBool>,
     emit: &dyn Fn(AgentEvent),
 ) -> Result<Answer, ProviderError> {
-    journal(
+    guarded_journal(
         &session.dir,
         "request",
         json!({ "turn": session.turn, "messages": session.messages.len(), "tools": 1 }),
@@ -200,7 +200,7 @@ fn ask(
                 if let Some(cached) = cached_input {
                     fields.insert("cachedInput".into(), cached);
                 }
-                journal(&session.dir, "usage", Value::Object(fields));
+                guarded_journal(&session.dir, "usage", Value::Object(fields));
             }
             StreamEvent::Done { finish } => answer.finish = finish,
         }
@@ -371,7 +371,7 @@ fn record_retry(dir: &Path, emit: &dyn Fn(AgentEvent), info: &RetryInfo) {
     if let Some(status) = info.status {
         fields.insert("status".into(), status.into());
     }
-    journal(dir, "retry", Value::Object(fields));
+    guarded_journal(dir, "retry", Value::Object(fields));
     emit(AgentEvent::Retry {
         kind: info.kind,
         attempt: info.attempt,
@@ -441,7 +441,7 @@ fn shrink(
     session.last_input_tokens = None;
     session.publish();
     save_transcript_and_meta(session, saved)?;
-    journal(
+    guarded_journal(
         &session.dir,
         "compact",
         json!({ "reason": reason, "before": compacted.before, "after": compacted.after }),
@@ -525,7 +525,7 @@ fn submit_turns(
                 fields.insert("status".into(), status.into());
             }
             fields.insert("message".into(), error.message.clone().into());
-            journal(&session.dir, "error", Value::Object(fields));
+            guarded_journal(&session.dir, "error", Value::Object(fields));
             if let Some((good, status)) = revert {
                 session.messages = good;
                 session.messages.push(Message::User {
@@ -537,7 +537,7 @@ fn submit_turns(
                 session.publish();
                 notes.clear();
                 save_transcript_and_meta(session, &mut saved)?;
-                journal(
+                guarded_journal(
                     &session.dir,
                     "revert",
                     json!({ "reason": "rejected_input" }),
@@ -571,7 +571,7 @@ fn submit_turns(
         for tool_call in &answer.tool_calls {
             let (command, outcome) = run_tool(session, tool_call, &mut call, emit, approve, abort)?;
             session.meta.tracked_cwd = session.cwd.display().to_string();
-            journal(
+            guarded_journal(
                 &session.dir,
                 "tool",
                 json!({
