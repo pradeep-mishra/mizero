@@ -99,7 +99,7 @@ describe("the check itself", () => {
   test("a read outside test/golden/ is found", () => {
     const file = join(repo, "src", "fake", "tests.rs");
     expect(nonGoldenReads(file, 'const X: &str = include_str!("../../Cargo.toml");')).toHaveLength(1);
-    expect(nonGoldenReads(file, 'let p = std::path::Path::new("src/main.rs");')).toHaveLength(1);
+    expect(nonGoldenReads(file, `let p = std::path::Path::new("${["src", "main.rs"].join("/")}");`)).toHaveLength(1);
     expect(nonGoldenReads(file, 'const X: &str = include_str!("../../test/golden/sse.json");')).toEqual([]);
   });
 
