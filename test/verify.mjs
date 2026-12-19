@@ -58,7 +58,6 @@ const rustBin = join(repo, "target", "release", "mizero");
 env.MIZERO_RUST_BIN = rustBin;
 env.MIZERO_BIN = rustBin;
 
-let cargoCount = 0;
 const fmt = await runCaptured("cargo", ["fmt", "--check"], { cwd: repo, env });
 if (fmt.status !== 0 || fmt.out !== "") {
   console.log("cargo fmt --check: failed");
@@ -72,7 +71,7 @@ if (clippy.status !== 0 || stray.length > 0) {
 }
 const cargoTest = await run("cargo", ["test"], { cwd: repo, env });
 const results = [...cargoTest.out.matchAll(/test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored/g)];
-cargoCount = results.reduce((sum, m) => sum + Number(m[1]), 0);
+const cargoCount = results.reduce((sum, m) => sum + Number(m[1]), 0);
 const ignored = results.reduce((sum, m) => sum + Number(m[3]), 0);
 if (cargoTest.status !== 0 || cargoCount === 0 || ignored > 0) {
   console.log(`cargo test: failed (exit ${cargoTest.status}, ${cargoCount} passed, ${ignored} ignored)`);
