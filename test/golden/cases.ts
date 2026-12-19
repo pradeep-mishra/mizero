@@ -140,7 +140,7 @@ export const fileCases: FileCase[] = [
 
 export type TuiStep = { until?: string; after?: number; send?: string; cols?: number; rows?: number; quiet?: boolean };
 
-export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; before?: string[]; server?: Step[]; noKey?: boolean };
+export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; env?: string[]; before?: string[]; server?: Step[]; noKey?: boolean };
 
 const key = { left: "\x1b[D", right: "\x1b[C", up: "\x1b[A", down: "\x1b[B", backspace: "\x7f", delete: "\x1b[3~", shiftLeft: "\x1b[1;2D", shiftRight: "\x1b[1;2C", shiftUp: "\x1b[1;2A", shiftDown: "\x1b[1;2B", altEnter: "\x1b\r", ctrlC: "\x03" };
 const ready: TuiStep = { until: "❯ ", after: 400 };
@@ -197,4 +197,215 @@ export const tuiCases: TuiCase[] = [
     rows: 20,
     steps: [ready, press("/model m-one"), press("\r"), quiet, press("/model m-two"), press("\r"), look, press(key.up), look, press(key.up), look, press(key.up), look, press(key.down), ...leave],
   },
+];
+
+const frameBytes = (text: string) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] })}\n\n`);
+const streamed = (text: string, cuts: number[]): Step => {
+  const pieces = [0, ...cuts, text.length].map((at, i, all) => text.slice(at, all[i + 1] ?? text.length)).slice(0, -1);
+  return { text: pieces, split: pieces.slice(0, -1).map((_, i) => pieces.slice(0, i + 1).reduce((sum, piece) => sum + frameBytes(piece), 0)), gapMs: 25 };
+};
+const spread = (text: string, parts = 7) => Array.from({ length: parts - 1 }, (_, i) => Math.floor(((i + 1) * text.length) / parts));
+const bashCall = (id: string, command: string) => ({ id, name: "bash", arguments: JSON.stringify({ command, description: "Step" }) });
+const END = "zzend";
+const once = (_reply: string): TuiCase["steps"] => [ready, press("go"), press("\r"), { until: END, after: 900, quiet: true }, ...exitNow];
+
+const corpusEmphasis = [
+  "Emphasis: **bold** *italic* ***both*** _under_ __strong__ ~~gone~~ and a*b*c plus snake_case_word, 2 * 3 = 6.",
+  "",
+  "Runs: ***a**b* then **a*b** then *a **b** c* then **a *b* c** then *foo**bar**baz*.",
+  "",
+  "Odd: a **bold to the end",
+  "",
+  "- list **bold** item",
+  "  - nested *it* item with `code`",
+  END,
+].join("\n");
+const corpusCode = [
+  "Spans: `plain` and `` a`b `` and ```a``b``` and ` padded ` and `*not emphasis*` here.",
+  "",
+  "Escapes: \\*literal\\* and \\_under\\_ and \\[x\\](y) and a\\\\b and \\# \\> \\&.",
+  "",
+  "Unclosed: `half a span",
+  "",
+  "Controls: a\x01b \x07 tab\there and ESC \x1b[31m not red",
+  END,
+].join("\n");
+const corpusLinks = [
+  "Bare: see https://example.com/a?b=1 and www.example.com and mail me@example.com now.",
+  "",
+  "Auto: <https://example.com/x> and [https://example.com](https://example.com) and [docs](https://example.com/docs \"title\").",
+  "",
+  "Image: ![alt text](https://example.com/i.png) and html <b>tag</b> and <br> and <!-- c --> inline.",
+  "",
+  "Entities: &amp; &lt; &gt; &copy; &#35; &nosuch; a & b.",
+  "",
+  "Hard  ",
+  "break and a bad [link](oops and [[nested](u)](v).",
+  END,
+].join("\n");
+const corpusBlocks = [
+  "# Heading One",
+  "",
+  "## Heading **Two** with `code`",
+  "",
+  "1. first",
+  "2. second with **bold**",
+  "   - nested bullet",
+  "     - deeper bullet",
+  "",
+  "```ts",
+  "const total = a + b; // **not bold** `tick`",
+  "    indented line that is rather long and will need to wrap at narrow widths for sure",
+  "```",
+  "",
+  "| Name | Role | Notes |",
+  "|:--|:-:|--:|",
+  "| ada | **dev** | `code` and [link](https://e.com) |",
+  "| bob | ops | a much longer note that wraps inside its cell when the window is narrow |",
+  "",
+  "after the table",
+  END,
+].join("\n");
+const corpusWide = [
+  "CJK: \u8868\u793a\u5e45\u306e\u30c6\u30b9\u30c8\u3067\u3059 and emoji \ud83d\udc4d\ud83c\udffd \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 \ud83c\uddef\ud83c\uddf5 and \u2764\ufe0f vs16.",
+  "",
+  "Combining: e\u0301 n\u0303o and Indic \u0915\u094d\u0937 \u0915\u093e and ambiguous \u00b1 \u2192 \u2026 \u2605.",
+  "",
+  "**\u5b57\u6f22** *\ud83d\ude00* _\ud835\udc00_ \ud835\udc00_a_\ud835\udc00 \ud840\udc00*b*.",
+  END,
+].join("\n");
+
+const corpus = (name: string, text: string, cols: number, rows: number): TuiCase => ({ name, cols, rows, server: [streamed(text, spread(text))], steps: once(text) });
+
+const lookSteps: Step = {
+  toolCalls: [bashCall("c1", "echo hi"), bashCall("c2", "false"), bashCall("c3", "cat /dev/null"), bashCall("c4", "grep zzz /dev/null"), bashCall("c5", "echo oops 1>&2; exit 3")],
+};
+
+const compactHeadings = ["Goal", "Constraints", "Done", "In progress", "Decisions", "Next steps", "Critical context"];
+const compactSummary = `${compactHeadings.map((x, i) => `## ${x}\nitem ${i} /tmp/s18-${i}.txt`).join("\n\n")}\n\n`;
+const compactCall = (id: string): Step => ({ toolCalls: [bashCall(id, "head -c 4000 /dev/zero | tr '\\0' x")] });
+
+const retryBusy: Step = { status: 503, headers: { "retry-after": "1" }, body: '{"error":{"message":"busy"}}' };
+const stalled = (text: string): Step => ({ ...streamed(text, [Math.floor(text.length / 2)]), gapMs: 6000 });
+const light = "\x1b]11;rgb:ffff/ffff/ffff\x07";
+const dark = "\x1b]11;rgb:0000/0000/0000\x07";
+const styled = `**bold** and *it* and \`code\` and [link](https://e.com) ${END}`;
+const matrix = (name: string, env: string[], args: string[], reply: string): TuiCase => ({
+  name: `colour matrix: ${name}`,
+  cols: 100,
+  rows: 24,
+  env,
+  args,
+  server: [{ text: styled }, { text: styled }],
+  steps: [ready, { after: 300, send: reply }, press("go"), press("\r"), { until: END, after: 800, quiet: true }, ...exitNow],
+});
+
+export const lookCases: TuiCase[] = [
+  corpus("corpus: emphasis and delimiter runs", corpusEmphasis, 100, 46),
+  corpus("corpus: code spans, escapes, controls", corpusCode, 100, 46),
+  corpus("corpus: links, autolinks, images, html, entities", corpusLinks, 100, 46),
+  corpus("corpus: headings, lists, fence, table at 100 columns", corpusBlocks, 100, 46),
+  corpus("corpus: headings, lists, fence, table at 40 columns", corpusBlocks, 40, 30),
+  corpus("corpus: headings, lists, fence, table at 30 columns", corpusBlocks, 30, 40),
+  corpus("corpus: wide, emoji, combining", corpusWide, 100, 30),
+  corpus("corpus: wide, emoji, combining at 24 columns", corpusWide, 24, 40),
+  {
+    name: "tool lines and Ctrl+O",
+    cols: 100,
+    rows: 46,
+    server: [lookSteps, { reasoning: "think one\nthink two\nthink three", text: END }],
+    steps: [ready, press("go"), press("\r"), { until: END, after: 900, quiet: true }, press("\x0f"), { after: 700, quiet: true }, press("\x0f"), { after: 500, quiet: true }, ...exitNow],
+  },
+  {
+    name: "tool lines and Ctrl+O at 40 columns",
+    cols: 40,
+    rows: 40,
+    server: [lookSteps, { reasoning: "think one\nthink two", text: END }],
+    steps: [ready, press("go"), press("\r"), { until: END, after: 900, quiet: true }, press("\x0f"), { after: 700, quiet: true }, ...exitNow],
+  },
+  {
+    name: "confirm: refuse, run, then Esc",
+    cols: 100,
+    rows: 30,
+    args: ["--confirm"],
+    server: [bash("c1", "echo first"), bash("c2", "echo second"), bash("c3", "echo third"), { text: END }],
+    steps: [ready, press("go"), press("\r"), { until: "run this command?", after: 800, quiet: true }, press("n"), { until: "run this command?", after: 800, quiet: true }, press("y"), { until: "run this command?", after: 800, quiet: true }, press("\x1b"), { after: 900, quiet: true }, ...exitNow],
+  },
+  {
+    name: "confirm at 40x12",
+    cols: 40,
+    rows: 12,
+    args: ["--confirm"],
+    server: [bash("c1", "echo a-very-long-command-line-that-must-wrap-in-the-narrow-window one two three four"), { text: END }],
+    steps: [ready, press("go"), press("\r"), { until: "run this command?", after: 800, quiet: true }, press("n"), { until: END, after: 800, quiet: true }, ...exitNow],
+  },
+  {
+    name: "error block, then a good turn",
+    cols: 100,
+    rows: 30,
+    server: [{ status: 422, body: '{"error":{"message":"invalid message"}}' }, { text: END }],
+    steps: [ready, press("go"), press("\r"), { after: 1500, quiet: true }, press("again"), press("\r"), { until: END, after: 800, quiet: true }, ...exitNow],
+  },
+  {
+    name: "retry line",
+    cols: 100,
+    rows: 30,
+    server: [retryBusy, retryBusy, { text: END }],
+    steps: [ready, press("go"), press("\r"), { until: "retry 1 of 4", after: 150, quiet: true }, { until: "retry 2 of 4", after: 150, quiet: true }, { until: END, after: 800, quiet: true }, ...exitNow],
+  },
+  {
+    name: "slash commands: /model, error, /clear",
+    cols: 100,
+    rows: 30,
+    server: [{ text: "one zzend" }, { text: "two zzend" }],
+    steps: [ready, press("hi"), press("\r"), { until: "one zzend", after: 700, quiet: true }, press("/model other/model"), press("\r"), { after: 500, quiet: true }, press("/model"), press("\r"), { after: 500, quiet: true }, press("/clear"), press("\r"), { after: 500, quiet: true }, press("fresh"), press("\r"), { until: "two zzend", after: 700, quiet: true }, ...exitNow],
+  },
+  {
+    name: "/compact with nothing to compact, before and after a turn",
+    cols: 100,
+    rows: 30,
+    server: [{ text: "hello zzend" }, { text: "after zzend" }],
+    steps: [ready, press("/compact"), press("\r"), { after: 800, quiet: true }, press("hi"), press("\r"), { until: "hello zzend", after: 700, quiet: true }, press("/compact"), press("\r"), { after: 800, quiet: true }, press("more"), press("\r"), { until: "after zzend", after: 700, quiet: true }, ...exitNow],
+  },
+  {
+    name: "/compact of a long conversation",
+    cols: 100,
+    rows: 30,
+    server: [
+      { ...compactCall("s1"), usage: { prompt_tokens: 1000, completion_tokens: 1 }, delayMs: 1500 },
+      ...Array.from({ length: 25 }, (_, i): Step => ({ ...compactCall(`s${i + 2}`), usage: { prompt_tokens: 1000, completion_tokens: 1 } })),
+      { text: "ready zzend", usage: { prompt_tokens: 48200, completion_tokens: 1 } },
+      { text: compactSummary, usage: { prompt_tokens: 1000, completion_tokens: 1 } },
+      { text: "after zzend", usage: { prompt_tokens: 6000, completion_tokens: 1 } },
+    ],
+    steps: [ready, press("go"), press("\r"), { until: "ready zzend", after: 900, quiet: true }, press("/compact"), press("\r"), { until: "compacted the conversation", after: 900, quiet: true }, press("next?"), press("\r"), { until: "after zzend", after: 900, quiet: true }, ...exitNow],
+  },
+  {
+    name: "Esc stopped line during a stalled stream",
+    cols: 100,
+    rows: 30,
+    server: [stalled("first half of the reply and then the second half zzend"), { text: END }],
+    steps: [ready, press("go"), press("\r"), { until: "first half", after: 300 }, press("\x1b"), { after: 900, quiet: true }, press("next"), press("\r"), { until: END, after: 800, quiet: true }, ...exitNow],
+  },
+  {
+    name: "resize after a streamed reply",
+    cols: 100,
+    rows: 46,
+    server: [streamed(corpusBlocks, spread(corpusBlocks))],
+    steps: [ready, press("go"), press("\r"), { until: END, after: 900, quiet: true }, { after: 300, cols: 40, rows: 24 }, { after: 600, quiet: true }, { after: 300, cols: 100, rows: 46 }, { after: 600, quiet: true }, ...exitNow],
+  },
+];
+
+export const matrixCases: TuiCase[] = [
+  matrix("default, light background", [], [], light),
+  matrix("default, dark background", [], [], dark),
+  matrix("NO_COLOR=1", ["NO_COLOR=1"], [], dark),
+  matrix("NO_COLOR empty", ["NO_COLOR="], [], dark),
+  matrix("FORCE_COLOR=0", ["FORCE_COLOR=0"], [], light),
+  matrix("FORCE_COLOR=1", ["FORCE_COLOR=1"], [], dark),
+  matrix("CI=1", ["CI=1"], [], light),
+  matrix("TERM=dumb", ["TERM=dumb"], [], dark),
+  matrix("--no-color", [], ["--no-color"], dark),
+  matrix("--color", [], ["--color"], light),
+  matrix("--no-color with FORCE_COLOR=1", ["FORCE_COLOR=1"], ["--no-color"], dark),
 ];
