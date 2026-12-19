@@ -566,3 +566,42 @@ fn a_wide_character_in_a_column_shrunk_to_one_cell_gets_no_extra_space() {
         )
     );
 }
+
+#[test]
+fn gen_markers_replays_the_ts_inputs_with_no_stray_escape_or_colour_outside_the_allowed_set() {
+    let golden = golden();
+    let allowed = [
+        "1", "2", "3", "4", "22", "23", "24", "38;5;63", "38;5;111", "39",
+    ];
+    let cases = golden["genSplit"].as_array().unwrap();
+    assert_eq!(cases.len(), 200);
+    for (index, case) in cases.iter().enumerate() {
+        let width = case["width"].as_u64().unwrap() as usize;
+        let (rows, _) = drain(case["src"].as_str().unwrap(), width, &[]);
+        let joined = rows.concat();
+        assert!(!joined.contains("\x1b[31m"), "case {index}");
+        let mut rest = joined.as_str();
+        while let Some(start) = rest.find("\x1b[") {
+            rest = &rest[start + 2..];
+            let end = rest.find('m').expect("escape without an m");
+            let parts: Vec<&str> = rest[..end].split(';').collect();
+            let mut at = 0;
+            while at < parts.len() {
+                let code = if parts[at] == "38" {
+                    at += 3;
+                    parts[at - 3..at].join(";")
+                } else {
+                    at += 1;
+                    parts[at - 1].to_string()
+                };
+                assert!(allowed.contains(&code.as_str()), "case {index}: {code}");
+            }
+            rest = &rest[end..];
+        }
+        assert_eq!(
+            joined.matches('\x1b').count(),
+            joined.matches("\x1b[").count(),
+            "case {index}"
+        );
+    }
+}

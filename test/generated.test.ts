@@ -19,8 +19,6 @@ const seeded = (seed: number) => () => {
 
 const allowedCodes = new Set(["1", "2", "3", "4", "7", "22", "23", "24", "27", "31", "33", "38;5;63", "38;5;111", "39", "49", "97", "100"]);
 const codesIn = (bytes: string) => [...bytes.matchAll(/\x1b\[([\d;]*)m/g)].flatMap((m) => tokens(m[1]!).map(name));
-const syncOpen = "\x1b[?2026h";
-const syncClose = "\x1b[?2026l";
 const words = ["alpha", "beta", "gamma", "delta", "omega", "tree", "lambda", "x", "mizero", "row"];
 
 const decorated = (random: () => number) => {
@@ -62,39 +60,6 @@ const cuts = (random: () => number, text: string, count: number) => {
   const sorted = [...new Set(at)].sort((a, b) => a - b);
   return sorted.map((end, i) => text.slice(sorted[i - 1] ?? 0, end)).concat(text.slice(sorted.at(-1) ?? 0));
 };
-
-test("gen-frames: 200 seeded replies through the renderer write only whole sync frames, never clear the screen, and use only DL 24 SGR codes", async () => {
-  const { createMarkdown } = await import("../src-ts/tui/markdown");
-  const { createRenderer } = await import("../src-ts/tui/renderer");
-  for (let i = 0; i < 200; i++) {
-    const random = seeded(31000 + i);
-    const width = 20 + Math.floor(random() * 281);
-    const rows = 8 + Math.floor(random() * 39);
-    const writes: string[] = [];
-    const out = { columns: width, rows, write: (text: string) => void writes.push(text) };
-    const renderer = createRenderer(out);
-    const markdown = createMarkdown();
-    const strip = ["─".repeat(width), "❯ ", "─".repeat(width), "status"];
-    renderer.setLive(strip);
-    const text = reply(random, 20 + Math.floor(random() * 40));
-    for (const piece of cuts(random, text, 3 + Math.floor(random() * 8))) {
-      const step = markdown.push(piece, width);
-      if (step.commit.length) renderer.commit(step.commit);
-      renderer.setLive([...step.live, ...strip]);
-    }
-    const last = markdown.end();
-    if (last.commit.length) renderer.commit(last.commit);
-    renderer.setLive(strip);
-    expect(writes.length, `case ${i}`).toBeGreaterThan(1);
-    for (const write of writes) {
-      expect(write.startsWith(syncOpen) && write.endsWith(syncClose), `case ${i} width ${width}: ${JSON.stringify(write.slice(0, 40))}`).toBe(true);
-      expect(write.split(syncOpen).length, `case ${i}`).toBe(2);
-    }
-    const all = writes.join("");
-    expect(all.includes("\x1b[2J") || all.includes("\x1b[3J"), `case ${i}`).toBe(false);
-    expect(codesIn(all).filter((c) => !allowedCodes.has(c)), `case ${i}`).toEqual([]);
-  }
-}, 120000);
 
 const cols = 100;
 const term = { bin: "env", args: ["TERM=xterm-256color", process.env.MIZERO_BIN!], cols };

@@ -285,3 +285,123 @@ fn renderer_repro_a_a_resize_to_fewer_rows_with_committed_lines_writes_the_ts_fr
 fn renderer_repro_b_a_narrowing_with_committed_window_wide_lines_writes_the_ts_frames() {
     assert_script_matches("repro-b-narrow-with-committed-window-wide-lines");
 }
+
+const GENERATED: &str = include_str!("../../../test/golden/generated.json");
+
+const ALLOWED_SGR_CODES: [&str; 17] = [
+    "1", "2", "3", "4", "7", "22", "23", "24", "27", "31", "33", "38;5;63", "38;5;111", "39", "49",
+    "97", "100",
+];
+
+fn sgr_codes(text: &str) -> Vec<String> {
+    let mut codes = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("\x1b[") {
+        rest = &rest[start + 2..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_digit() || c == ';'))
+            .unwrap();
+        if rest.as_bytes()[end] == b'm' {
+            let body = &rest[..end];
+            codes.extend(if body.is_empty() {
+                vec!["0".to_string()]
+            } else {
+                body.split(';').map(String::from).collect()
+            });
+        }
+    }
+    codes
+}
+
+fn merged_extended_codes(codes: &[String]) -> Vec<String> {
+    let mut merged = Vec::new();
+    let mut at = 0;
+    while at < codes.len() {
+        if (codes[at] == "38" || codes[at] == "48") && codes.get(at + 1).is_some_and(|c| c == "5") {
+            merged.push(codes[at..at + 3].join(";"));
+            at += 3;
+        } else {
+            merged.push(codes[at].clone());
+            at += 1;
+        }
+    }
+    merged
+}
+
+#[test]
+fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24_codes() {
+    crate::tui::look::set_color(true);
+    let golden: Value = serde_json::from_str(GENERATED).unwrap();
+    let cases = golden["genFrames"].as_array().unwrap();
+    assert_eq!(cases.len(), 200);
+    for (index, case) in cases.iter().enumerate() {
+        let width = case["width"].as_u64().unwrap() as usize;
+        let rows = number(&case["rows"]);
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let window = Arc::new(Mutex::new(Window {
+            size: (width as u16, rows),
+            narrow_on_next_write: None,
+        }));
+        let screen = Screen {
+            bytes: bytes.clone(),
+            window: window.clone(),
+        };
+        let reader = window.clone();
+        let mut renderer = Renderer::new(screen, move || reader.lock().unwrap().size);
+        let mut markdown = crate::tui::markdown::Markdown::new();
+        let strip = vec![
+            "─".repeat(width),
+            "❯ ".to_string(),
+            "─".repeat(width),
+            "status".to_string(),
+        ];
+        let mut current = Vec::new();
+        let mut outputs = Vec::new();
+        let mut apply = |commit: &[String], next: Option<&[String]>| {
+            if !commit.is_empty() {
+                let start = bytes.lock().unwrap().len();
+                renderer.commit(commit, &current, None);
+                outputs.push(String::from_utf8(bytes.lock().unwrap()[start..].to_vec()).unwrap());
+            }
+            if let Some(next) = next {
+                current = next.to_vec();
+                let start = bytes.lock().unwrap().len();
+                renderer.set_live(next, None);
+                outputs.push(String::from_utf8(bytes.lock().unwrap()[start..].to_vec()).unwrap());
+            }
+        };
+        apply(&[], Some(&strip));
+        for piece in strings(&case["pieces"]) {
+            let step = markdown.push(&piece, width);
+            let next: Vec<String> = step.live.iter().chain(strip.iter()).cloned().collect();
+            apply(&step.commit, Some(&next));
+        }
+        apply(&markdown.end().commit, None);
+        apply(&[], Some(&strip));
+        assert_eq!(
+            outputs,
+            strings(&case["outputs"]),
+            "case {index} width {width}"
+        );
+        let written: Vec<&String> = outputs.iter().filter(|out| !out.is_empty()).collect();
+        assert!(written.len() > 1, "case {index}");
+        for write in &written {
+            assert!(
+                write.starts_with("\x1b[?2026h") && write.ends_with("\x1b[?2026l"),
+                "case {index}"
+            );
+            assert_eq!(write.matches("\x1b[?2026h").count(), 1, "case {index}");
+        }
+        let all: String = written.iter().map(|w| w.as_str()).collect();
+        assert!(
+            !all.contains("\x1b[2J") && !all.contains("\x1b[3J"),
+            "case {index}"
+        );
+        let codes = merged_extended_codes(&sgr_codes(&all));
+        let stray: Vec<&String> = codes
+            .iter()
+            .filter(|code| !ALLOWED_SGR_CODES.contains(&code.as_str()))
+            .collect();
+        assert!(stray.is_empty(), "case {index}: {stray:?}");
+    }
+}
