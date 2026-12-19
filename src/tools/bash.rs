@@ -13,8 +13,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-const SIGKILL: i32 = 9;
-const SIGSTOP: i32 = if cfg!(target_os = "macos") { 17 } else { 19 };
 const MAX_TIMEOUT_S: f64 = 2147483.0;
 
 #[derive(Debug)]
@@ -152,8 +150,8 @@ pub fn begin_exit() {
     let guard = lock();
     let group = RUNNING_GROUP.swap(0, Ordering::SeqCst);
     if group != 0 {
-        sys::kill_process_group(group, SIGSTOP);
-        sys::kill_process_group(group, SIGKILL);
+        sys::kill_process_group(group, sys::SIGSTOP);
+        sys::kill_process_group(group, sys::SIGKILL);
     }
     std::mem::forget(guard);
 }
@@ -264,13 +262,13 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
                 if !killed && (Instant::now() >= deadline || ctx.abort.load(Ordering::SeqCst)) =>
             {
                 killed = true;
-                sys::kill_process_group(child.id(), SIGSTOP);
-                sys::kill_process_group(child.id(), SIGKILL);
+                sys::kill_process_group(child.id(), sys::SIGSTOP);
+                sys::kill_process_group(child.id(), sys::SIGKILL);
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(error) => {
                 RUNNING_GROUP.store(0, Ordering::SeqCst);
-                sys::kill_process_group(child.id(), SIGKILL);
+                sys::kill_process_group(child.id(), sys::SIGKILL);
                 let _ = child.kill();
                 let _ = child.wait();
                 return failed(

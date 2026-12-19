@@ -1,7 +1,6 @@
 use crate::headless;
 use crate::tui::app;
-use std::fmt;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 
 const ONE_SHOT_FLAGS: [&str; 6] = [
     "-p",
@@ -12,27 +11,12 @@ const ONE_SHOT_FLAGS: [&str; 6] = [
     "--version",
 ];
 
-#[derive(Debug)]
-pub enum CliError {
-    Usage(String),
-}
-
-impl fmt::Display for CliError {
-    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            CliError::Usage(text) => write!(out, "{text}"),
-        }
-    }
-}
-
-impl std::error::Error for CliError {}
-
 fn flag_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     let index = args.iter().position(|arg| arg == name)?;
     Some(args.get(index + 1).map_or("", String::as_str))
 }
 
-fn check_usage(args: &[String], model: Option<&str>) -> Result<(), CliError> {
+fn check_usage(args: &[String], model: Option<&str>) -> Result<(), String> {
     let one_shot = args.iter().any(|arg| arg == "-p");
     let prompt = args
         .iter()
@@ -43,7 +27,7 @@ fn check_usage(args: &[String], model: Option<&str>) -> Result<(), CliError> {
         .iter()
         .find(|arg| arg.starts_with('-') && !ONE_SHOT_FLAGS.contains(&arg.as_str()));
     let confirm = args.iter().any(|arg| arg == "--confirm");
-    let usage = |text: &str| Err(CliError::Usage(text.to_string()));
+    let usage = |text: &str| Err(text.to_string());
     if model.is_some_and(|name| name.is_empty() || name.starts_with('-')) {
         usage("--model needs a model name")
     } else if one_shot && confirm {
@@ -51,7 +35,7 @@ fn check_usage(args: &[String], model: Option<&str>) -> Result<(), CliError> {
     } else if one_shot && prompt.starts_with('-') {
         usage("-p needs a prompt, for example: mizero -p \"count files here\"")
     } else if let (true, Some(flag)) = (one_shot, unknown) {
-        Err(CliError::Usage(format!("unknown flag: {flag}")))
+        Err(format!("unknown flag: {flag}"))
     } else if !one_shot && !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         usage(
             "mizero needs an interactive terminal; for a one-shot run use mizero -p \"your prompt\"",
@@ -61,7 +45,7 @@ fn check_usage(args: &[String], model: Option<&str>) -> Result<(), CliError> {
     }
 }
 
-fn start(args: &[String]) -> Result<i32, CliError> {
+fn start(args: &[String]) -> Result<i32, String> {
     let model = flag_value(args, "--model");
     check_usage(args, model)?;
     let resume = flag_value(args, "--resume")
@@ -80,13 +64,13 @@ fn start(args: &[String]) -> Result<i32, CliError> {
 
 pub fn run(args: Vec<String>) -> i32 {
     if args.iter().any(|arg| arg == "--version") {
-        println!("{}", env!("CARGO_PKG_VERSION"));
+        let _ = writeln!(std::io::stdout(), "{}", env!("CARGO_PKG_VERSION"));
         return 0;
     }
     match start(&args) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("error: {error}");
+            let _ = writeln!(std::io::stderr(), "error: {error}");
             1
         }
     }

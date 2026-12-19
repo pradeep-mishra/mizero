@@ -254,76 +254,105 @@ fn check_stream_named(names: &[&str]) {
     }
 }
 
+const TEXT_REASONING_USAGE: [&str; 4] = ["text", "reasoning-content", "reasoning", "usage-plain"];
+const CRLF_AND_TEXT_THEN_TOOL: [&str; 2] = ["crlf-stream", "text-then-tool-call"];
+const KEYED_BY_ID: [&str; 3] = [
+    "tool-call-by-id",
+    "tool-call-index-then-id-only",
+    "two-tool-calls",
+];
+const NO_ID: [&str; 1] = ["tool-call-without-id"];
+const NO_NAME: [&str; 1] = ["tool-call-without-name"];
+const ERROR_CHUNK: [&str; 3] = [
+    "error-chunk",
+    "error-chunk-after-text",
+    "error-chunk-without-message",
+];
+const FINISH_ERROR: [&str; 2] = ["finish-error", "text-and-finish-error-in-one-chunk"];
+const FINISH_OTHER: [&str; 2] = ["finish-other", "finish-missing"];
+const EMPTY: [&str; 4] = ["only-done", "empty-body", "empty-delta", "no-choices-chunk"];
+const BAD_JSON: [&str; 2] = ["bad-json", "bad-json-after-text"];
+
+fn named_below(name: &str) -> bool {
+    [
+        &TEXT_REASONING_USAGE[..],
+        &CRLF_AND_TEXT_THEN_TOOL[..],
+        &KEYED_BY_ID[..],
+        &NO_ID[..],
+        &NO_NAME[..],
+        &ERROR_CHUNK[..],
+        &FINISH_ERROR[..],
+        &FINISH_OTHER[..],
+        &EMPTY[..],
+        &BAD_JSON[..],
+    ]
+    .iter()
+    .any(|names| names.contains(&name))
+}
+
 #[test]
-fn every_golden_stream_case_gives_the_same_events_or_error() {
+fn every_golden_stream_case_not_named_in_its_own_test_gives_the_same_events_or_error() {
     let golden = golden();
     let mut ran = 0;
     for case in golden["stream"].as_array().unwrap() {
-        if case["sse"].as_str().is_none() {
+        let name = case["name"].as_str().unwrap();
+        if case["sse"].as_str().is_none() || named_below(name) {
             continue;
         }
         check_stream_case(case);
         ran += 1;
     }
-    assert!(ran >= 41);
+    assert!(ran + 24 >= 41);
 }
 
 #[test]
 fn text_reasoning_usage_and_done_are_mapped() {
-    check_stream_named(&["text", "reasoning-content", "reasoning", "usage-plain"]);
+    check_stream_named(&TEXT_REASONING_USAGE);
 }
 
 #[test]
-fn text_split_across_chunks_arrives_whole_in_order() {
-    check_stream_named(&["crlf-stream", "text-then-tool-call"]);
+fn a_crlf_stream_and_text_before_a_tool_call_map_to_the_golden_events() {
+    check_stream_named(&CRLF_AND_TEXT_THEN_TOOL);
 }
 
 #[test]
 fn tool_calls_with_no_index_are_keyed_by_id_and_stay_separate() {
-    check_stream_named(&[
-        "tool-call-by-id",
-        "tool-call-index-then-id-only",
-        "two-tool-calls",
-    ]);
+    check_stream_named(&KEYED_BY_ID);
 }
 
 #[test]
 fn a_tool_call_without_an_id_is_rejected_input() {
-    check_stream_named(&["tool-call-without-id"]);
+    check_stream_named(&NO_ID);
 }
 
 #[test]
 fn a_tool_call_with_an_id_but_no_name_is_rejected_input() {
-    check_stream_named(&["tool-call-without-name"]);
+    check_stream_named(&NO_NAME);
 }
 
 #[test]
 fn an_error_chunk_mid_stream_is_retryable() {
-    check_stream_named(&[
-        "error-chunk",
-        "error-chunk-after-text",
-        "error-chunk-without-message",
-    ]);
+    check_stream_named(&ERROR_CHUNK);
 }
 
 #[test]
 fn finish_reason_error_is_retryable() {
-    check_stream_named(&["finish-error", "text-and-finish-error-in-one-chunk"]);
+    check_stream_named(&FINISH_ERROR);
 }
 
 #[test]
 fn an_unknown_or_missing_finish_reason_maps_to_other() {
-    check_stream_named(&["finish-other", "finish-missing"]);
+    check_stream_named(&FINISH_OTHER);
 }
 
 #[test]
 fn an_empty_body_or_only_done_ends_cleanly() {
-    check_stream_named(&["only-done", "empty-body", "empty-delta", "no-choices-chunk"]);
+    check_stream_named(&EMPTY);
 }
 
 #[test]
 fn bad_json_is_a_retryable_interruption_after_the_text_so_far() {
-    check_stream_named(&["bad-json", "bad-json-after-text"]);
+    check_stream_named(&BAD_JSON);
 }
 
 #[test]

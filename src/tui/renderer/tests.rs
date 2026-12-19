@@ -152,12 +152,15 @@ fn settle_equals_the_golden_rows_for_every_case() {
 }
 
 #[test]
-fn every_captured_call_sequence_writes_the_ts_bytes_for_each_call() {
+fn every_captured_call_sequence_not_named_in_its_own_test_writes_the_ts_bytes_for_each_call() {
     let golden = golden();
     let scripts = golden["scripts"].as_array().unwrap();
     assert!(scripts.len() >= 190);
     for script in scripts {
         let name = script["name"].as_str().unwrap();
+        if NAMED_SCRIPTS.contains(&name) {
+            continue;
+        }
         let outputs = play(script);
         for (index, (output, step)) in outputs
             .iter()
@@ -409,6 +412,7 @@ fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24
 
 macro_rules! script_tests {
     ($($test:ident => $name:literal),* $(,)?) => {
+        const NAMED_SCRIPTS: &[&str] = &[$($name),*];
         $(
             #[test]
             fn $test() {

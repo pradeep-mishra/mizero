@@ -192,12 +192,39 @@ fn cases_named<'a>(golden: &'a Value, wanted: &[&str]) -> Vec<&'a Value> {
         .collect()
 }
 
+const FILE_OVERRIDES: [&str; 3] = [
+    "file-overrides-everything-it-can",
+    "numbers-from-file",
+    "empty-object-file",
+];
+const NOT_AN_OBJECT: [&str; 3] = [
+    "invalid-json-array",
+    "invalid-json-null",
+    "invalid-json-string",
+];
+const UNSET_REFERENCE: [&str; 2] = ["key-reference-unset", "key-reference-empty-name"];
+const UNSET_FLAG: [&str; 2] = ["model-undefined-flag-ignored", "model-file-over-default"];
+
+fn named_below(name: &str) -> bool {
+    [
+        &FILE_OVERRIDES[..],
+        &NOT_AN_OBJECT[..],
+        &UNSET_REFERENCE[..],
+        &UNSET_FLAG[..],
+    ]
+    .iter()
+    .any(|names| names.contains(&name))
+}
+
 #[test]
-fn every_golden_case_matches() {
+fn every_golden_case_not_named_in_its_own_test_matches() {
     let golden = golden();
     let cases = golden["cases"].as_array().unwrap();
     assert!(cases.len() >= 50);
-    for case in cases {
+    for case in cases
+        .iter()
+        .filter(|case| !named_below(str_field(case, "name")))
+    {
         run_case(case);
     }
 }
@@ -413,28 +440,20 @@ fn run_named(names: &[&str]) {
 
 #[test]
 fn the_file_overrides_the_defaults() {
-    run_named(&[
-        "file-overrides-everything-it-can",
-        "numbers-from-file",
-        "empty-object-file",
-    ]);
+    run_named(&FILE_OVERRIDES);
 }
 
 #[test]
 fn a_config_file_that_is_json_but_not_an_object_is_one_plain_line() {
-    run_named(&[
-        "invalid-json-array",
-        "invalid-json-null",
-        "invalid-json-string",
-    ]);
+    run_named(&NOT_AN_OBJECT);
 }
 
 #[test]
 fn an_unset_dollar_reference_names_the_variable_when_auth_is_called() {
-    run_named(&["key-reference-unset", "key-reference-empty-name"]);
+    run_named(&UNSET_REFERENCE);
 }
 
 #[test]
 fn a_flag_left_unset_keeps_the_file_and_default_model() {
-    run_named(&["model-undefined-flag-ignored", "model-file-over-default"]);
+    run_named(&UNSET_FLAG);
 }

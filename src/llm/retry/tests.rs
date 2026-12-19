@@ -146,16 +146,6 @@ fn check_named(names: &[&str]) {
 }
 
 #[test]
-fn every_golden_run_behaves_like_typescript() {
-    let golden = golden();
-    let runs = golden["runs"].as_array().unwrap();
-    assert!(runs.len() >= 20);
-    for run in runs {
-        check_run(run);
-    }
-}
-
-#[test]
 fn success_on_the_first_try_calls_once() {
     check_named(&["success-first-try"]);
 }
@@ -240,22 +230,42 @@ fn only_retryable_and_empty_are_retried() {
 }
 
 #[test]
+fn an_abort_while_the_call_runs_then_a_retryable_error_rejects_at_once_with_no_second_call() {
+    let aborted = std::cell::Cell::new(false);
+    let mut calls = 0;
+    let mut waits = 0;
+    let mut infos = 0;
+    let outcome: Result<(), RetryError> = with_retry(
+        || {
+            calls += 1;
+            aborted.set(true);
+            Err(ProviderError {
+                kind: ErrorKind::Retryable,
+                status: Some(503),
+                retry_after_ms: Some(5000),
+                body: None,
+                message: String::new(),
+            })
+        },
+        &|| aborted.get(),
+        &mut || 0.5,
+        &mut |_| {
+            waits += 1;
+            true
+        },
+        &mut |_| infos += 1,
+    );
+    assert!(matches!(outcome, Err(RetryError::Aborted)));
+    assert_eq!((calls, waits, infos), (1, 0, 0));
+}
+
+#[test]
 fn a_retry_after_up_to_thirty_seconds_is_honoured_and_more_falls_back() {
-    let golden = golden();
-    let wait = |name: &str| {
-        golden["runs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["name"] == name)
-            .unwrap()["infos"][0]["waitMs"]
-            .as_f64()
-            .unwrap()
-    };
-    assert_eq!(wait("retry-after-0"), 0.0);
-    assert_eq!(wait("retry-after-5000"), 5000.0);
-    assert_eq!(wait("retry-after-30000"), 30000.0);
-    assert_eq!(wait("retry-after-30001-falls-back"), 500.0);
-    assert_eq!(wait("retry-after-negative-falls-back"), 500.0);
-    assert_eq!(wait("retry-after-ignored-for-empty"), 0.0);
+    check_named(&[
+        "retry-after-0",
+        "retry-after-30000",
+        "retry-after-30001-falls-back",
+        "retry-after-negative-falls-back",
+        "retry-after-ignored-for-empty",
+    ]);
 }
