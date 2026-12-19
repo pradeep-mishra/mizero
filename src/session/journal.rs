@@ -49,7 +49,7 @@ pub fn journal(dir: &Path, kind: &str, fields: Value) {
                 .map(|(key, value)| (key, normalize_numbers(&value))),
         );
     }
-    let mut text = escape_lone_surrogates(&Value::Object(line).to_string());
+    let mut text = escape_lone_surrogates(Value::Object(line).to_string());
     text.push('\n');
     if let Ok(mut file) = OpenOptions::new()
         .create(true)

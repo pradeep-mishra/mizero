@@ -161,8 +161,8 @@ fn a_whole_tool_seconds_value_is_written_as_javascript_writes_it() {
         }),
     );
     let text = fs::read_to_string(dir.join("journal.jsonl")).unwrap();
-    assert!(text.contains("\"seconds\":2,"), "{text}");
-    assert!(!text.contains("2.0"), "{text}");
+    let after_field = text.split("\"seconds\":").nth(1).unwrap();
+    assert!(after_field.starts_with("2,"), "{text}");
     let _ = fs::remove_dir_all(&dir);
 }
 

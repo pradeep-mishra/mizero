@@ -657,7 +657,7 @@ impl Provider for ChatCompletions {
                 }
             };
             let body =
-                escape_lone_surrogates(&build_request_body(&request, cache_control).to_string());
+                escape_lone_surrogates(build_request_body(&request, cache_control).to_string());
             call_model(&base_url, &authorization, body, &request, &sender);
         });
         receiver

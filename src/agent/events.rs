@@ -54,7 +54,7 @@ pub fn exit_value(exit: &Option<String>) -> Value {
 
 impl AgentEvent {
     pub fn to_line(&self) -> String {
-        escape_lone_surrogates(&self.to_json().to_string())
+        escape_lone_surrogates(self.to_json().to_string())
     }
 
     pub fn to_json(&self) -> Value {

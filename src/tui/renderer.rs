@@ -1,5 +1,5 @@
 use super::width::text_width;
-use crate::nodecompat::{LONE_LENGTH, replace_lone_surrogates, starts_with_lone_surrogate};
+use crate::nodecompat::{lone_length, replace_lone_surrogates};
 use std::io::Write;
 
 #[cfg(test)]
@@ -21,11 +21,7 @@ pub fn wrap(line: &str, cols: usize) -> Vec<String> {
                 continue;
             }
         }
-        let length = if starts_with_lone_surrogate(&line[at..]) {
-            LONE_LENGTH
-        } else {
-            character.len_utf8()
-        };
+        let length = lone_length(&line[at..]).unwrap_or(character.len_utf8());
         let piece = &line[at..at + length];
         at += length;
         let character_width = text_width(piece);

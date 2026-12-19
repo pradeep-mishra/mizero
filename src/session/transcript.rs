@@ -153,7 +153,7 @@ pub fn transcript_text(messages: &[Message]) -> String {
     let list = normalize_numbers(&Value::Array(
         messages.iter().map(Message::to_json).collect(),
     ));
-    escape_lone_surrogates(&serde_json::to_string_pretty(&list).unwrap_or_default())
+    escape_lone_surrogates(serde_json::to_string_pretty(&list).unwrap_or_default())
 }
 
 pub fn save_transcript(path: &Path, messages: &[Message]) -> io::Result<String> {
