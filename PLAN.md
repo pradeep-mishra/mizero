@@ -14,7 +14,7 @@ Inspiration: [microsoft/FreeHand runtime](https://github.com/microsoft/FreeHand/
 | Area | Decision |
 |---|---|
 | Language | Rust (cargo, four crates) |
-| API | `Provider` interface. v1 ships one: OpenAI-compatible Chat Completions (streaming, raw `fetch` + own SSE parser) |
+| API | `Provider` interface. v1 ships one: OpenAI-compatible Chat Completions (streaming, `ureq` + own SSE parser) |
 | Transcript format | mizero's own neutral message format; providers convert to/from the wire format |
 | Tools | One: `bash` |
 | Execution | Fresh `bash -lc` per call, own process group, stdin `/dev/null`, output → file |
@@ -36,11 +36,11 @@ Inspiration: [microsoft/FreeHand runtime](https://github.com/microsoft/FreeHand/
 ```
             ┌──────────────┐   events    ┌─────────────┐
  user ────▶ │   TUI / -p   │ ◀────────── │    Agent    │
-            └──────────────┘   submit()  │  (loop.ts)  │
+            └──────────────┘   submit()  │ (turn_loop) │
                                          └──────┬──────┘
                           ┌─────────────────────┼─────────────────────┐
                           ▼                     ▼                     ▼
-                   llm/Provider           tools/bash.ts         session/*.ts
+                   llm/Provider           tools/bash.rs         session/*.rs
                 (neutral msgs ⇄ wire)   (spawn, kill, cwd)   (transcript, journal)
 ```
 
