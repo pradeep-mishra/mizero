@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -150,7 +150,17 @@ describe("every runnable README command runs verbatim in a fresh clone", () => {
     for (const [i, block] of blocks.entries()) {
       const label = `block ${i + 1} (${block.kind}): ${block.text.split("\n")[0]}`;
       if (block.kind === "run") {
-        const r = spawnSync("sh", ["-c", `set -e\n${block.text}`], { cwd: h.work, env, encoding: "utf8", timeout: 60000 });
+        const r = await new Promise<{ status: number | null; stderr: string }>((done) => {
+          const child = spawn("sh", ["-c", `set -e\n${block.text}`], { cwd: h.work, env, stdio: ["ignore", "pipe", "pipe"] });
+          let stderr = "";
+          child.stdout.resume();
+          child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+          const timer = setTimeout(() => child.kill("SIGKILL"), 60000);
+          child.on("close", (status) => {
+            clearTimeout(timer);
+            done({ status, stderr });
+          });
+        });
         results.push({ label, expected: block.exit, status: r.status, stderr: r.stderr });
       } else {
         const r = await drive(h, {
