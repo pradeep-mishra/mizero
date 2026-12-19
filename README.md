@@ -30,7 +30,7 @@ This copies `mizero` to `~/.local/bin`; put that folder on your PATH, or pick an
 
 ## Test
 
-`cargo test` runs the Rust unit tests. `npm run verify:rust` runs the black-box suite against `target/release/mizero`; it needs Node 22+ and `npm install` once.
+`cargo test` runs the Rust unit tests. `npm run verify` builds with cargo and runs the whole suite against `target/release/mizero`; it needs Node 22+ and `npm install` once. Node is used for nothing else.
 
 ## Configure
 
@@ -90,25 +90,54 @@ export MIZERO_MODEL=<model-id>
 
 Set `"cacheControl": false` if that endpoint rejects the cache marks.
 
+To see the file you have:
+
+```sh run
+cat ~/.mizero/config.json
+```
+
 Prefer `"apiKey": "$OPENROUTER_API_KEY"` over a literal key in the file. mizero removes `MIZERO_API_KEY` and the named env var from the bash tool's environment, but the model can still `cat` a literal key out of `config.json`.
 
 ## Run
 
-Interactive:
+Headless, one task, then exit:
+
+```sh run
+mizero -p "count the .ts files here"
+```
+
+```sh run
+mizero -p "fix the failing test" --json
+```
+
+```sh run
+mizero -p "carry on" --resume
+```
 
 ```sh
+mizero -p "carry on" --resume 20261208-141502-a3f9
+```
+
+Interactive:
+
+```sh tui
 mizero
-mizero --model anthropic/claude-opus-5.5
+```
+
+```sh tui
+mizero --resume
+```
+
+Ask before each command:
+
+```sh tui
 mizero --confirm
 ```
 
-Headless, one task, then exit:
+Pick a model for one run:
 
 ```sh
-mizero -p "count the .ts files here"
-mizero -p "fix the failing test" --json
-mizero -p "carry on" --resume
-mizero -p "carry on" --resume 20261208-141502-a3f9
+mizero --model anthropic/claude-opus-5.5
 ```
 
 | Flag | Does |
@@ -120,7 +149,19 @@ mizero -p "carry on" --resume 20261208-141502-a3f9
 | `--confirm` | Interactive only. Ask before each command. |
 | `--version` | Print the version. |
 
-Headless exit codes: `0` done, `1` error, `130` Ctrl+C, `143` SIGTERM.
+Headless exit codes: `0` done, `1` error, `130` Ctrl+C, `143` SIGTERM. A bad command line prints one `error:` line and exits 1:
+
+```sh run exit=1
+mizero -p "count the .ts files here" --nope
+```
+
+```sh run exit=1
+mizero -p
+```
+
+```sh run exit=1
+mizero --model
+```
 
 `--json` event types: `text`, `reasoning`, `tool_start`, `tool_end`, `status`, `retry`, `notice`, `error`, `done`. The last line is `done {reply}` or `error {kind, message}`.
 
@@ -132,7 +173,7 @@ YOLO by default: the model runs any command as you. Use `--confirm`, or a contai
 
 ## Interactive TUI
 
-The bottom of the screen shows the input box and a status line: model, context used/window, tokens in and out, cwd. Replies stream into normal terminal scrollback. While a command runs, one dim line shows it. Press Ctrl+O when the turn ends to see the commands and their output.
+The bottom of the screen shows the input box and a status line: model, context used/window, tokens in and out, cwd. Replies stream into normal terminal scrollback, shown as markdown (headings, lists, code, tables), and wrap again when you resize the window. While a command runs, one dim line (the tool line) shows it. Press Ctrl+O when the turn ends to see the commands and their output.
 
 Keys:
 
@@ -190,7 +231,7 @@ mizero appends these files to the system prompt when present:
 - `AGENTS.md` in the working directory
 - `~/.mizero/AGENTS.md`
 
-```sh
+```sh run
 printf 'Run tests with: npm test\n' > AGENTS.md
 mizero -p "make the tests pass"
 ```
