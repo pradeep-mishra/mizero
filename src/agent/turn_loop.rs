@@ -318,6 +318,9 @@ fn run_tool(
         description,
         command: command.clone(),
     });
+    if abort.load(Ordering::SeqCst) {
+        return Err(AgentError::Aborted);
+    }
     if tool_call.name != "bash" {
         let unknown = note(
             format!("error: unknown tool {}", tool_call.name),

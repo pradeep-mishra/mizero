@@ -273,6 +273,17 @@ const FINISH_OTHER: [&str; 2] = ["finish-other", "finish-missing"];
 const EMPTY: [&str; 4] = ["only-done", "empty-body", "empty-delta", "no-choices-chunk"];
 const BAD_JSON: [&str; 2] = ["bad-json", "bad-json-after-text"];
 
+const NAMED_COUNT: usize = TEXT_REASONING_USAGE.len()
+    + CRLF_AND_TEXT_THEN_TOOL.len()
+    + KEYED_BY_ID.len()
+    + NO_ID.len()
+    + NO_NAME.len()
+    + ERROR_CHUNK.len()
+    + FINISH_ERROR.len()
+    + FINISH_OTHER.len()
+    + EMPTY.len()
+    + BAD_JSON.len();
+
 fn named_below(name: &str) -> bool {
     [
         &TEXT_REASONING_USAGE[..],
@@ -293,16 +304,20 @@ fn named_below(name: &str) -> bool {
 #[test]
 fn every_golden_stream_case_not_named_in_its_own_test_gives_the_same_events_or_error() {
     let golden = golden();
-    let mut ran = 0;
+    let (mut ran, mut named) = (0, 0);
     for case in golden["stream"].as_array().unwrap() {
-        let name = case["name"].as_str().unwrap();
-        if case["sse"].as_str().is_none() || named_below(name) {
+        if case["sse"].as_str().is_none() {
+            continue;
+        }
+        if named_below(case["name"].as_str().unwrap()) {
+            named += 1;
             continue;
         }
         check_stream_case(case);
         ran += 1;
     }
-    assert!(ran + 24 >= 41);
+    assert_eq!(named, NAMED_COUNT);
+    assert!(ran + named >= 41);
 }
 
 #[test]

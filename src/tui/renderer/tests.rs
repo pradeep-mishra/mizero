@@ -158,7 +158,7 @@ fn every_captured_call_sequence_not_named_in_its_own_test_writes_the_ts_bytes_fo
     assert!(scripts.len() >= 190);
     for script in scripts {
         let name = script["name"].as_str().unwrap();
-        if NAMED_SCRIPTS.contains(&name) {
+        if NAMED_SCRIPTS.contains(&name) || REPRO_SCRIPTS.contains(&name) {
             continue;
         }
         let outputs = play(script);
@@ -268,6 +268,11 @@ fn a_commit_with_no_rows_and_nothing_changed_writes_nothing() {
     assert_eq!(outputs[1], "");
 }
 
+const REPRO_SCRIPTS: [&str; 2] = [
+    "repro-a-resize-to-fewer-rows-with-committed-lines",
+    "repro-b-narrow-with-committed-window-wide-lines",
+];
+
 fn assert_script_matches(name: &str) {
     let script = script(name);
     let outputs = play(&script);
@@ -282,12 +287,12 @@ fn assert_script_matches(name: &str) {
 
 #[test]
 fn renderer_repro_a_a_resize_to_fewer_rows_with_committed_lines_writes_the_ts_frames() {
-    assert_script_matches("repro-a-resize-to-fewer-rows-with-committed-lines");
+    assert_script_matches(REPRO_SCRIPTS[0]);
 }
 
 #[test]
 fn renderer_repro_b_a_narrowing_with_committed_window_wide_lines_writes_the_ts_frames() {
-    assert_script_matches("repro-b-narrow-with-committed-window-wide-lines");
+    assert_script_matches(REPRO_SCRIPTS[1]);
 }
 
 const GENERATED: &str = include_str!("../../../test/golden/generated.json");
