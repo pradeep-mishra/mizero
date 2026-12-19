@@ -314,7 +314,7 @@ function planted(files: Record<string, string> = {}, edit?: (root: string) => vo
 const append = (path: string, text: string) => (root: string) => writeFileSync(join(root, path), readFileSync(join(root, path), "utf8") + text);
 const replaceIn = (path: string, from: string | RegExp, to: string) => (root: string) => writeFileSync(join(root, path), readFileSync(join(root, path), "utf8").replace(from, to));
 
-afterAll(() => throwaways.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+afterAll(() => throwaways.forEach((dir) => rmSync(dir, { recursive: true, force: true })), 120_000);
 
 const baseline = new Map<string, string[]>();
 const baselineOf = (name: string, check: (root: string) => string[]) => {
@@ -549,6 +549,146 @@ describe("env-names fails on its planted violations", () => {
       "src/sys.rs": 'const A: &str = "SIGTERM";\n',
     });
     expect(fresh("env-names", checkEnvNames, root)).toEqual([]);
+  });
+});
+
+const SYS_UNSAFE_FUNCTIONS = ["enable_raw_mode", "window_size", "watch_signals", "spawn_in_new_session", "kill_process_group", "local_time"];
+const BANNED_NAMES = /\b(tokio|async\s+fn|anyhow|thiserror|crossterm|ratatui|clap)\b/;
+
+function checkToolchain(root: string): string[] {
+  const out: string[] = [];
+  const manifest = readFileSync(join(root, "Cargo.toml"), "utf8");
+  if (!/^edition\s*=\s*"2024"/m.test(manifest)) out.push('Cargo.toml edition is not "2024"');
+  for (const file of [join(root, "Cargo.toml"), ...rustFiles(root)]) {
+    const text = file.endsWith(".rs") ? lexRust(readFileSync(file, "utf8")).code : readFileSync(file, "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+    const hit = BANNED_NAMES.exec(text);
+    if (hit) out.push(`${rel(root, file)}: names ${hit[1]}`);
+  }
+  const tree = spawnSync("cargo", ["tree", "--depth", "1", "--prefix", "none", "--manifest-path", join(root, "Cargo.toml")], { encoding: "utf8" });
+  if (tree.status !== 0) out.push(`cargo tree exits ${tree.status}: ${tree.stderr.slice(0, 300)}`);
+  else {
+    const names = tree.stdout.split("\n").filter((l) => l.trim()).map((l) => l.split(" ")[0]!).filter((n) => n !== "mizero");
+    if (names.includes("serde")) out.push("cargo tree --depth 1 lists serde");
+    if (JSON.stringify([...new Set(names)].sort()) !== JSON.stringify([...FOUR_CRATES].sort())) out.push(`cargo tree --depth 1 lists ${[...new Set(names)].sort().join(", ")}, not exactly ${[...FOUR_CRATES].sort().join(", ")}`);
+  }
+  return out;
+}
+
+function checkLocked(root: string): string[] {
+  const r = spawnSync("cargo", ["build", "--locked", "--manifest-path", join(root, "Cargo.toml")], {
+    encoding: "utf8",
+    env: { ...process.env, CARGO_TARGET_DIR: join(repo, "target", "static-rust-lint") },
+    timeout: 540_000,
+  });
+  return r.status === 0 ? [] : [`cargo build --locked exits ${r.status}: ${(r.stdout + r.stderr).slice(0, 600)}`];
+}
+
+function checkUnsafeHome(root: string): string[] {
+  const out: string[] = [];
+  const path = join(root, "src", "sys.rs");
+  if (!existsSync(path)) return ["src/sys.rs is missing"];
+  const raw = readFileSync(path, "utf8");
+  const { code } = lexRust(raw);
+  for (const name of SYS_UNSAFE_FUNCTIONS) if (!new RegExp(`\\bfn\\s+${name}\\b`).test(code)) out.push(`src/sys.rs has no function ${name}`);
+  if (!/\bunsafe\s+extern\s+"C"/.test(raw)) out.push('src/sys.rs has no unsafe extern "C" block');
+  if (!/\bcompile_error!/.test(code)) out.push("src/sys.rs has no compile_error! for other operating systems");
+  if (!/\bcfg\s*\(\s*target_os/.test(raw)) out.push("src/sys.rs has no per-OS cfg layout");
+  if (!/\bFD_CLOEXEC\b/.test(code)) out.push("src/sys.rs never sets FD_CLOEXEC");
+  const scopes: (string | null)[] = [];
+  let pending: string | null = null;
+  for (const m of code.matchAll(/\bfn\s+(\w+)|\bunsafe\s*\{|[{};]|\bunsafe\s+fn\s+(\w+)/g)) {
+    if (m[1] !== undefined) pending = m[1];
+    else if (m[2] !== undefined) pending = m[2];
+    else if (m[0] === ";") pending = null;
+    else if (m[0] === "}") scopes.pop();
+    else {
+      if (m[0] !== "{") {
+        const owner = [...scopes].reverse().find((name) => name !== null) ?? pending ?? "<none>";
+        if (owner === "<none>") out.push("src/sys.rs: an unsafe use sits outside a named function");
+      }
+      scopes.push(m[0] === "{" ? pending : null);
+      pending = null;
+    }
+  }
+  return [...new Set(out)];
+}
+
+function checkNoForcedPanic(root: string): string[] {
+  const out: string[] = [];
+  for (const file of rustFiles(root)) {
+    const path = rel(root, file);
+    if (basename(path) === "tests.rs") continue;
+    const text = readFileSync(file, "utf8");
+    for (const m of text.matchAll(/"((?:--?|[A-Z][A-Z0-9_]*)[A-Za-z0-9_-]*panic[A-Za-z0-9_-]*)"/gi)) out.push(`${path}: the flag or variable ${m[1]} names panic`);
+  }
+  return out;
+}
+
+function checkGoldenCaptures(root: string): string[] {
+  const golden = join(root, "test", "golden");
+  return readdirSync(golden)
+    .filter((name) => name.endsWith(".json"))
+    .filter((name) => !existsSync(join(golden, "capture", name.replace(/\.json$/, ".capture.mjs"))))
+    .map((name) => `test/golden/${name} has no test/golden/capture/${name.replace(/\.json$/, ".capture.mjs")}`);
+}
+
+describe("the S20 wording beyond the seven checks holds on the tree as built", () => {
+  test("toolchain: edition 2024, no banned crate or keyword, cargo tree --depth 1 shows the four crates and no serde", () => expect(checkToolchain(repo)).toEqual([]));
+  test("locked: cargo build --locked passes", () => expect(checkLocked(repo)).toEqual([]), 600_000);
+  test("unsafe: only src/sys.rs, in named functions including the six, with extern C, cfg layouts, compile_error! and FD_CLOEXEC", () => expect(checkUnsafeHome(repo)).toEqual([]));
+  test("no environment variable or flag in product code forces a panic", () => expect(checkNoForcedPanic(repo)).toEqual([]));
+  test("every golden file has its committed capture script", () => expect(checkGoldenCaptures(repo)).toEqual([]));
+});
+
+describe("the S20 wording checks fail on their planted violations", () => {
+  test("toolchain: edition 2021", () => {
+    const root = planted({}, replaceIn("Cargo.toml", /edition = "2024"/, 'edition = "2021"'));
+    expect(checkToolchain(root).join("\n")).toContain("edition");
+  });
+  test.each([["crossterm"], ["ratatui"], ["clap"], ["tokio"], ["anyhow"]])("toolchain: %s named in src", (name) => {
+    const root = planted({ "src/tui/planted.rs": `use ${name}::x;\n` });
+    expect(checkToolchain(root).join("\n")).toContain(`src/tui/planted.rs: names ${name}`);
+  });
+  test("toolchain: a banned name in Cargo.toml", () => {
+    const root = planted({}, replaceIn("Cargo.toml", "[dependencies]\n", '[dependencies]\nclap = "=4.0.0"\n'));
+    expect(checkToolchain(root).join("\n")).toMatch(/Cargo\.toml: names clap|cargo tree exits/);
+  });
+  test("locked: a missing Cargo.lock", () => {
+    const root = planted({}, (r) => rmSync(join(r, "Cargo.lock")));
+    expect(checkLocked(root).join("\n")).toContain("cargo build --locked exits");
+  }, 300_000);
+  test("unsafe: an unsafe block outside any function", () => {
+    const root = planted({}, append("src/sys.rs", "\nstatic PLANTED: u8 = unsafe { 0 };\n"));
+    expect(checkUnsafeHome(root).join("\n")).toContain("an unsafe use sits outside a named function");
+  });
+  test("unsafe: a named function renamed", () => {
+    const root = planted({}, replaceIn("src/sys.rs", /\bfn kill_process_group\b/g, "fn kill_group"));
+    expect(checkUnsafeHome(root).join("\n")).toContain("no function kill_process_group");
+  });
+  test("unsafe: no compile_error!, no FD_CLOEXEC", () => {
+    const root = planted({}, (r) => {
+      replaceIn("src/sys.rs", /compile_error!/g, "compile_warning!")(r);
+      replaceIn("src/sys.rs", /FD_CLOEXEC/g, "FD_OTHER")(r);
+    });
+    const found = checkUnsafeHome(root).join("\n");
+    expect(found).toContain("compile_error!");
+    expect(found).toContain("FD_CLOEXEC");
+  });
+  test("unsafe: the existing imports check still flags unsafe outside sys.rs", () => {
+    const root = planted({ "src/tools/planted.rs": "fn f() { unsafe { } }\n" });
+    expect(fresh("imports", checkImports, root).join("\n")).toContain("unsafe or extern outside sys.rs");
+  });
+  test.each([["MIZERO_PANIC"], ["--panic"], ["FORCE_PANIC_NOW"]])("panic: %s forced a panic", (name) => {
+    const root = planted({ "src/main_planted.rs": `const A: &str = "${name}";\n` });
+    expect(checkNoForcedPanic(root).join("\n")).toContain(`names panic`);
+  });
+  test("panic: a test file may name it", () => {
+    const root = planted({ "src/tui/app/tests.rs": 'const A: &str = "MIZERO_PANIC";\n' });
+    expect(checkNoForcedPanic(root)).toEqual([]);
+  });
+  test("golden: a golden file without a capture script", () => {
+    const root = planted({ "test/golden/planted.json": "{}" });
+    expect(checkGoldenCaptures(root)).toEqual(["test/golden/planted.json has no test/golden/capture/planted.capture.mjs"]);
   });
 });
 
