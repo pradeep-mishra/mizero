@@ -526,12 +526,12 @@ fn layout_table(sources: &[String], width: usize) -> Option<Vec<String>> {
                     .enumerate()
                     .map(|(c, cell)| {
                         let text = cell.get(k).map_or("", String::as_str);
-                        let pad = sizes[c].saturating_sub(text_width(text));
-                        let left = if center { pad / 2 } else { 0 };
+                        let pad = sizes[c] as isize - text_width(text) as isize;
+                        let left = if center { pad.div_euclid(2) } else { 0 };
                         format!(
                             "{}{text}{}",
-                            " ".repeat(left + 1),
-                            " ".repeat(pad - left + 1)
+                            " ".repeat((left + 1).max(0) as usize),
+                            " ".repeat((pad - left + 1).max(0) as usize)
                         )
                     })
                     .collect();

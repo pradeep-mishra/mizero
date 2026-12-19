@@ -110,7 +110,7 @@ pub fn setup(
         Arc::new(move || auth().map_err(|error| error.to_string())),
         config.cache_control,
     );
-    Ok(Session {
+    let session = Session {
         provider: Box::new(provider),
         model: config.model_value,
         system,
@@ -125,7 +125,10 @@ pub fn setup(
         key_var: loaded.key_var,
         last_input_tokens: None,
         meta,
-    })
+        live: Default::default(),
+    };
+    session.publish();
+    Ok(session)
 }
 
 fn report_failure(

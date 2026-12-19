@@ -8,7 +8,7 @@ use super::width::text_width;
 use crate::agent::compact::estimate;
 use crate::agent::events::AgentEvent;
 use crate::agent::status::format_tokens;
-use crate::agent::turn_loop::{AgentError, Session, compact_now, error_message, submit};
+use crate::agent::turn_loop::{AgentError, Live, Session, compact_now, error_message, submit};
 use crate::config::{env_text, home_dir};
 use crate::headless::setup;
 use crate::llm::types::ErrorKind;
@@ -91,7 +91,7 @@ enum AppEvent {
     Agent(AgentEvent),
     ConfirmAsk(String, Sender<bool>),
     Fail(String),
-    TurnDone(Box<Session>, Result<String, AgentError>),
+    TurnDone(Box<Session>, Result<String, AgentError>, String),
 }
 
 struct Screen {
@@ -126,6 +126,7 @@ type Drawer = Renderer<Screen, fn() -> (u16, u16)>;
 struct Shown {
     model: String,
     window: f64,
+    live: Arc<Mutex<Live>>,
     input: f64,
     output: f64,
     cwd: String,
@@ -134,14 +135,25 @@ struct Shown {
 
 impl Shown {
     fn of(session: &Session) -> Shown {
-        Shown {
+        let mut shown = Shown {
             model: model_text(&session.model),
             window: session.context_window,
-            input: session.meta.input_tokens,
-            output: session.meta.output_tokens,
-            cwd: session.cwd.to_string_lossy().into_owned(),
-            last_input: session.last_input_tokens,
-        }
+            live: Arc::clone(&session.live),
+            input: 0.0,
+            output: 0.0,
+            cwd: String::new(),
+            last_input: None,
+        };
+        shown.pull();
+        shown
+    }
+
+    fn pull(&mut self) {
+        let live = self.live.lock().unwrap();
+        self.input = live.input;
+        self.output = live.output;
+        self.cwd = live.cwd.to_string_lossy().into_owned();
+        self.last_input = live.last_input;
     }
 }
 
@@ -278,7 +290,6 @@ struct App {
     replied: bool,
     retrying: String,
     running: String,
-    command: String,
     confirm: bool,
     asking: Option<Asking>,
     skipped: bool,
@@ -742,6 +753,7 @@ impl App {
                 }
             }
             AgentEvent::ToolStart { command, .. } => {
+                self.shown.pull();
                 self.commit_thought();
                 self.wrote = false;
                 self.replied = true;
@@ -763,6 +775,7 @@ impl App {
                 killed,
                 ..
             } => {
+                self.shown.pull();
                 self.commit_thought();
                 self.running.clear();
                 if output == "[refused by user]" || self.skipped {
@@ -774,6 +787,10 @@ impl App {
                     call.exit = exit;
                     call.killed = killed;
                 }
+            }
+            AgentEvent::Status { .. } => {
+                self.shown.pull();
+                self.commit_thought();
             }
             _ => self.commit_thought(),
         }
@@ -824,7 +841,6 @@ impl App {
             .collect();
         self.commit(bars, true);
         self.abort = Arc::new(AtomicBool::new(false));
-        self.command = text.split(' ').next().unwrap_or("").to_string();
         self.wrote = false;
         self.replied = false;
         self.markdown = Markdown::new();
@@ -832,10 +848,9 @@ impl App {
         let abort = Arc::clone(&self.abort);
         let events = self.events.clone();
         let confirm = self.confirm;
-        let confirm_abort = Arc::clone(&self.abort);
         std::thread::spawn(move || {
             let approve = |command: &str| {
-                if confirm_abort.load(Ordering::SeqCst) {
+                if abort.load(Ordering::SeqCst) {
                     return true;
                 }
                 let (reply, answer) = mpsc::channel();
@@ -849,18 +864,20 @@ impl App {
             let fail = |message: String| {
                 let _ = events.send(AppEvent::Fail(message));
             };
-            let (session, result) = command(session, &text, &emit, abort, approver, &fail);
-            let _ = events.send(AppEvent::TurnDone(Box::new(session), result));
+            let (session, result) =
+                command(session, &text, &emit, Arc::clone(&abort), approver, &fail);
+            let name = text.split(' ').next().unwrap_or("").to_string();
+            let _ = events.send(AppEvent::TurnDone(Box::new(session), result, name));
         });
     }
 
-    fn finish_turn(&mut self, session: Session, result: Result<String, AgentError>) {
+    fn finish_turn(&mut self, session: Session, result: Result<String, AgentError>, name: &str) {
         self.shown = Shown::of(&session);
         *self.dir.lock().unwrap() = session.dir.clone();
         self.end_run();
         self.commit_thought();
         if result.is_ok() {
-            match self.command.as_str() {
+            match name {
                 "/clear" => self.used = 0.0,
                 "/compact" => self.used = estimate(&session.system, &session.messages).round(),
                 _ => {}
@@ -1069,7 +1086,6 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         replied: false,
         retrying: String::new(),
         running: String::new(),
-        command: String::new(),
         confirm: args.iter().any(|arg| arg == "--confirm"),
         asking: None,
         skipped: false,
@@ -1109,8 +1125,10 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
             Ok(event) => event,
             Err(RecvTimeoutError::Timeout) => {
                 tick = Instant::now() + SPINNER_TICK;
-                app.spin_tick += 1;
-                app.draw();
+                if app.asking.is_none() {
+                    app.spin_tick += 1;
+                    app.draw();
+                }
                 continue;
             }
             Err(RecvTimeoutError::Disconnected) => app.exit(1, "error"),
@@ -1137,7 +1155,7 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
                 });
                 app.draw();
             }
-            AppEvent::TurnDone(session, result) => app.finish_turn(*session, result),
+            AppEvent::TurnDone(session, result, name) => app.finish_turn(*session, result, &name),
         }
     }
 }

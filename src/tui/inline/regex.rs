@@ -1,8 +1,8 @@
 use super::characters::{is_punctuation_or_symbol, is_space, is_word};
 
 type Spans = Vec<Option<(usize, usize)>>;
-type Next<'next> = &'next mut dyn FnMut(usize, &mut Spans) -> bool;
 
+#[derive(Clone)]
 enum Item {
     Range(char, char),
     Space,
@@ -25,6 +25,7 @@ impl Item {
     }
 }
 
+#[derive(Clone)]
 struct Class {
     items: Vec<Item>,
     negated: bool,
@@ -60,14 +61,6 @@ enum Node {
 }
 
 impl Node {
-    fn accepts(&self, character: char) -> Option<bool> {
-        match self {
-            Node::Character(expected) => Some(*expected == character),
-            Node::Class(class) => Some(class.matches(character)),
-            _ => None,
-        }
-    }
-
     fn anchored(&self) -> bool {
         match self {
             Node::Start => true,
@@ -101,8 +94,181 @@ impl Match {
     }
 }
 
+enum Single {
+    Character(char),
+    Class(Class),
+}
+
+impl Single {
+    fn accepts(&self, character: char) -> bool {
+        match self {
+            Single::Character(expected) => *expected == character,
+            Single::Class(class) => class.matches(character),
+        }
+    }
+}
+
+enum Inst {
+    One(Single),
+    Many {
+        single: Single,
+        min: usize,
+        max: usize,
+        lazy: bool,
+    },
+    Start,
+    End,
+    WordBoundary,
+    Split(usize, usize),
+    Jump(usize),
+    Save(usize),
+    Mark(usize),
+    Progress(usize),
+    Look {
+        body: Vec<Inst>,
+        ahead: bool,
+        negated: bool,
+    },
+    Backreference(usize),
+    Match,
+}
+
+enum Frame {
+    Branch(usize, usize),
+    Restore(usize, usize),
+    Many {
+        pc: usize,
+        low: usize,
+        high: usize,
+        lazy: bool,
+    },
+}
+
+const NONE: usize = usize::MAX;
+
+struct Compiler {
+    base: usize,
+    marks: usize,
+}
+
+impl Compiler {
+    fn single(node: &Node) -> Option<Single> {
+        match node {
+            Node::Character(character) => Some(Single::Character(*character)),
+            Node::Class(class) => Some(Single::Class(class.clone())),
+            _ => None,
+        }
+    }
+
+    fn body(&mut self, node: &Node, out: &mut Vec<Inst>) {
+        match node {
+            Node::Character(_) | Node::Class(_) => out.push(Inst::One(Self::single(node).unwrap())),
+            Node::Start => out.push(Inst::Start),
+            Node::End => out.push(Inst::End),
+            Node::WordBoundary => out.push(Inst::WordBoundary),
+            Node::Sequence(nodes) => nodes.iter().for_each(|node| self.body(node, out)),
+            Node::Alternation(nodes) => {
+                let mut jumps = Vec::new();
+                for (index, alternative) in nodes.iter().enumerate() {
+                    if index + 1 < nodes.len() {
+                        let split = out.len();
+                        out.push(Inst::Split(split + 1, 0));
+                        self.body(alternative, out);
+                        jumps.push(out.len());
+                        out.push(Inst::Jump(0));
+                        out[split] = Inst::Split(split + 1, out.len());
+                    } else {
+                        self.body(alternative, out);
+                    }
+                }
+                for jump in jumps {
+                    out[jump] = Inst::Jump(out.len());
+                }
+            }
+            Node::Group(inner, index) => {
+                out.push(Inst::Save(2 * index));
+                self.body(inner, out);
+                out.push(Inst::Save(2 * index + 1));
+            }
+            Node::Repeat {
+                node,
+                min,
+                max,
+                lazy,
+            } => self.repeat(node, (*min, *max, *lazy), out),
+            Node::Look {
+                node,
+                ahead,
+                negated,
+            } => {
+                let mut body = Vec::new();
+                self.body(node, &mut body);
+                body.push(Inst::Match);
+                out.push(Inst::Look {
+                    body,
+                    ahead: *ahead,
+                    negated: *negated,
+                });
+            }
+            Node::Backreference(index) => out.push(Inst::Backreference(*index)),
+        }
+    }
+
+    fn repeat(&mut self, node: &Node, bounds: (usize, usize, bool), out: &mut Vec<Inst>) {
+        let (min, max, lazy) = bounds;
+        if let Some(single) = Self::single(node) {
+            out.push(Inst::Many {
+                single,
+                min,
+                max,
+                lazy,
+            });
+            return;
+        }
+        for _ in 0..min {
+            self.body(node, out);
+        }
+        let split = |here: usize, exit: usize| {
+            if lazy {
+                Inst::Split(exit, here + 1)
+            } else {
+                Inst::Split(here + 1, exit)
+            }
+        };
+        if max == usize::MAX {
+            let head = out.len();
+            out.push(Inst::Split(0, 0));
+            let mark = self.mark();
+            out.push(Inst::Mark(mark));
+            self.body(node, out);
+            out.push(Inst::Progress(mark));
+            out.push(Inst::Jump(head));
+            out[head] = split(head, out.len());
+            return;
+        }
+        let mut heads = Vec::new();
+        for _ in min..max {
+            heads.push(out.len());
+            out.push(Inst::Split(0, 0));
+            let mark = self.mark();
+            out.push(Inst::Mark(mark));
+            self.body(node, out);
+            out.push(Inst::Progress(mark));
+        }
+        for head in heads {
+            out[head] = split(head, out.len());
+        }
+    }
+
+    fn mark(&mut self) -> usize {
+        self.marks += 1;
+        self.base + self.marks - 1
+    }
+}
+
 pub struct Regex {
-    root: Node,
+    program: Vec<Inst>,
+    slots: usize,
     groups: usize,
     anchored: bool,
 }
@@ -118,8 +284,14 @@ impl Regex {
         let root = parser.alternation();
         assert!(parser.index == parser.pattern.len(), "unparsed regex tail");
         let anchored = root.anchored();
+        let base = 2 * (parser.groups + 1);
+        let mut compiler = Compiler { base, marks: 0 };
+        let mut program = Vec::new();
+        compiler.body(&root, &mut program);
+        program.push(Inst::Match);
         Regex {
-            root,
+            program,
+            slots: base + compiler.marks,
             groups: parser.groups,
             anchored,
         }
@@ -132,15 +304,16 @@ impl Regex {
             input.len()
         };
         let matcher = Matcher { input };
+        let mut slots = vec![NONE; self.slots];
         for start in from..=last {
-            let mut spans: Spans = vec![None; self.groups + 1];
-            let mut end = None;
-            let found = matcher.run(&self.root, start, &mut spans, &mut |position, _| {
-                end = Some(position);
-                true
-            });
-            if found {
-                spans[0] = Some((start, end?));
+            if let Some(end) = matcher.exec(&self.program, start, &mut slots) {
+                let mut spans: Spans = (0..=self.groups)
+                    .map(|group| match (slots[2 * group], slots[2 * group + 1]) {
+                        (NONE, _) | (_, NONE) => None,
+                        (first, last) => Some((first, last)),
+                    })
+                    .collect();
+                spans[0] = Some((start, end));
                 return Some(Match { spans });
             }
         }
@@ -153,131 +326,154 @@ struct Matcher<'input> {
 }
 
 impl Matcher<'_> {
-    fn run(&self, node: &Node, position: usize, spans: &mut Spans, next: Next) -> bool {
-        match node {
-            Node::Character(expected) => {
-                self.input.get(position) == Some(expected) && next(position + 1, spans)
-            }
-            Node::Class(class) => {
-                self.input
-                    .get(position)
-                    .is_some_and(|&character| class.matches(character))
-                    && next(position + 1, spans)
-            }
-            Node::Start => position == 0 && next(position, spans),
-            Node::End => position == self.input.len() && next(position, spans),
-            Node::WordBoundary => {
-                let before = position > 0 && is_word(self.input[position - 1]);
-                let after = self.input.get(position).is_some_and(|&c| is_word(c));
-                before != after && next(position, spans)
-            }
-            Node::Sequence(nodes) => self.sequence(nodes, position, spans, next),
-            Node::Alternation(nodes) => {
-                for alternative in nodes {
-                    if self.run(alternative, position, spans, next) {
-                        return true;
+    fn exec(&self, program: &[Inst], start: usize, slots: &mut [usize]) -> Option<usize> {
+        let mut stack = Vec::new();
+        let (mut pc, mut position) = (0, start);
+        loop {
+            let mut ok = true;
+            match &program[pc] {
+                Inst::Match => return Some(position),
+                Inst::One(single) => {
+                    if self.input.get(position).is_some_and(|&c| single.accepts(c)) {
+                        pc += 1;
+                        position += 1;
+                    } else {
+                        ok = false;
                     }
                 }
-                false
-            }
-            Node::Group(inner, index) => self.run(inner, position, spans, &mut |end, spans| {
-                let saved = spans[*index];
-                spans[*index] = Some((position, end));
-                if next(end, spans) {
-                    return true;
-                }
-                spans[*index] = saved;
-                false
-            }),
-            Node::Repeat {
-                node,
-                min,
-                max,
-                lazy,
-            } => {
-                if matches!(**node, Node::Character(_) | Node::Class(_)) {
+                Inst::Many {
+                    single,
+                    min,
+                    max,
+                    lazy,
+                } => {
                     let reach = self.input.len().min(position.saturating_add(*max));
                     let available = (position..reach)
-                        .take_while(|&at| node.accepts(self.input[at]) == Some(true))
+                        .take_while(|&at| single.accepts(self.input[at]))
                         .count();
                     if available < *min {
-                        return false;
-                    }
-                    let mut counts: Box<dyn Iterator<Item = usize>> = if *lazy {
-                        Box::new(*min..=available)
+                        ok = false;
                     } else {
-                        Box::new((*min..=available).rev())
+                        stack.push(Frame::Many {
+                            pc: pc + 1,
+                            low: position + min,
+                            high: position + available,
+                            lazy: *lazy,
+                        });
+                        ok = false;
+                    }
+                }
+                Inst::Start => {
+                    ok = position == 0;
+                    pc += 1;
+                }
+                Inst::End => {
+                    ok = position == self.input.len();
+                    pc += 1;
+                }
+                Inst::WordBoundary => {
+                    let before = position > 0 && is_word(self.input[position - 1]);
+                    let after = self.input.get(position).is_some_and(|&c| is_word(c));
+                    ok = before != after;
+                    pc += 1;
+                }
+                Inst::Split(first, second) => {
+                    stack.push(Frame::Branch(*second, position));
+                    pc = *first;
+                }
+                Inst::Jump(target) => pc = *target,
+                Inst::Save(slot) | Inst::Mark(slot) => {
+                    stack.push(Frame::Restore(*slot, slots[*slot]));
+                    slots[*slot] = position;
+                    pc += 1;
+                }
+                Inst::Progress(slot) => {
+                    ok = slots[*slot] != position;
+                    pc += 1;
+                }
+                Inst::Look {
+                    body,
+                    ahead,
+                    negated,
+                } => {
+                    let mut probe = slots.to_vec();
+                    let hit = if *ahead {
+                        self.exec(body, position, &mut probe).is_some()
+                    } else {
+                        position > 0 && self.exec(body, position - 1, &mut probe) == Some(position)
                     };
-                    return counts.any(|count| next(position + count, spans));
+                    if hit == *negated {
+                        ok = false;
+                    } else {
+                        if hit {
+                            for (slot, &value) in probe.iter().enumerate() {
+                                if slots[slot] != value {
+                                    stack.push(Frame::Restore(slot, slots[slot]));
+                                    slots[slot] = value;
+                                }
+                            }
+                        }
+                        pc += 1;
+                    }
                 }
-                self.repeat(node, (*min, *max, *lazy), 0, position, spans, next)
+                Inst::Backreference(group) => {
+                    let (first, last) = (slots[2 * group], slots[2 * group + 1]);
+                    if first == NONE || last == NONE {
+                        pc += 1;
+                    } else {
+                        let length = last - first;
+                        if position + length <= self.input.len()
+                            && self.input[first..last] == self.input[position..position + length]
+                        {
+                            pc += 1;
+                            position += length;
+                        } else {
+                            ok = false;
+                        }
+                    }
+                }
             }
-            Node::Look {
-                node,
-                ahead,
-                negated,
-            } => {
-                let mut probe = spans.clone();
-                let hit = if *ahead {
-                    self.run(node, position, &mut probe, &mut |_, _| true)
-                } else {
-                    (0..=position).rev().any(|start| {
-                        self.run(node, start, &mut probe, &mut |end, _| end == position)
-                    })
-                };
-                if hit == *negated {
-                    return false;
+            while !ok {
+                match stack.pop()? {
+                    Frame::Restore(slot, value) => slots[slot] = value,
+                    Frame::Branch(target, at) => {
+                        pc = target;
+                        position = at;
+                        ok = true;
+                    }
+                    Frame::Many {
+                        pc: target,
+                        low,
+                        high,
+                        lazy,
+                    } => {
+                        pc = target;
+                        ok = true;
+                        if lazy {
+                            position = low;
+                            if low < high {
+                                stack.push(Frame::Many {
+                                    pc: target,
+                                    low: low + 1,
+                                    high,
+                                    lazy,
+                                });
+                            }
+                        } else {
+                            position = high;
+                            if low < high {
+                                stack.push(Frame::Many {
+                                    pc: target,
+                                    low,
+                                    high: high - 1,
+                                    lazy,
+                                });
+                            }
+                        }
+                    }
                 }
-                if hit {
-                    *spans = probe;
-                }
-                next(position, spans)
             }
-            Node::Backreference(index) => match spans[*index] {
-                Some((start, end)) => {
-                    let length = end - start;
-                    position + length <= self.input.len()
-                        && self.input[start..end] == self.input[position..position + length]
-                        && next(position + length, spans)
-                }
-                None => next(position, spans),
-            },
         }
-    }
-
-    fn sequence(&self, nodes: &[Node], position: usize, spans: &mut Spans, next: Next) -> bool {
-        match nodes.split_first() {
-            None => next(position, spans),
-            Some((first, rest)) => self.run(first, position, spans, &mut |end, spans| {
-                self.sequence(rest, end, spans, next)
-            }),
-        }
-    }
-
-    fn repeat(
-        &self,
-        node: &Node,
-        bounds: (usize, usize, bool),
-        count: usize,
-        position: usize,
-        spans: &mut Spans,
-        next: Next,
-    ) -> bool {
-        let (min, max, lazy) = bounds;
-        if lazy && count >= min && next(position, spans) {
-            return true;
-        }
-        if count < max
-            && self.run(node, position, spans, &mut |end, spans| {
-                if end == position && count >= min {
-                    return false;
-                }
-                self.repeat(node, bounds, count + 1, end, spans, next)
-            })
-        {
-            return true;
-        }
-        !lazy && count >= min && next(position, spans)
     }
 }
 

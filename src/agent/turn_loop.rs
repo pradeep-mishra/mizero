@@ -13,14 +13,22 @@ use crate::tools::bash::{BashArgs, BashCtx, BashOutcome, parse_bash_args, run_ba
 use serde_json::{Map, Value, json};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(25);
 const CUT_OFF_NOTE: &str =
     "[harness] Your reply was cut off at the output limit. Continue exactly where it stopped.";
+
+#[derive(Default)]
+pub struct Live {
+    pub last_input: Option<f64>,
+    pub input: f64,
+    pub output: f64,
+    pub cwd: PathBuf,
+}
 
 pub struct Session {
     pub provider: Box<dyn Provider + Send>,
@@ -37,6 +45,18 @@ pub struct Session {
     pub key_var: Option<String>,
     pub last_input_tokens: Option<f64>,
     pub meta: Meta,
+    pub live: Arc<Mutex<Live>>,
+}
+
+impl Session {
+    pub fn publish(&self) {
+        *self.live.lock().unwrap() = Live {
+            last_input: self.last_input_tokens,
+            input: self.meta.input_tokens,
+            output: self.meta.output_tokens,
+            cwd: self.cwd.clone(),
+        };
+    }
 }
 
 #[derive(Debug)]
@@ -210,6 +230,7 @@ fn reload_edits(session: &mut Session, saved: usize, notes: &mut Vec<Message>) -
     };
     session.messages = reloaded.messages;
     session.last_input_tokens = None;
+    session.publish();
     notes.push(Message::User {
         content: reloaded.note,
     });
@@ -329,6 +350,7 @@ fn run_tool(
     };
     let outcome = run_bash(args, &ctx);
     session.cwd = outcome.cwd.clone();
+    session.publish();
     match outcome.fatal {
         Some(message) => Err(AgentError::Io(message)),
         None => Ok((command, outcome)),
@@ -411,6 +433,7 @@ fn shrink(
     };
     session.messages = compacted.messages;
     session.last_input_tokens = None;
+    session.publish();
     save_transcript_and_meta(session, saved)?;
     journal(
         &session.dir,
@@ -505,6 +528,7 @@ fn submit_turns(
                     ),
                 });
                 session.last_input_tokens = None;
+                session.publish();
                 notes.clear();
                 save_transcript_and_meta(session, &mut saved)?;
                 journal(
@@ -524,6 +548,7 @@ fn submit_turns(
         session.meta.turns = session.turn;
         session.meta.input_tokens += answer.input.unwrap_or(0.0);
         session.meta.output_tokens += answer.output;
+        session.publish();
         save_transcript(
             &session.dir.join("transcript.last_good.json"),
             &session.messages,

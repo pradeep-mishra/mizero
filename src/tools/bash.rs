@@ -7,8 +7,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const SIGKILL: i32 = 9;
@@ -136,8 +136,10 @@ fn spawn_error_text(error: &std::io::Error) -> String {
 }
 
 static RUNNING_GROUP: AtomicU32 = AtomicU32::new(0);
+static SPAWN: Mutex<()> = Mutex::new(());
 
 pub fn kill_running_group() {
+    let _guard = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
     let group = RUNNING_GROUP.swap(0, Ordering::SeqCst);
     if group != 0 {
         sys::kill_process_group(group, SIGSTOP);
@@ -146,16 +148,17 @@ pub fn kill_running_group() {
 }
 
 pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
+    let aborted = || BashOutcome {
+        cwd: ctx.cwd.clone(),
+        content: "[killed: aborted]".to_string(),
+        fatal: None,
+        exit: None,
+        seconds: 0.0,
+        killed: true,
+        path: PathBuf::new(),
+    };
     if ctx.abort.load(Ordering::SeqCst) {
-        return BashOutcome {
-            cwd: ctx.cwd.clone(),
-            content: "[killed: aborted]".to_string(),
-            fatal: None,
-            exit: None,
-            seconds: 0.0,
-            killed: true,
-            path: PathBuf::new(),
-        };
+        return aborted();
     }
     let timeout_s = args
         .timeout_s
@@ -216,7 +219,15 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
     }
     sys::spawn_in_new_session(&mut command);
     let started = (ctx.clock)();
+    let guard = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if ctx.abort.load(Ordering::SeqCst) {
+        return aborted();
+    }
     let spawned = command.spawn();
+    if let Ok(child) = &spawned {
+        RUNNING_GROUP.store(child.id(), Ordering::SeqCst);
+    }
+    drop(guard);
     let seconds_since =
         |from: u64| ((ctx.clock)().saturating_sub(from) as f64 / 100.0).round() / 10.0;
     let mut child = match spawned {
@@ -229,7 +240,6 @@ pub fn run_bash(args: BashArgs, ctx: &BashCtx) -> BashOutcome {
             );
         }
     };
-    RUNNING_GROUP.store(child.id(), Ordering::SeqCst);
     let deadline = Instant::now() + Duration::from_secs_f64(timeout_s.clamp(0.0, MAX_TIMEOUT_S));
     let mut killed = false;
     let status = loop {
