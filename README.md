@@ -10,6 +10,15 @@ A micro coding-agent harness for the terminal. The model gets one tool, `bash`, 
 
 Written in Rust (current stable toolchain, built with cargo). Runs on macOS (Linux is untested). Node is only for the test suite (`npm run verify`); the program itself needs no Node.
 
+## Get the code
+
+```sh
+git clone <repo-url> mizero
+cd mizero
+```
+
+Build and Install run from this folder, the one holding `Cargo.toml`.
+
 ## Build
 
 ```sh
@@ -27,6 +36,8 @@ cargo install --path . --root ~/.local
 This copies `mizero` to `~/.local/bin`; put that folder on your PATH, or pick another `--root`. Then check it:
 
 `mizero --version` prints the version.
+
+To remove it: `cargo uninstall mizero --root ~/.local`.
 
 ## Test
 
