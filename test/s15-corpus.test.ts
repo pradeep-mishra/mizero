@@ -85,7 +85,7 @@ async function typed(bin: string, text: string, cols: number) {
   const graphemes = [...segmenter.segment(text)].map((s) => s.segment).filter((g) => ![...g].some((c) => c.codePointAt(0)! < 0x20 || c.codePointAt(0) === 0x7f));
   const h = await createHarness([]);
   try {
-    const steps = [ready, ...graphemes.map((g) => ({ after: 60, send: g })), { after: 300 }, { after: 100, send: "\x03" }, ...exitSteps];
+    const steps = [ready, ...graphemes.map((g) => ({ send: g, echo: 60 })), { after: 300 }, { after: 100, send: "\x03" }, ...exitSteps];
     const r = await drive(h, { bin: "env", args: ["TERM=xterm-256color", bin], cols, rows, timeoutMs: 60000, steps });
     const at = (mark: number) => screen(Buffer.from(r.stdout).subarray(0, mark).toString(), cols, rows);
     const cursors = graphemes.map((_, k) => ({ row: at(r.marks[k + 2]!).cursor.row, col: at(r.marks[k + 2]!).cursor.col }));

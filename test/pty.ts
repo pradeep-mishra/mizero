@@ -2,21 +2,24 @@ import { fileURLToPath } from "node:url";
 import stringWidth from "string-width";
 import type { createHarness } from "./harness";
 
-type Step = { until?: string; after?: number; send?: string; sendHex?: string; cols?: number; rows?: number; hangup?: boolean; termios?: boolean; signal?: number; closeExtra?: boolean };
+type Step = { until?: string; after?: number; send?: string; sendHex?: string; cols?: number; rows?: number; hangup?: boolean; termios?: boolean; signal?: number; closeExtra?: boolean; echo?: number };
 type Spec = { bin: string; args: string[]; cols: number; rows: number; steps: Step[]; timeoutMs: number; extra?: "stdin" | "stdout" | "pipe" };
 type Termios = { opost: boolean; onlcr: boolean; icrnl: boolean; ixon: boolean; isig: boolean; icanon: boolean; echo: boolean; cs8: boolean; vmin: number; vtime: number };
-type Result = { exit: number; chunks: number[][]; marks: number[]; icanon: boolean; echo: boolean; exited: boolean; exitMs: number | null; termios: Termios[] };
+type Result = { exit: number; chunks: number[][]; marks: number[]; markTimes: number[]; icanon: boolean; echo: boolean; exited: boolean; exitMs: number | null; termios: Termios[] };
 
+const driverSlackMs = 30000;
+const loadFactor = 3;
 const driver = fileURLToPath(new URL("./pty_drive.py", import.meta.url));
 
 export async function drive(h: Awaited<ReturnType<typeof createHarness>>, spec: Spec) {
-  const r = await h.run([driver, JSON.stringify(spec)], { bin: "python3", timeoutMs: spec.timeoutMs + 3000 });
+  const timeoutMs = spec.timeoutMs * loadFactor;
+  const r = await h.run([driver, JSON.stringify({ ...spec, timeoutMs, tailMs: spec.timeoutMs })], { bin: "python3", timeoutMs: timeoutMs + driverSlackMs });
   const last = r.stderr.trim().split("\n").pop() ?? "";
   let result: Result;
   try {
     result = JSON.parse(last) as Result;
   } catch {
-    const how = r.timedOut ? `timed out after ${spec.timeoutMs + 3000} ms` : `ended with status ${r.status} and signal ${r.signal}`;
+    const how = r.timedOut ? `timed out after ${timeoutMs + driverSlackMs} ms` : `ended with status ${r.status} and signal ${r.signal}`;
     throw new Error(`pty driver gave no result: it ${how}; last stderr line: ${JSON.stringify(last.slice(-300))}`);
   }
   return { ...r, ...result };

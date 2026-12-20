@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,14 +67,18 @@ describe("the static checks", () => {
 });
 
 describe("the one command with an empty file filter", () => {
-  let result: ReturnType<typeof spawnSync>;
+  let result: { status: number | null };
   let output = "";
 
-  beforeAll(() => {
-    const env = { ...process.env };
+  beforeAll(async () => {
+    const env = { ...process.env, CARGO_BUILD_JOBS: "2", RUST_TEST_THREADS: "4" };
     for (const name of ["MIZERO_IMPL", "MIZERO_BIN", "MIZERO_TS_BIN", "MIZERO_RUST_BIN"]) delete env[name];
-    result = spawnSync("npm", ["run", "verify", "--", "test/no-such-file.test.ts"], { cwd: repo, encoding: "utf8", env, maxBuffer: 1 << 28 });
-    output = `${result.stdout}${result.stderr}`;
+    result = await new Promise((done) => {
+      const child = spawn("npm", ["run", "verify", "--", "test/no-such-file.test.ts"], { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
+      child.stdout.setEncoding("utf8").on("data", (d) => (output += d));
+      child.stderr.setEncoding("utf8").on("data", (d) => (output += d));
+      child.on("close", (status) => done({ status }));
+    });
   }, 1_500_000);
 
   test("it exits non-zero", () => {

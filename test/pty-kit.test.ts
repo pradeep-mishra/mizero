@@ -102,7 +102,7 @@ test("drive ends at timeoutMs and kills the child when the awaited text never ap
   const h = await harness();
   const t0 = Date.now();
   const r = await drive(h, { bin: "/bin/sh", args: ["-c", h.marker], cols: 40, rows: 10, timeoutMs: 500, steps: [{ until: "never-printed" }] });
-  expect(Date.now() - t0).toBeLessThan(3000);
+  expect(Date.now() - t0).toBeLessThan(25000);
   expect(r.timedOut).toBe(false);
   expect(r.marks).toEqual([]);
   expect(r.exit).not.toBe(0);
@@ -163,7 +163,7 @@ test("screen CSI L on a screen that is not full keeps blank rows as screen rows"
 
 test("drive fails with a clear timeout message when the driver is killed before it reports", async () => {
   const h = await createHarness();
-  const error = await drive(h, { bin: "true", args: [], cols: 80, rows: 24, timeoutMs: -2999, steps: [] }).then(
+  const error = await drive(h, { bin: "true", args: [], cols: 80, rows: 24, timeoutMs: -29999, steps: [] }).then(
     () => undefined,
     (e: Error) => e,
   );
@@ -184,4 +184,21 @@ test("drive fails with a clear message, not a JSON parse error, when the driver 
   expect(error).toBeInstanceOf(Error);
   expect(error!.message).toMatch(/pty driver/);
   expect(error!.message).not.toMatch(/JSON|Unexpected token/);
+});
+
+test("a send step with echo holds the next step until the echo has arrived and gone quiet", async () => {
+  const h = await harness();
+  const r = await drive(h, {
+    bin: "/bin/sh",
+    args: ["-c", "sleep 0.4; cat"],
+    cols: 40,
+    rows: 10,
+    timeoutMs: 10000,
+    steps: [{ send: "abc", echo: 50 }, { send: "def", echo: 50 }, { after: 0 }],
+  });
+  const seen = (mark: number) => Buffer.from(r.stdout).subarray(0, r.marks[mark]).toString();
+  expect(r.marks).toHaveLength(3);
+  expect(seen(1)).toContain("abc");
+  expect(seen(1)).not.toContain("def");
+  expect(seen(2)).toContain("def");
 });

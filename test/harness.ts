@@ -122,7 +122,7 @@ export async function createHarness(script: Step[] = []) {
         } catch {}
       spawnSync("pkill", ["-f", marker]);
       await server.close();
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
     if (failure) throw failure;
   };

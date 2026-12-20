@@ -86,7 +86,10 @@ if (!env.MIZERO_TS_BIN) {
     encoding: "utf8",
     env: { ...env, GOLDEN_TS_DIR: goldenDir },
   });
-  if (golden.status === 0) env.MIZERO_TS_BIN = golden.stdout.trim().split("\n").pop();
+  if (golden.status === 0) {
+    env.MIZERO_TS_BIN = golden.stdout.trim().split("\n").pop();
+    env.GOLDEN_TS_DIR = goldenDir;
+  }
   else {
     console.log(golden.status === 2 ? "golden: registry unreachable" : `golden: build-ts.mjs exited ${golden.status}: ${golden.stderr}`);
     failed = true;

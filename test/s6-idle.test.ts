@@ -33,7 +33,7 @@ const keep = (dir: string | undefined, out: string) => {
 const stepsA = [
   { until: "❯ ", send: "hello" },
   { after: 400, send: "\r" },
-  { until: "hello back" },
+  { until: "1.2k/400k" },
   { after: 400, send: "abc" },
   { after: 400, send: "\x03" },
   { after: 400, send: "\x03" },
@@ -77,7 +77,14 @@ const upto = (r: D, m?: number) => {
   const b = Buffer.from(r.stdout);
   return b.subarray(0, m ?? b.length).toString();
 };
-const view = (r: D, i?: number) => screen(upto(r, i === undefined ? undefined : r.marks[i]), 80, 24);
+const frameEnd = "\x1b[?2026l";
+const markEnd = (r: D, i: number) => {
+  if (i !== 2) return r.marks[i];
+  const bytes = Buffer.from(r.stdout);
+  const end = bytes.indexOf(frameEnd, bytes.indexOf("1.2k/400k", r.marks[1]));
+  return end >= 0 ? end + frameEnd.length : r.marks[i];
+};
+const view = (r: D, i?: number) => screen(upto(r, i === undefined ? undefined : markEnd(r, i)), 80, 24);
 const status = (ctx: string, inn: string, out: string) => {
   const sets = [[`${ctx}/400k`, model, `in ${inn} out ${out}`, work], [`${ctx}/400k`, model, `in ${inn} out ${out}`], [`${ctx}/400k`, model], [`${ctx}/400k`]];
   const lines = sets.map((f) => f.join(" · "));

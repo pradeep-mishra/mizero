@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -25,9 +25,20 @@ let treeRoot = "";
 let tsBin = "";
 let builtHere = "";
 
-beforeAll(() => {
+beforeAll(async () => {
   const given = process.env.GOLDEN_TS_DIR;
-  const result = spawnSync("node", [buildScript], { cwd: repo, encoding: "utf8", env: { ...process.env }, timeout: 600_000 });
+  const result = await new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
+    const child = spawn("node", [buildScript], { cwd: repo, env: { ...process.env }, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 600_000);
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      done({ status, stdout, stderr });
+    });
+  });
   if (result.status !== 0) throw new Error(`build-ts.mjs exited ${result.status}: ${result.stderr || result.stdout}`);
   tsBin = result.stdout.trim().split("\n").pop()!;
   treeRoot = dirname(dirname(tsBin));
@@ -231,7 +242,19 @@ describe("compare", () => {
 });
 
 describe("capture", () => {
-  const runCapture = (out: string) => spawnSync("node", [captureRunner, treeRoot, out], { cwd: repo, encoding: "utf8", timeout: 300_000 });
+  const runCapture = (out: string) =>
+    new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
+      const child = spawn("node", [captureRunner, treeRoot, out], { cwd: repo, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+      child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+      const timer = setTimeout(() => child.kill("SIGKILL"), 300_000);
+      child.on("close", (status) => {
+        clearTimeout(timer);
+        done({ status, stdout, stderr });
+      });
+    });
   const outputs: string[] = [];
   const fresh = () => {
     const out = mkdtempSync(join(tmpdir(), "mizero-capture-"));
@@ -240,12 +263,12 @@ describe("capture", () => {
   };
   afterAll(() => outputs.forEach((out) => rmSync(out, { recursive: true, force: true })));
 
-  test("the capture files run inside the extracted tree and rewrite the committed test/golden/*.json byte for byte, twice", () => {
+  test("the capture files run inside the extracted tree and rewrite the committed test/golden/*.json byte for byte, twice", async () => {
     const first = fresh();
     const second = fresh();
-    const a = runCapture(first);
+    const a = await runCapture(first);
     expect(a.status, a.stdout + a.stderr).toBe(0);
-    const b = runCapture(second);
+    const b = await runCapture(second);
     expect(b.status, b.stdout + b.stderr).toBe(0);
     const names = readdirSync(first).sort();
     expect(names).toEqual(GOLDEN_FILES.map((name) => `${name}.json`));

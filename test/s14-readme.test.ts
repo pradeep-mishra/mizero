@@ -45,12 +45,20 @@ const failures: string[] = [];
 
 function runBlock(block: string, label: string, cwd: string) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("MIZERO_")));
-  const r = spawnSync("sh", ["-c", `set -e\n${block}`], { cwd, env, encoding: "utf8", timeout: 570000, maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) failures.push(`${label} failed (${r.status}): ${(r.stderr || "").slice(-600)}`);
-  return r.status === 0;
+  return new Promise<boolean>((done) => {
+    const child = spawn("sh", ["-c", `set -e\n${block}`], { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 570000);
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      if (status !== 0) failures.push(`${label} failed (${status}): ${stderr.slice(-600)}`);
+      done(status === 0);
+    });
+  });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   cargoBefore = listing(cargoBin);
   scratch = mkdtempSync(join(tmpdir(), "mizero-readme-"));
   clone = join(scratch, "clone");
@@ -61,10 +69,10 @@ beforeAll(() => {
   build = sections(readme, "Build");
   install = sections(readme, "Install");
   if (!build.length || !install.length) return;
-  for (const [i, block] of build.entries()) if (!runBlock(block, `Build block ${i + 1}`, clone)) return;
+  for (const [i, block] of build.entries()) if (!(await runBlock(block, `Build block ${i + 1}`, clone))) return;
   for (const [i, block] of install.entries()) {
     const rooted = block.replace(/--root\s+\S+/g, `--root '${installed}'`);
-    if (!runBlock(rooted, `Install block ${i + 1}`, clone)) return;
+    if (!(await runBlock(rooted, `Install block ${i + 1}`, clone))) return;
   }
 }, 590000);
 

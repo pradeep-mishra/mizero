@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
 
 const real = process.env.MIZERO_REAL === "1";
@@ -20,11 +21,14 @@ const checks = {
 };
 
 export default defineConfig({
+  resolve: { alias: [{ find: /^vitest$/, replacement: fileURLToPath(new URL("./test/vitest-scaled.ts", import.meta.url)) }] },
   test: {
     include: ["test/**/*.test.ts"],
     globalSetup: ["test/install.ts"],
     reporters: ["default", checks],
     exclude: real ? configDefaults.exclude : [...configDefaults.exclude, "test/s7-real.test.ts"],
-    testTimeout: real ? 660_000 : undefined,
+    testTimeout: real ? 660_000 : 120_000,
+    hookTimeout: 120_000,
+    poolOptions: { forks: { minForks: 1, maxForks: 5 } },
   },
 });

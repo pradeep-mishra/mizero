@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -261,17 +261,32 @@ function checkComments(root: string): CommentReport {
   return { rust, suite, python };
 }
 
-function checkFmt(root: string): string[] {
-  const r = spawnSync("cargo", ["fmt", "--check", "--manifest-path", join(root, "Cargo.toml")], { encoding: "utf8" });
+function runCargo(args: string[], env: NodeJS.ProcessEnv = process.env, timeoutMs = 540_000) {
+  return new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
+    const child = spawn("cargo", args, { env: { ...env, CARGO_BUILD_JOBS: "2" }, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      done({ status: null, stdout, stderr: stderr + String(e) });
+    });
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      done({ status, stdout, stderr });
+    });
+  });
+}
+
+async function checkFmt(root: string): Promise<string[]> {
+  const r = await runCargo(["fmt", "--check", "--manifest-path", join(root, "Cargo.toml")]);
   return r.status === 0 ? [] : [`cargo fmt --check exits ${r.status}: ${(r.stdout + r.stderr).slice(0, 400)}`];
 }
 
-function checkLint(root: string): string[] {
-  const r = spawnSync("cargo", ["clippy", "--all-targets", "--manifest-path", join(root, "Cargo.toml"), "--", "-D", "warnings"], {
-    encoding: "utf8",
-    env: { ...process.env, CARGO_TARGET_DIR: join(repo, "target", "static-rust-lint") },
-    timeout: 540_000,
-  });
+async function checkLint(root: string): Promise<string[]> {
+  const r = await runCargo(["clippy", "--all-targets", "--manifest-path", join(root, "Cargo.toml"), "--", "-D", "warnings"], { ...process.env, CARGO_TARGET_DIR: join(repo, "target", "static-rust-lint") });
   return r.status === 0 ? [] : [`cargo clippy exits ${r.status}: ${(r.stdout + r.stderr).slice(0, 3000)}`];
 }
 
@@ -322,6 +337,11 @@ const baselineOf = (name: string, check: (root: string) => string[]) => {
   return baseline.get(name)!;
 };
 const fresh = (name: string, check: (root: string) => string[], root: string) => check(root).filter((v) => !baselineOf(name, check).includes(v));
+const freshAsync = async (name: string, check: (root: string) => Promise<string[]>, root: string) => {
+  if (!baseline.has(name)) baseline.set(name, await check(repo));
+  const known = baseline.get(name)!;
+  return (await check(root)).filter((v) => !known.includes(v));
+};
 
 describe("the seven static checks on the tree as built", () => {
   test("deps", () => expect(checkDeps(repo)).toEqual([]));
@@ -332,8 +352,8 @@ describe("the seven static checks on the tree as built", () => {
     console.log(`comment tokens: ${report.rust + report.suite + report.python.length}`);
     expect(report).toEqual({ rust: 0, suite: 0, python: [] });
   });
-  test("fmt", () => expect(checkFmt(repo)).toEqual([]));
-  test("lint", () => expect(checkLint(repo)).toEqual([]), 600_000);
+  test("fmt", async () => expect(await checkFmt(repo)).toEqual([]));
+  test("lint", async () => expect(await checkLint(repo)).toEqual([]), 600_000);
   test("env-names", () => expect(checkEnvNames(repo)).toEqual([]));
 });
 
@@ -520,14 +540,14 @@ describe("comments counts comment tokens by a Rust lexer and the TS scanner", ()
 });
 
 describe("fmt and lint fail on their planted violations", () => {
-  test("fmt: an unformatted file", () => {
+  test("fmt: an unformatted file", async () => {
     const root = planted({}, append("src/main.rs", "\nfn   planted_unformatted ( )  { }\n"));
-    expect(fresh("fmt", checkFmt, root).join("\n")).toContain("cargo fmt --check exits 1");
+    expect((await freshAsync("fmt", checkFmt, root)).join("\n")).toContain("cargo fmt --check exits 1");
   });
 
-  test("lint: a clippy warning", () => {
+  test("lint: a clippy warning", async () => {
     const root = planted({}, append("src/main.rs", "\n#[allow(dead_code)]\nfn planted_lint() -> bool {\n    let v: Vec<u8> = Vec::new();\n    v.len() == 0\n}\n"));
-    expect(fresh("lint", checkLint, root).join("\n")).toContain("len_zero");
+    expect((await freshAsync("lint", checkLint, root)).join("\n")).toContain("len_zero");
   }, 600_000);
 });
 
@@ -574,12 +594,8 @@ function checkToolchain(root: string): string[] {
   return out;
 }
 
-function checkLocked(root: string): string[] {
-  const r = spawnSync("cargo", ["build", "--locked", "--manifest-path", join(root, "Cargo.toml")], {
-    encoding: "utf8",
-    env: { ...process.env, CARGO_TARGET_DIR: join(repo, "target", "static-rust-lint") },
-    timeout: 540_000,
-  });
+async function checkLocked(root: string): Promise<string[]> {
+  const r = await runCargo(["build", "--locked", "--manifest-path", join(root, "Cargo.toml")], { ...process.env, CARGO_TARGET_DIR: join(repo, "target", "static-rust-lint") });
   return r.status === 0 ? [] : [`cargo build --locked exits ${r.status}: ${(r.stdout + r.stderr).slice(0, 600)}`];
 }
 
@@ -634,7 +650,7 @@ function checkGoldenCaptures(root: string): string[] {
 
 describe("the S20 wording beyond the seven checks holds on the tree as built", () => {
   test("toolchain: edition 2024, no banned crate or keyword, cargo tree --depth 1 shows the four crates and no serde", () => expect(checkToolchain(repo)).toEqual([]));
-  test("locked: cargo build --locked passes", () => expect(checkLocked(repo)).toEqual([]), 600_000);
+  test("locked: cargo build --locked passes", async () => expect(await checkLocked(repo)).toEqual([]), 600_000);
   test("unsafe: only src/sys.rs, in named functions including the six, with extern C, cfg layouts, compile_error! and FD_CLOEXEC", () => expect(checkUnsafeHome(repo)).toEqual([]));
   test("no environment variable or flag in product code forces a panic", () => expect(checkNoForcedPanic(repo)).toEqual([]));
   test("every golden file has its committed capture script", () => expect(checkGoldenCaptures(repo)).toEqual([]));
@@ -653,9 +669,9 @@ describe("the S20 wording checks fail on their planted violations", () => {
     const root = planted({}, replaceIn("Cargo.toml", "[dependencies]\n", '[dependencies]\nclap = "=4.0.0"\n'));
     expect(checkToolchain(root).join("\n")).toMatch(/Cargo\.toml: names clap|cargo tree exits/);
   });
-  test("locked: a missing Cargo.lock", () => {
+  test("locked: a missing Cargo.lock", async () => {
     const root = planted({}, (r) => rmSync(join(r, "Cargo.lock")));
-    expect(checkLocked(root).join("\n")).toContain("cargo build --locked exits");
+    expect((await checkLocked(root)).join("\n")).toContain("cargo build --locked exits");
   }, 300_000);
   test("unsafe: an unsafe block outside any function", () => {
     const root = planted({}, append("src/sys.rs", "\nstatic PLANTED: u8 = unsafe { 0 };\n"));

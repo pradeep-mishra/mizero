@@ -48,6 +48,7 @@ snapshots = []
 
 rec = b""
 marks = []
+mark_times = []
 chunks = []
 steps = spec["steps"]
 last = time.time()
@@ -59,8 +60,11 @@ exit_ms = None
 status = None
 
 
+echo_wait = None
+
+
 def pump(timeout):
-    global rec
+    global rec, echo_wait
     if out_fd is None:
         time.sleep(timeout)
         return None
@@ -73,13 +77,18 @@ def pump(timeout):
     if data:
         rec += data
         chunks.append([len(rec), time.time() - start])
+        if echo_wait:
+            echo_wait["got"] = True
+            echo_wait["last"] = time.time()
         sys.stdout.buffer.write(data)
         sys.stdout.flush()
     return data
 
 
 while time.time() < deadline:
-    if len(marks) < len(steps):
+    if echo_wait and echo_wait["got"] and time.time() - echo_wait["last"] >= echo_wait["ms"] / 1000:
+        echo_wait = None
+    if echo_wait is None and len(marks) < len(steps):
         s = steps[len(marks)]
         if "until" in s and seen_at is None and s["until"].encode() in rec[marks[-1] if marks else 0:]:
             seen_at = time.time()
@@ -89,8 +98,11 @@ while time.time() < deadline:
             while pump(0):
                 pass
             marks.append(len(rec))
+            mark_times.append(time.time() - start)
             last = time.time()
             seen_at = None
+            if len(marks) == len(steps):
+                deadline = min(deadline, max(start + spec.get("tailMs", spec["timeoutMs"]) / 1000, last + 5))
             if "cols" in s or "rows" in s:
                 for target in [fd, extra_fd] if extra in ("stdin", "stdout") else [fd]:
                     size(target, s.get("rows", spec["rows"]), s.get("cols", spec["cols"]))
@@ -102,6 +114,8 @@ while time.time() < deadline:
                 os.close(extra_fd)
                 key_fd = fd if key_fd == extra_fd else key_fd
                 out_fd = None if out_fd == extra_fd else out_fd
+            if "echo" in s:
+                echo_wait = {"ms": s["echo"], "got": False, "last": time.time()}
             if "send" in s:
                 os.write(key_fd, s["send"].encode())
             if "sendHex" in s:
@@ -138,7 +152,7 @@ if not exited:
     if not hung_up:
         os.close(fd)
     status = os.waitpid(pid, 0)[1]
-result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False, "termios": snapshots}
+result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "markTimes": mark_times, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False, "termios": snapshots}
 if attr:
     result["icanon"] = bool(attr[3] & termios.ICANON)
     result["echo"] = bool(attr[3] & termios.ECHO)
