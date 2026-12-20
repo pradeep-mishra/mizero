@@ -175,7 +175,7 @@ YOLO by default: the model runs any command as you. Use `--confirm`, or a contai
 
 ## Interactive TUI
 
-The bottom of the screen shows the input box and a status line: model, context used/window, tokens in and out, cwd. Replies stream into normal terminal scrollback, shown as markdown (headings, lists, code, tables), and wrap again when you resize the window. While a command runs, one dim line (the tool line) shows it. Press Ctrl+O when the turn ends to see the commands and their output.
+The bottom of the screen shows the input box and a status line: context used/window, model, tokens in and out, and the cwd (left out when the window is too narrow for it). Replies stream into normal terminal scrollback, shown as markdown (headings, lists, code, tables), and wrap again when you resize the window. While a command runs, one dim line (the tool line) shows it. Press Ctrl+O when the turn ends to see the commands and their output.
 
 Keys:
 
