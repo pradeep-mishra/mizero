@@ -67,7 +67,7 @@ describe("the static checks", () => {
 });
 
 describe("the one command with an empty file filter", () => {
-  let result: { status: number | null };
+  let result: { status: number | null; killed: boolean };
   let output = "";
 
   beforeAll(async () => {
@@ -77,15 +77,21 @@ describe("the one command with an empty file filter", () => {
       const child = spawn("npm", ["run", "verify", "--", "test/no-such-file.test.ts"], { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
       child.stdout.setEncoding("utf8").on("data", (d) => (output += d));
       child.stderr.setEncoding("utf8").on("data", (d) => (output += d));
-      const timer = setTimeout(() => child.kill("SIGKILL"), 1_400_000);
+      let killed = false;
+      const timer = setTimeout(() => {
+        killed = true;
+        child.kill("SIGKILL");
+        done({ status: null, killed });
+      }, 1_400_000);
       child.on("close", (status) => {
         clearTimeout(timer);
-        done({ status });
+        done({ status, killed });
       });
     });
   }, 1_500_000);
 
   test("it exits non-zero", () => {
+    expect(result.killed, "the nested npm run verify was killed by the test's timer after 1400 s").toBe(false);
     expect(result.status).not.toBe(0);
   });
 

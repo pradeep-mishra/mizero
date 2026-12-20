@@ -88,7 +88,7 @@ def pump(timeout):
 
 
 while time.time() < deadline:
-    if echo_wait and echo_wait["got"] and time.time() - echo_wait["last"] >= echo_wait["ms"] / 1000:
+    if echo_wait and (time.time() - echo_wait["since"] >= 3 or (echo_wait["got"] and time.time() - echo_wait["last"] >= echo_wait["ms"] / 1000)):
         echo_wait = None
     if echo_wait is None and len(marks) < len(steps):
         s = steps[len(marks)]
@@ -103,7 +103,8 @@ while time.time() < deadline:
             while pump(0):
                 pass
             marks.append(len(rec))
-            scan_from = seen_end if "until" in s and not s.get("after") else len(rec)
+            plain = not any(k in s for k in ("send", "sendHex", "cols", "rows", "signal", "closeExtra", "echo", "hangup", "termios"))
+            scan_from = seen_end if "until" in s and not s.get("after") and plain else len(rec)
             mark_times.append(time.time() - start)
             last = time.time()
             seen_at = None
@@ -121,7 +122,7 @@ while time.time() < deadline:
                 key_fd = fd if key_fd == extra_fd else key_fd
                 out_fd = None if out_fd == extra_fd else out_fd
             if "echo" in s:
-                echo_wait = {"ms": s["echo"], "got": False, "last": time.time()}
+                echo_wait = {"ms": s["echo"], "got": False, "last": time.time(), "since": time.time()}
             if "send" in s:
                 os.write(key_fd, s["send"].encode())
             if "sendHex" in s:

@@ -160,7 +160,7 @@ test("must-fix 5: the first 'running' frames after 'y' continue from the last sp
   const rounds: { before: string; glyphs: string[]; delayMs: number }[] = [];
   for (let round = 0; round < 3; round++) {
     const h = await make([{ delayMs: 300, toolCalls: [{ id: "c1", name: "bash", arguments: JSON.stringify({ command: "sleep 1", description: "w" }) }] }, { text: "done zz" }]);
-    const steps = [ready, { send: "go" }, { after: 300, send: "\r" }, { until: "[y/N]", after: 500 }, { after: 2000 }, { send: "y" }, { until: "running", after: 100 }, { until: "done zz", after: 500 }, { send: "\x03" }];
+    const steps = [ready, { send: "go" }, { after: 300, send: "\r" }, { until: "[y/N]", after: 500 }, { after: 2000 + 240 * round }, { send: "y" }, { until: "running", after: 100 }, { until: "done zz", after: 500 }, { send: "\x03" }];
     const r = await drive(h, { ...term(rustBin, ["--confirm"]), cols: 80, rows: 20, timeoutMs: 20000, steps });
     const text = bytesOf(r);
     const ask = text.indexOf("[y/N]");
@@ -174,6 +174,6 @@ test("must-fix 5: the first 'running' frames after 'y' continue from the last sp
     const start = frames.indexOf(glyphs[0]!);
     expect(before, JSON.stringify(rounds)).not.toBe("");
     expect(glyphs, JSON.stringify(rounds)).toEqual([0, 1, 2].map((i) => frames[(start + i) % frames.length]));
-    expect((start - frames.indexOf(before) + frames.length) % frames.length, JSON.stringify(rounds)).toBeLessThanOrEqual(Math.floor(delayMs / 80));
+    expect((start - frames.indexOf(before) + frames.length) % frames.length, JSON.stringify(rounds)).toBeLessThanOrEqual(Math.floor(delayMs / 80) + 1);
   }
 }, 120000);

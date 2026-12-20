@@ -7,7 +7,7 @@ import { drive, screen } from "./pty";
 type H = Awaited<ReturnType<typeof createHarness>>;
 type D = Awaited<ReturnType<typeof drive>>;
 type Case = { text: string; graphemes: string[]; typedAt: number };
-type Batch = { h: H; r?: D; cases: Case[]; steps: { until?: string; after?: number; send?: string }[] };
+type Batch = { h: H; r?: D; cases: Case[]; steps: { until?: string; after?: number; send?: string; echo?: number }[] };
 
 const base = join(".ril", "evidence", "S13", process.env.EVIDENCE_VERSION ?? "local", "t1-cursor");
 const cols = 40;
@@ -87,9 +87,9 @@ beforeAll(async () => {
       const text = generate();
       const graphemes = graphemesOf(text);
       cases.push({ text, graphemes, typedAt: steps.length });
-      steps.push({ send: `\x1b[200~${text}\x1b[201~`, after: 150 });
-      for (let i = 0; i < graphemes.length; i++) steps.push({ send: left, after: 35 });
-      for (let i = 0; i < graphemes.length; i++) steps.push({ send: right, after: 35 });
+      steps.push({ send: `\x1b[200~${text}\x1b[201~`, after: 150, echo: 60 });
+      for (let i = 0; i < graphemes.length; i++) steps.push({ send: left, echo: 30 });
+      for (let i = 0; i < graphemes.length; i++) steps.push({ send: right, echo: 30 });
       steps.push({ send: "\x03", after: 100 });
     }
     steps.push({ send: "/exit", after: 200 }, { send: "\r", after: 200 });

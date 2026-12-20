@@ -31,7 +31,7 @@ const start = [{ until: "❯ ", after: 400 }, { send: message }, { after: 300, s
 const flips = Array.from({ length: 20 }, (_, i) => ({ after: 100, cols: i % 2 ? 140 : 60 }));
 const stepsA: Spec[] = [...start, { until: "r03", after: 100 }, { after: 100, cols: 60 }, { after: 400 }, ...flips, { after: 150, cols: 20 }, { after: 150, cols: 300 }, { after: 150, cols: 100, rows: 5 }, { until: "r30", after: 600 }, { after: 300 }];
 const stepsB: Spec[] = [...start, { until: "r03", after: 100 }, { after: 100, cols: 40, rows: 12 }, { until: "r30", after: 600 }, { after: 300 }];
-const stepsF: Spec[] = [...start, { until: "r060" }, { cols: 50 }, { until: "r120", after: 800 }, { after: 300, send: "/exit" }, { after: 300, send: "\r" }];
+const stepsF: Spec[] = [...start, { until: "r060" }, { cols: 50 }, { until: "r120" }, { until: "\x1b[2m100/400k", after: 800 }, { after: 300, send: "/exit" }, { after: 300, send: "\r" }];
 const stepsC: Spec[] = [...start, { until: "r30", after: 600 }, { after: 300 }, { after: 100, rows: 12 }, { after: 600 }];
 
 let A: D;

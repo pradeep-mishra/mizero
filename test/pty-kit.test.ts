@@ -104,6 +104,13 @@ test("an until step after a zero-wait until finds text that arrived in the same 
   expect(r.marks).toHaveLength(3);
 }, 30000);
 
+test("an until step after an until step that sent a key does not match text printed before the key", async () => {
+  const h = await harness();
+  const r = await drive(h, { bin: "/bin/sh", args: ["-c", "printf 'A B '; read x; sleep 1; printf late-B; sleep 30"], cols: 40, rows: 10, timeoutMs: 5000, steps: [{ until: "A", send: "x\n" }, { until: "B" }] });
+  expect(r.marks).toHaveLength(2);
+  expect(Buffer.from(r.stdout).subarray(0, r.marks[1]).toString()).toContain("late-B");
+}, 30000);
+
 test("drive ends at its deadline and kills the child when the awaited text never appears", async () => {
   const h = await harness();
   const r = await drive(h, { bin: "/bin/sh", args: ["-c", h.marker], cols: 40, rows: 10, timeoutMs: 500, steps: [{ until: "never-printed" }] });

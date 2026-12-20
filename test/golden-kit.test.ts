@@ -59,6 +59,7 @@ describe("build-ts.mjs", () => {
     expect(treeRoot.startsWith(repo)).toBe(false);
     expect(readFileSync(join(treeRoot, "package.json"), "utf8")).toBe(git("show", "eb77c45:package.json").stdout);
     expect(readFileSync(join(treeRoot, "src", "cli.ts"), "utf8")).toBe(git("show", "eb77c45:src/cli.ts").stdout);
+    expect(readFileSync(join(treeRoot, "src", "headless.ts"), "utf8")).toBe(git("show", "eb77c45:src/headless.ts").stdout);
     expect(existsSync(join(treeRoot, "dist", "cli.js"))).toBe(true);
     expect(existsSync(join(treeRoot, "node_modules", ".bin", "vitest"))).toBe(true);
   });
@@ -71,9 +72,10 @@ describe("build-ts.mjs", () => {
     expect(built.status, built.stderr).toBe(0);
     const bin = built.stdout.trim().split("\n").pop()!;
     const root = dirname(dirname(bin));
+    expect(before.includes(basename(root)), `${root} existed before the build`).toBe(false);
     try {
-      expect(before.includes(basename(root))).toBe(false);
       expect(readFileSync(join(root, "package.json"), "utf8")).toBe(git("show", "eb77c45:package.json").stdout);
+      expect(readFileSync(join(root, "src", "headless.ts"), "utf8")).toBe(git("show", "eb77c45:src/headless.ts").stdout);
       expect(existsSync(join(root, "dist", "cli.js"))).toBe(true);
       expect(existsSync(join(root, "node_modules", ".bin", "vitest"))).toBe(true);
       const version = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 30_000 });
