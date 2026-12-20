@@ -155,21 +155,25 @@ test("must-fix 4: with --confirm, 'y' and Ctrl+C in one write leave no process, 
   expect(results.filter((x) => x.left || x.exit !== 0 || !x.end), JSON.stringify(results)).toEqual([]);
 }, 240000);
 
-test("must-fix 5: the first 'running' frames after 'y' are the first spinner frames, as in TS", async () => {
-  const rounds: { glyphs: string[]; delayMs: number }[] = [];
+test("must-fix 5: the first 'running' frames after 'y' continue from the last spinner frame drawn before the ask, as in TS", async () => {
+  const frames = [...spinner];
+  const rounds: { before: string; glyphs: string[]; delayMs: number }[] = [];
   for (let round = 0; round < 3; round++) {
-    const h = await make([{ toolCalls: [{ id: "c1", name: "bash", arguments: JSON.stringify({ command: "sleep 1", description: "w" }) }] }, { text: "done zz" }]);
-    const r = await drive(h, { ...term(rustBin, ["--confirm"]), cols: 80, rows: 20, timeoutMs: 20000, steps: [ready, { send: "go" }, { after: 300, send: "\r" }, { until: "[y/N]", after: 500 }, { after: 2000 }, { send: "y" }, { until: "running", after: 100 }, { until: "done zz", after: 500 }, { send: "\x03" }] });
+    const h = await make([{ delayMs: 300, toolCalls: [{ id: "c1", name: "bash", arguments: JSON.stringify({ command: "sleep 1", description: "w" }) }] }, { text: "done zz" }]);
+    const steps = [ready, { send: "go" }, { after: 300, send: "\r" }, { until: "[y/N]", after: 500 }, { after: 2000 }, { send: "y" }, { until: "running", after: 100 }, { until: "done zz", after: 500 }, { send: "\x03" }];
+    const r = await drive(h, { ...term(rustBin, ["--confirm"]), cols: 80, rows: 20, timeoutMs: 20000, steps });
     const text = bytesOf(r);
+    const ask = text.indexOf("[y/N]");
+    const before = [...text.slice(0, ask)].filter((c) => frames.includes(c)).pop() ?? "";
     const found = [...text.matchAll(new RegExp(`([${spinner}]) running`, "gu"))].slice(0, 3);
     const offset = Buffer.byteLength(text.slice(0, found[0]!.index));
     const arrived = r.chunks.find((chunk) => chunk[0]! > offset)![1]!;
-    rounds.push({ glyphs: found.map((m) => m[1]!), delayMs: (arrived - r.markTimes[5]!) * 1000 });
+    rounds.push({ before, glyphs: found.map((m) => m[1]!), delayMs: (arrived - r.markTimes[steps.findIndex((step) => step.send === "y")]!) * 1000 });
   }
-  const frames = [...spinner];
-  for (const { glyphs, delayMs } of rounds) {
+  for (const { before, glyphs, delayMs } of rounds) {
     const start = frames.indexOf(glyphs[0]!);
+    expect(before, JSON.stringify(rounds)).not.toBe("");
     expect(glyphs, JSON.stringify(rounds)).toEqual([0, 1, 2].map((i) => frames[(start + i) % frames.length]));
-    expect(start, JSON.stringify(rounds)).toBeLessThanOrEqual(Math.floor(delayMs / 80));
+    expect((start - frames.indexOf(before) + frames.length) % frames.length, JSON.stringify(rounds)).toBeLessThanOrEqual(Math.floor(delayMs / 80));
   }
 }, 120000);

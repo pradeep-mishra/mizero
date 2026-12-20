@@ -10,7 +10,11 @@ test("inherited MIZERO_REAL does not enable the real suite", async () => {
     let text = "";
     child.stdout.setEncoding("utf8").on("data", (d) => (text += d));
     child.stderr.setEncoding("utf8").on("data", (d) => (text += d));
-    child.on("close", () => done(text));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 110_000);
+    child.on("close", () => {
+      clearTimeout(timer);
+      done(text);
+    });
   });
   expect(out).not.toContain("real config present");
   expect(out).not.toContain("real task");

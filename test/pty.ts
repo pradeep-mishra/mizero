@@ -5,7 +5,7 @@ import type { createHarness } from "./harness";
 type Step = { until?: string; after?: number; send?: string; sendHex?: string; cols?: number; rows?: number; hangup?: boolean; termios?: boolean; signal?: number; closeExtra?: boolean; echo?: number };
 type Spec = { bin: string; args: string[]; cols: number; rows: number; steps: Step[]; timeoutMs: number; extra?: "stdin" | "stdout" | "pipe" };
 type Termios = { opost: boolean; onlcr: boolean; icrnl: boolean; ixon: boolean; isig: boolean; icanon: boolean; echo: boolean; cs8: boolean; vmin: number; vtime: number };
-type Result = { exit: number; chunks: number[][]; marks: number[]; markTimes: number[]; icanon: boolean; echo: boolean; exited: boolean; exitMs: number | null; termios: Termios[] };
+type Result = { exit: number; chunks: number[][]; marks: number[]; markTimes: number[]; icanon: boolean; echo: boolean; exited: boolean; exitMs: number | null; elapsedMs: number; termios: Termios[] };
 
 const driverSlackMs = 30000;
 const loadFactor = 3;

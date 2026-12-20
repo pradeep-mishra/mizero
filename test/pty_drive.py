@@ -61,6 +61,8 @@ status = None
 
 
 echo_wait = None
+scan_from = 0
+seen_end = 0
 
 
 def pump(timeout):
@@ -90,14 +92,18 @@ while time.time() < deadline:
         echo_wait = None
     if echo_wait is None and len(marks) < len(steps):
         s = steps[len(marks)]
-        if "until" in s and seen_at is None and s["until"].encode() in rec[marks[-1] if marks else 0:]:
-            seen_at = time.time()
+        if "until" in s and seen_at is None:
+            found = rec.find(s["until"].encode(), scan_from)
+            if found >= 0:
+                seen_at = time.time()
+                seen_end = found + len(s["until"].encode())
         ready = "until" not in s or seen_at is not None
         since = seen_at if "until" in s else last
         if ready and time.time() - since >= s.get("after", 0) / 1000:
             while pump(0):
                 pass
             marks.append(len(rec))
+            scan_from = seen_end if "until" in s and not s.get("after") else len(rec)
             mark_times.append(time.time() - start)
             last = time.time()
             seen_at = None
@@ -152,7 +158,7 @@ if not exited:
     if not hung_up:
         os.close(fd)
     status = os.waitpid(pid, 0)[1]
-result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "markTimes": mark_times, "exited": exited, "exitMs": exit_ms, "icanon": False, "echo": False, "termios": snapshots}
+result = {"chunks": chunks, "exit": os.waitstatus_to_exitcode(status), "marks": marks, "markTimes": mark_times, "exited": exited, "exitMs": exit_ms, "elapsedMs": round((time.time() - start) * 1000), "icanon": False, "echo": False, "termios": snapshots}
 if attr:
     result["icanon"] = bool(attr[3] & termios.ICANON)
     result["echo"] = bool(attr[3] & termios.ECHO)

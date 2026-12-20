@@ -77,7 +77,11 @@ describe("the one command with an empty file filter", () => {
       const child = spawn("npm", ["run", "verify", "--", "test/no-such-file.test.ts"], { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
       child.stdout.setEncoding("utf8").on("data", (d) => (output += d));
       child.stderr.setEncoding("utf8").on("data", (d) => (output += d));
-      child.on("close", (status) => done({ status }));
+      const timer = setTimeout(() => child.kill("SIGKILL"), 1_400_000);
+      child.on("close", (status) => {
+        clearTimeout(timer);
+        done({ status });
+      });
     });
   }, 1_500_000);
 

@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createHarness } from "./harness";
@@ -25,20 +25,23 @@ let treeRoot = "";
 let tsBin = "";
 let builtHere = "";
 
-beforeAll(async () => {
-  const given = process.env.GOLDEN_TS_DIR;
-  const result = await new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
-    const child = spawn("node", [buildScript], { cwd: repo, env: { ...process.env }, stdio: ["ignore", "pipe", "pipe"] });
+const runNode = (args: string[], env: NodeJS.ProcessEnv, timeoutMs: number) =>
+  new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
+    const child = spawn("node", args, { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
     child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 600_000);
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
     child.on("close", (status) => {
       clearTimeout(timer);
       done({ status, stdout, stderr });
     });
   });
+
+beforeAll(async () => {
+  const given = process.env.GOLDEN_TS_DIR;
+  const result = await runNode([buildScript], { ...process.env }, 600_000);
   if (result.status !== 0) throw new Error(`build-ts.mjs exited ${result.status}: ${result.stderr || result.stdout}`);
   tsBin = result.stdout.trim().split("\n").pop()!;
   treeRoot = dirname(dirname(tsBin));
@@ -59,6 +62,26 @@ describe("build-ts.mjs", () => {
     expect(existsSync(join(treeRoot, "dist", "cli.js"))).toBe(true);
     expect(existsSync(join(treeRoot, "node_modules", ".bin", "vitest"))).toBe(true);
   });
+
+  test("a fresh build with no GOLDEN_TS_DIR extracts the eb77c45 archive, installs, builds and runs --version", async () => {
+    const env = { ...process.env };
+    delete env.GOLDEN_TS_DIR;
+    const before = readdirSync(tmpdir()).filter((name) => name.startsWith("mizero-golden-"));
+    const built = await runNode([buildScript], env, 600_000);
+    expect(built.status, built.stderr).toBe(0);
+    const bin = built.stdout.trim().split("\n").pop()!;
+    const root = dirname(dirname(bin));
+    try {
+      expect(before.includes(basename(root))).toBe(false);
+      expect(readFileSync(join(root, "package.json"), "utf8")).toBe(git("show", "eb77c45:package.json").stdout);
+      expect(existsSync(join(root, "dist", "cli.js"))).toBe(true);
+      expect(existsSync(join(root, "node_modules", ".bin", "vitest"))).toBe(true);
+      const version = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 30_000 });
+      expect(version.stdout.trim()).toBe("0.1.0");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 660_000);
 
   test("reuses a ready tree named by GOLDEN_TS_DIR without touching the network", () => {
     const again = spawnSync("node", [buildScript], {

@@ -98,11 +98,17 @@ test("drive counts a step's after from when its until text first appears, so a s
   expect(r.stdout.slice(0, r.marks[0])).toContain("READY-DONE");
 }, 15000);
 
-test("drive ends at timeoutMs and kills the child when the awaited text never appears", async () => {
+test("an until step after a zero-wait until finds text that arrived in the same read", async () => {
   const h = await harness();
-  const t0 = Date.now();
+  const r = await drive(h, { bin: "/bin/sh", args: ["-c", "printf 'one two three'; sleep 30"], cols: 40, rows: 10, timeoutMs: 3000, steps: [{ until: "one" }, { until: "two" }, { until: "three", after: 100 }] });
+  expect(r.marks).toHaveLength(3);
+}, 30000);
+
+test("drive ends at its deadline and kills the child when the awaited text never appears", async () => {
+  const h = await harness();
   const r = await drive(h, { bin: "/bin/sh", args: ["-c", h.marker], cols: 40, rows: 10, timeoutMs: 500, steps: [{ until: "never-printed" }] });
-  expect(Date.now() - t0).toBeLessThan(25000);
+  expect(r.elapsedMs).toBeGreaterThanOrEqual(1400);
+  expect(r.elapsedMs).toBeLessThan(4000);
   expect(r.timedOut).toBe(false);
   expect(r.marks).toEqual([]);
   expect(r.exit).not.toBe(0);
