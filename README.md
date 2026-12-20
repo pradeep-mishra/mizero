@@ -13,7 +13,7 @@ Written in Rust (current stable toolchain, built with cargo). Runs on macOS (Lin
 ## Get the code
 
 ```sh
-git clone <repo-url> mizero
+git clone https://github.com/pradeep-mishra/mizero.git mizero
 cd mizero
 ```
 
@@ -33,7 +33,7 @@ The binary is `target/release/mizero`. Building needs a C compiler (the TLS libr
 cargo install --path . --root ~/.local
 ```
 
-This copies `mizero` to `~/.local/bin`; put that folder on your PATH, or pick another `--root`. Then check it:
+This copies `mizero` to `~/.local/bin`; put that folder on your PATH, or pick another `--root`. To put it on your PATH for this shell: `export PATH="$HOME/.local/bin:$PATH"`. Then check it:
 
 `mizero --version` prints the version.
 
