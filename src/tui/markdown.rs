@@ -361,7 +361,7 @@ fn render(source: &str, state: &State, width: usize) -> (Vec<String>, State) {
             shown.extend(parts[1..].iter().cloned());
             shown
         };
-        body(&gutter, &gutter, parts);
+        body(&gutter, &gutter, settle(&parts));
     } else if trim(&line).is_empty() {
         next.gap = state.started;
         next.orphans = Vec::new();

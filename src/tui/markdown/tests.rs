@@ -822,7 +822,12 @@ fn check_language(info: &str, source: &[&str], content: Vec<String>) {
         let shown: String = plains(&rows)
             .iter()
             .filter(|row| is_gutter_row(row))
-            .map(|row| row.split_once("\u{2502} ").unwrap().1.replace(' ', ""))
+            .map(|row| {
+                row.split_once(&format!("{} ", look::TABLE_BAR))
+                    .unwrap()
+                    .1
+                    .replace(' ', "")
+            })
             .collect();
         assert_eq!(
             shown,
