@@ -24,3 +24,32 @@ export function normalise(text: string, context: NormaliseContext = {}): string 
   for (const pid of context.pids ?? []) out = out.replace(new RegExp(`(?<=\\.)${pid}(?=\\.tmp(?!\\w))`, "g"), "<pid>");
   return out;
 }
+
+const CODE_COLOUR = /\x1b\[(?:31|32|33|35|36|90|38;5;63|38;5;111|39)m/g;
+const ANY_CSI = /\x1b\[[?>\d;]*[A-Za-z]/g;
+
+const shownControls = (line: string) => line.replace(/[\x00-\x1f\x7f]/g, (c) => `^${String.fromCharCode(c.charCodeAt(0) ^ 64)}`);
+
+function fencedLines(source: string): string[] {
+  let inside = false;
+  const lines: string[] = [];
+  for (const line of source.split("\n")) {
+    if (line.trimStart().startsWith("```")) inside = !inside;
+    else if (inside && line.trim()) lines.push(shownControls(line));
+  }
+  return lines;
+}
+
+export function removeCodeColour(rows: string[], source: string): string[] {
+  const fenced = fencedLines(source);
+  return rows.map((row) => {
+    const content = row.replace(ANY_CSI, "").replace(/^[ │]+/u, "").trimEnd();
+    return content && fenced.some((line) => line.includes(content)) ? row.replace(CODE_COLOUR, "") : row;
+  });
+}
+
+export function removeCodeColourText(text: string, source: string): string {
+  const parts = text.split(/(\r|\n)/);
+  const cleaned = removeCodeColour(parts.filter((_, i) => i % 2 === 0), source);
+  return parts.map((part, i) => (i % 2 ? part : cleaned[i / 2]!)).join("");
+}

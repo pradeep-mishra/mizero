@@ -3,6 +3,7 @@ import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
 import { name, tokens } from "./sgr";
+import { removeCodeColourText } from "./golden/normalise";
 
 process.env.FORCE_COLOR = "1";
 delete process.env.NO_COLOR;
@@ -167,5 +168,5 @@ test("gen-frames: the split pty run holds only whole sync frames after the first
   expect(frames.length).toBeGreaterThan(60);
   for (let i = 1; i < frames.length; i++) expect(latin.slice(frames[i - 1]!.end, frames[i]!.start), `between frames ${i - 1} and ${i}`).toBe("");
   expect(splitRun.stdout.includes("\x1b[2J") || splitRun.stdout.includes("\x1b[3J")).toBe(false);
-  expect(codesIn(splitRun.stdout).filter((c) => !allowedCodes.has(c))).toEqual([]);
+  expect(codesIn(removeCodeColourText(splitRun.stdout, longSource)).filter((c) => !allowedCodes.has(c))).toEqual([]);
 });

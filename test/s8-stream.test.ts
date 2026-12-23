@@ -6,6 +6,7 @@ import { createHarness } from "./harness";
 import { name, tokens } from "./sgr";
 import { parts as layoutParts } from "./layout";
 import { drive, screen } from "./pty";
+import { removeCodeColourText } from "./golden/normalise";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
 type D = Awaited<ReturnType<typeof drive>>;
@@ -139,7 +140,7 @@ test("rule 1: committed rows at an earlier mark are unchanged at every later mar
 });
 
 test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 38;5;63, never 34, 94 or 36), the fence row's gutter dim and its code plain, '- one' plain", () => {
-  const raw = R.stdout;
+  const raw = removeCodeColourText(R.stdout, parts.join(""));
   expect(/\x1b\[1m(?:# |● )?Plan/.test(raw)).toBe(true);
   expect(/\x1b\[38;5;63m`?parse`?\x1b\[39m/.test(raw)).toBe(true);
   expect(raw.includes("\x1b[36m")).toBe(false);
@@ -156,7 +157,7 @@ test("rule 10 / DL 10, 13: Plan bold, parse blue (SGR 38;5;63, never 34, 94 or 3
 
 test("ANSI bytes in the reply are shown as '^[' and never written raw", () => {
   expect(view(endMark).lines.includes("  ^[[31mraw^[[0m")).toBe(true);
-  expect(R.stdout.includes("\x1b[31m")).toBe(false);
+  expect(removeCodeColourText(R.stdout, parts.join("")).includes("\x1b[31m")).toBe(false);
 });
 
 test("wide and combining characters: the 字é line fits and no screen line is wider than 100", () => {

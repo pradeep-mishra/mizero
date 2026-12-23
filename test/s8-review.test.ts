@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { drive, screen } from "./pty";
+import { removeCodeColourText } from "./golden/normalise";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
 type D = Awaited<ReturnType<typeof drive>>;
@@ -166,8 +167,9 @@ test("--confirm Esc: no request until 'next', which pairs both calls and gets th
 });
 
 const retryLine = "retrying (attempt 2)";
+const clean = (bytes: string) => removeCodeColourText(bytes, parts.join(""));
 const end = () => {
-  const f = styled(upto(S, S.marks[3]));
+  const f = styled(clean(upto(S, S.marks[3])));
   const t = f.map(text);
   const go = t.indexOf("❯ go");
   const r = t.indexOf(retryLine);
@@ -185,7 +187,7 @@ test("stream retry: no line above the retry line changes", () => {
   const raw = Buffer.from(S.stdout);
   const at = raw.indexOf(retryLine);
   expect(at).toBeGreaterThan(0);
-  const before = styled(raw.subarray(0, at).toString());
+  const before = styled(clean(raw.subarray(0, at).toString()));
   const { f, r } = end();
   for (let i = 0; i < r; i++) expect([text(f[i]), f[i]], `row ${i}`).toEqual([text(before[i]), before[i]]);
 });

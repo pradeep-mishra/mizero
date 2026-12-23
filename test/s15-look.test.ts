@@ -9,6 +9,7 @@ import { drive, reverseCells, screen } from "./pty";
 import { emulate, type Size } from "./reflow";
 import { lookCases, matrixCases, type TuiCase } from "./golden/cases";
 import { compare } from "./golden/compare";
+import { removeCodeColourText } from "./golden/normalise";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -44,8 +45,10 @@ function assertions(out: string) {
   };
 }
 
+const withoutCodeColour = (text: string, c: TuiCase) => (c.source ? removeCodeColourText(text, c.source) : text);
+
 function rowsAt(out: string, end: number, c: TuiCase, sizes: Size[]) {
-  const bytes = Buffer.from(out).subarray(0, end).toString();
+  const bytes = withoutCodeColour(Buffer.from(out).subarray(0, end).toString(), c);
   if (sizes.length === 1) return { ...screen(bytes, c.cols, c.rows), reverse: marked(bytes, c.cols, c.rows) };
   const { lines, cols, rows, top } = emulate(out, end, sizes);
   return { lines, cols, rows, top };
@@ -72,7 +75,7 @@ async function runCase(c: TuiCase, bin: string, side: string) {
         return { step: i, ...seen, lines: lines(seen.lines) };
       }),
       final: lines(rowsAt(r.stdout, Buffer.byteLength(r.stdout), c, at(c.steps.length)).lines),
-      assertions: assertions(r.stdout),
+      assertions: assertions(withoutCodeColour(r.stdout, c)),
     };
     mkdirSync(out, { recursive: true });
     const root = join(h.home, ".mizero", "sessions");

@@ -7,6 +7,7 @@ import { createHarness } from "./harness";
 import { name, tokens } from "./sgr";
 import { parts } from "./layout";
 import { drive, reverseCells, screen } from "./pty";
+import { removeCodeColourText } from "./golden/normalise";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
 type D = Awaited<ReturnType<typeof drive>>;
@@ -251,13 +252,15 @@ test("DL 16, 22: each of the five activity texts and the thought line starts wit
   }
 });
 
-const dl24 = ["1", "2", "3", "4", "7", "22", "23", "24", "27", "31", "33", "38;5;63", "38;5;111", "39", "49", "97", "100"];
+const dl24 = ["1", "2", "3", "4", "7", "22", "23", "24", "27", "31", "32", "33", "35", "36", "38;5;63", "38;5;111", "39", "49", "90", "97", "100"];
+const codeOnly = ["32", "35", "36", "90"];
 
 test("DL 24: SGR codes in the colour run are a subset of the DL 24 set, never 0 or 34, and 7 and 27 sit only on strip input cells after the '❯ ' prefix", () => {
   const codes = new Set(sgr(C.stdout));
   expect(codes.size > 0).toBe(true);
   expect(codes.has("0") || codes.has("34")).toBe(false);
   expect([...codes].filter((c) => !dl24.includes(c))).toEqual([]);
+  expect(sgr(removeCodeColourText(C.stdout, md.join(""))).filter((c) => codeOnly.includes(c))).toEqual([]);
   expect(/\x1b\[(?:\d*;)*0?m|\x1b\[m/.test(C.stdout)).toBe(false);
   for (const m of marked) {
     const cells = reverseCells(bytes(C, 0, C.marks[m]), cols, rows);

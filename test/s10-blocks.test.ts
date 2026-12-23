@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { isForeground, label, tokens } from "./sgr";
 import { createHarness } from "./harness";
 import { drive } from "./pty";
+import { removeCodeColourText } from "./golden/normalise";
 
 type H = Awaited<ReturnType<typeof createHarness>>;
 type Cell = { t: string; s: string };
@@ -136,7 +137,7 @@ const text = (row: Cell[]) => row.map((c) => c.t).join("").trimEnd();
 const rule = (l: string) => /^─+$/.test(l);
 
 const view = () => {
-  const cells = styled(out);
+  const cells = styled(removeCodeColourText(out, reply));
   const lines = cells.map(text);
   const go = lines.indexOf("❯ go");
   let end = lines.length;

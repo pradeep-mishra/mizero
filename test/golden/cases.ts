@@ -140,7 +140,7 @@ export const fileCases: FileCase[] = [
 
 export type TuiStep = { until?: string; after?: number; send?: string; cols?: number; rows?: number; quiet?: boolean };
 
-export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; env?: string[]; before?: string[]; server?: Step[]; noKey?: boolean };
+export type TuiCase = { name: string; cols: number; rows: number; steps: TuiStep[]; args?: string[]; env?: string[]; before?: string[]; server?: Step[]; noKey?: boolean; source?: string };
 
 const key = { left: "\x1b[D", right: "\x1b[C", up: "\x1b[A", down: "\x1b[B", backspace: "\x7f", delete: "\x1b[3~", shiftLeft: "\x1b[1;2D", shiftRight: "\x1b[1;2C", shiftUp: "\x1b[1;2A", shiftDown: "\x1b[1;2B", altEnter: "\x1b\r", ctrlC: "\x03" };
 const ready: TuiStep = { until: "❯ ", after: 400 };
@@ -275,7 +275,7 @@ const corpusWide = [
   END,
 ].join("\n");
 
-const corpus = (name: string, text: string, cols: number, rows: number): TuiCase => ({ name, cols, rows, server: [streamed(text, spread(text))], steps: once(text) });
+const corpus = (name: string, text: string, cols: number, rows: number): TuiCase => ({ name, cols, rows, server: [streamed(text, spread(text))], steps: once(text), source: text });
 
 const lookSteps: Step = {
   toolCalls: [bashCall("c1", "echo hi"), bashCall("c2", "false"), bashCall("c3", "cat /dev/null"), bashCall("c4", "grep zzz /dev/null"), bashCall("c5", "echo oops 1>&2; exit 3")],

@@ -266,6 +266,51 @@ describe("compare", () => {
   });
 });
 
+describe("removeCodeColour", () => {
+  const E = "\x1b[";
+  const source = ["Intro", "```rs", "let n = 1; // note", "```", "after"].join("\n");
+  const strip = async (rows: string[], from = source) => (await loadModule("normalise")).removeCodeColour(rows, from) as string[];
+
+  test("the eight openers and their 39 go from a row that holds fenced text", async () => {
+    const rows = [
+      `  ${E}2m\u2502 ${E}22m${E}35mlet${E}39m n = ${E}33m1${E}39m; ${E}90m// note${E}39m`,
+      `  ${E}2m\u2502 ${E}22m${E}31mlet${E}39m ${E}32mn${E}39m ${E}36m=${E}39m ${E}38;5;63m1${E}39m${E}38;5;111m;${E}39m`,
+    ];
+    expect(await strip(rows)).toEqual([`  ${E}2m\u2502 ${E}22mlet n = 1; // note`, `  ${E}2m\u2502 ${E}22mlet n = 1;`]);
+  });
+
+  test("a row outside the fence keeps every code, even when it shares the gutter prefix", async () => {
+    const rows = [`${E}32mIntro${E}39m`, `  ${E}2m\u2502 ${E}22m${E}32mother output${E}39m`, `${E}35mafter${E}39m`];
+    expect(await strip(rows)).toEqual(rows);
+  });
+
+  test("the gutter, SGR 34, SGR 0 and other colours stay on a fenced row", async () => {
+    const row = `  ${E}2m\u2502 ${E}22m${E}34mlet${E}39m ${E}0mn${E}38;5;62m = 1${E}94m`;
+    expect(await strip([row])).toEqual([row.replace(`${E}39m`, "")]);
+  });
+
+  test("a wrapped fragment of a fenced line counts and an unrelated row does not", async () => {
+    const rows = [`  \u2502 ${E}33m1${E}39m; // note`, `  \u2502 ${E}33m1${E}39m; // other`];
+    expect(await strip(rows)).toEqual(["  \u2502 1; // note", rows[1]]);
+  });
+
+  test("a fenced line with an ESC byte is known by its shown form", async () => {
+    const raw = ["```", "a\x1b[31mb", "```"].join("\n");
+    expect(await strip([`  \u2502 a^[[${E}33m31m${E}39mb`], raw)).toEqual(["  \u2502 a^[[31mb"]);
+  });
+
+  test("a redraw stream with carriage returns and cursor moves is cleaned row by row", async () => {
+    const stream = `${E}2K  para ${E}32mword${E}39m${E}1B\r${E}2K  ${E}2m\u2502 ${E}22m${E}35mlet${E}39m n = 1;${E}1B\r${E}2K  ${E}2m\u2502 ${E}22m${E}34mlet${E}39m`;
+    const cleaned = (await loadModule("normalise")).removeCodeColourText(stream, source) as string;
+    expect(cleaned).toBe(`${E}2K  para ${E}32mword${E}39m${E}1B\r${E}2K  ${E}2m\u2502 ${E}22mlet n = 1;${E}1B\r${E}2K  ${E}2m\u2502 ${E}22m${E}34mlet`);
+  });
+
+  test("no fence in the source removes nothing", async () => {
+    const rows = [`${E}35mlet${E}39m n = 1`];
+    expect(await strip(rows, "let n = 1")).toEqual(rows);
+  });
+});
+
 describe("capture", () => {
   const runCapture = (out: string) =>
     new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
