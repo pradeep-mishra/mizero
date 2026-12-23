@@ -145,6 +145,11 @@ fn accent_goldens() {
                 );
             }
         }
+        assert_eq!(
+            paint(Role::Call, "x"),
+            text(&accent["code"][0]["out"]),
+            "call at luminance {luminance}"
+        );
     }
 }
 
@@ -282,4 +287,71 @@ fn a_terminal_with_a_normal_term_gets_colour_and_a_pipe_does_not() {
 #[test]
 fn near_miss_flags_change_nothing() {
     check_colour(|case| argument(case, "--colour") || argument(case, "--no-color=1"));
+}
+
+#[test]
+fn paint_gives_every_role_its_values_table_code_closed_by_39() {
+    set_color(true);
+    set_background(1.0);
+    let esc = char::from(27u8);
+    let table = [
+        (Role::Comment, "90"),
+        (Role::Str, "32"),
+        (Role::Number, "33"),
+        (Role::Keyword, "35"),
+        (Role::Call, "38;5;63"),
+        (Role::Type, "36"),
+        (Role::Added, "32"),
+        (Role::Removed, "31"),
+        (Role::Hunk, "36"),
+    ];
+    for (role, code) in table {
+        let painted = paint(role, "a b");
+        assert_eq!(painted, format!("{esc}[{code}ma b{esc}[39m"), "{code}");
+        assert!(!painted.contains(&format!("{esc}[0m")), "{code}");
+        assert!(!painted.contains(&format!("{esc}[34m")), "{code}");
+    }
+}
+
+#[test]
+fn paint_keeps_wide_characters_inside_the_span() {
+    set_color(true);
+    set_background(1.0);
+    let esc = char::from(27u8);
+    assert_eq!(
+        paint(Role::Str, "\u{5b57}\u{1f600}"),
+        format!("{esc}[32m\u{5b57}\u{1f600}{esc}[39m")
+    );
+}
+
+#[test]
+fn paint_returns_the_text_unchanged_with_colour_off() {
+    if std::env::var_os("MIZERO_PAINT_CHILD").is_some() {
+        for role in [
+            Role::Comment,
+            Role::Str,
+            Role::Number,
+            Role::Keyword,
+            Role::Call,
+            Role::Type,
+            Role::Added,
+            Role::Removed,
+            Role::Hunk,
+        ] {
+            assert_eq!(paint(role, "a b"), "a b");
+        }
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tui::look::tests::paint_returns_the_text_unchanged_with_colour_off",
+            "--test-threads=1",
+        ])
+        .env("MIZERO_PAINT_CHILD", "1")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("1 passed"), "{text}");
 }

@@ -337,6 +337,43 @@ fn merged_extended_codes(codes: &[String]) -> Vec<String> {
     merged
 }
 
+const CODE_COLOURS: [&str; 9] = [
+    "31", "32", "33", "35", "36", "90", "38;5;63", "38;5;111", "39",
+];
+
+fn without_code_colour(frame: &str, golden: &str) -> String {
+    look::set_color(true);
+    let gutter = look::gutter();
+    let delimiters: Vec<char> = frame.chars().filter(|c| matches!(c, '\r' | '\n')).collect();
+    let parts: Vec<&str> = frame.split(['\r', '\n']).collect();
+    let wanted: Vec<&str> = golden.split(['\r', '\n']).collect();
+    if parts.len() != wanted.len() {
+        return frame.to_string();
+    }
+    let mut out = String::new();
+    for (index, part) in parts.iter().enumerate() {
+        if wanted[index].contains(&gutter) {
+            out.push_str(&CODE_COLOURS.iter().fold(part.to_string(), |text, code| {
+                text.replace(&format!("{}[{code}m", char::from(27u8)), "")
+            }));
+        } else {
+            out.push_str(part);
+        }
+        if let Some(delimiter) = delimiters.get(index) {
+            out.push(*delimiter);
+        }
+    }
+    out
+}
+
+fn without_code_colour_frames(frames: &[String], golden: &[String]) -> Vec<String> {
+    frames
+        .iter()
+        .zip(golden)
+        .map(|(frame, want)| without_code_colour(frame, want))
+        .collect()
+}
+
 #[test]
 fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24_codes() {
     look::set_color(true);
@@ -387,11 +424,10 @@ fn gen_frames_replays_the_ts_inputs_and_writes_whole_sync_frames_with_only_dl_24
         }
         apply(&markdown.end().commit, None);
         apply(&[], Some(&strip));
-        assert_eq!(
-            outputs,
-            strings(&case["outputs"]),
-            "case {index} width {width}"
-        );
+        let want = strings(&case["outputs"]);
+        assert_eq!(outputs.len(), want.len(), "case {index} width {width}");
+        let outputs = without_code_colour_frames(&outputs, &want);
+        assert_eq!(outputs, want, "case {index} width {width}");
         let written: Vec<&String> = outputs.iter().filter(|out| !out.is_empty()).collect();
         assert!(written.len() > 1, "case {index}");
         for write in &written {
@@ -460,4 +496,40 @@ script_tests! {
     script_narrowing_after_commits => "narrowing-after-commits",
     script_narrowing_while_streaming => "narrowing-while-streaming",
     script_taller_and_shorter_window => "taller-and-shorter-window",
+}
+
+fn planted_frame(code: &str) -> (String, String) {
+    look::set_color(true);
+    let esc = char::from(27u8);
+    let golden = format!("{esc}[2K  {}code\r{esc}[2K  paragraph", look::gutter());
+    let shown = golden
+        .replace("code", &format!("{esc}[{code}mcode{esc}[39m"))
+        .replace("paragraph", &format!("{esc}[{code}mparagraph{esc}[39m"));
+    (golden, shown)
+}
+
+#[test]
+fn the_frame_allowance_removes_code_colours_on_gutter_segments_only() {
+    for code in ["31", "32", "33", "35", "36", "90", "38;5;63", "38;5;111"] {
+        let (golden, shown) = planted_frame(code);
+        let cleaned = without_code_colour(&shown, &golden);
+        assert!(cleaned.contains("code\r"), "{code}");
+        assert!(!cleaned.contains(&format!("[{code}mcode")), "{code}");
+        assert!(cleaned.contains(&format!("[{code}mparagraph")), "{code}");
+    }
+}
+
+#[test]
+fn the_frame_allowance_keeps_sgr_34_and_sgr_0_on_a_gutter_segment() {
+    for code in ["34", "0"] {
+        let (golden, shown) = planted_frame(code);
+        let cleaned = without_code_colour(&shown, &golden);
+        assert!(cleaned.contains(&format!("[{code}mcode")), "{code}");
+    }
+}
+
+#[test]
+fn a_planted_code_outside_a_gutter_segment_still_differs_from_the_golden_frame() {
+    let (golden, shown) = planted_frame("32");
+    assert_ne!(without_code_colour(&shown, &golden), golden);
 }

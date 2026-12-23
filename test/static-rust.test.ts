@@ -147,6 +147,15 @@ function checkDeps(root: string): string[] {
   return out;
 }
 
+function namesBesidesLookAndStd(code: string): boolean {
+  const lookOnly = (piece: string) => /^(?:self::)?tui::look\b/.test(piece.trim());
+  for (const m of code.matchAll(/\bcrate::\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/g)) if (m[1]!.split(/,(?![^{]*\})/).some((piece) => piece.trim() && !lookOnly(piece))) return true;
+  for (const m of code.matchAll(/\bcrate::(\w+)(?:::(\w+))?/g)) if (m[1] !== "tui" || (m[2] !== undefined && m[2] !== "look")) return true;
+  for (const m of code.matchAll(/\bcrate::tui::\{([^}]*)\}/g)) if (m[1]!.split(",").some((piece) => piece.trim() && !/^look\b|^self$/.test(piece.trim()))) return true;
+  for (const m of code.matchAll(/\bsuper::(\w+)/g)) if (m[1] !== "look") return true;
+  return /\b(serde_json|ureq|unicode_width|unicode_segmentation)\b/.test(code);
+}
+
 function checkImports(root: string): string[] {
   const out: string[] = [];
   for (const file of rustFiles(root)) {
@@ -164,6 +173,9 @@ function checkImports(root: string): string[] {
     if (MOVE_ERASE_SYNC.test(text) && !ESCAPE_HOMES.includes(home)) out.push(`${path}: cursor, erase or sync escape outside terminal.rs and renderer.rs`);
     if (path === "src/nodecompat.rs" && /\b(serde_json|ureq|unicode_width|unicode_segmentation)\b/.test(code)) out.push(`${path}: nodecompat must use std only`);
     if (isTest) continue;
+    if (path === "src/tui/scan.rs" && namesBesidesLookAndStd(code)) out.push(`${path}: names a module other than look and std`);
+    if (!["src/tui/markdown.rs", "src/tui/scan.rs"].includes(path) && /\b(?:crate::tui|tui|super)::(?:scan\b|\{[^}]*\bscan\b)/.test(code)) out.push(`${path}: names scan outside markdown.rs`);
+    if (!["src/tui/look.rs", "src/tui/scan.rs"].includes(path) && /\blook::paint\b|\bpaint\s*\(\s*Role\b/.test(code)) out.push(`${path}: calls paint outside scan.rs`);
     const used: { name: string; second?: string }[] = [];
     for (const m of code.matchAll(/\bcrate::(\w+)(?:::(\w+))?/g)) used.push({ name: m[1]!, second: m[2] });
     for (const m of code.matchAll(/\bcrate::\{([^}]*)\}/g)) for (const piece of m[1]!.split(",")) used.push({ name: piece.trim().split("::")[0]!, second: piece.trim().split("::")[1] });
@@ -407,6 +419,18 @@ describe("imports fails on its planted violations and leaves the allowed homes a
     ["a sync escape written as a unicode escape", { "src/tools/planted.rs": 'const A: &str = "\\u{1b}[?2026h";\n' }, "src/tools/planted.rs: cursor, erase or sync escape"],
     ["process::exit outside main and the app", { "src/agent/planted.rs": "fn f() { std::process::exit(1); }\n" }, "src/agent/planted.rs: process::exit outside"],
     ["unicode_width outside tui/width", { "src/tui/planted.rs": "use unicode_width::UnicodeWidthStr;\n" }, "src/tui/planted.rs: names a unicode crate outside tui/width"],
+    ["scan.rs naming renderer", { "src/tui/scan.rs": "use crate::tui::renderer;\n" }, "src/tui/scan.rs: names a module other than look and std"],
+    ["scan.rs naming renderer in a group", { "src/tui/scan.rs": "use crate::tui::{look, renderer};\n" }, "src/tui/scan.rs: names a module other than look and std"],
+    ["scan.rs naming a top-level module", { "src/tui/scan.rs": "use crate::nodecompat::js_trim;\n" }, "src/tui/scan.rs: names a module other than look and std"],
+    ["scan.rs naming a sibling through super", { "src/tui/scan.rs": "use super::width::text_width;\n" }, "src/tui/scan.rs: names a module other than look and std"],
+    ["scan.rs naming an outside crate", { "src/tui/scan.rs": "use serde_json::Value;\n" }, "src/tui/scan.rs: names a module other than look and std"],
+    ["scan imported in app.rs", { "src/tui/app.rs": "use crate::tui::scan::Scan;\n" }, "src/tui/app.rs: names scan outside markdown.rs"],
+    ["scan imported through super", { "src/tui/renderer.rs": "use super::scan::Scan;\n" }, "src/tui/renderer.rs: names scan outside markdown.rs"],
+    ["scan imported in a group", { "src/tui/inline.rs": "use crate::tui::{look, scan};\n" }, "src/tui/inline.rs: names scan outside markdown.rs"],
+    ["scan imported outside tui", { "src/cli.rs": "use crate::tui::scan::Scan;\n" }, "src/cli.rs: names scan outside markdown.rs"],
+    ["paint called from markdown.rs", { "src/tui/markdown.rs": "fn f() -> String { crate::tui::look::paint(Role::Str, \"x\") }\n" }, "src/tui/markdown.rs: calls paint outside scan.rs"],
+    ["paint called from app.rs", { "src/tui/app.rs": "fn f() -> String { paint(Role::Str, \"x\") }\n" }, "src/tui/app.rs: calls paint outside scan.rs"],
+    ["paint called from renderer.rs through look", { "src/tui/renderer.rs": "fn f() -> String { look::paint(Role::Hunk, \"x\") }\n" }, "src/tui/renderer.rs: calls paint outside scan.rs"],
   ];
   test.each(cases)("%s", (_name, files, message) => {
     const root = planted(files);
@@ -432,7 +456,20 @@ describe("imports fails on its planted violations and leaves the allowed homes a
       "src/tui/planted_ok.rs": "use crate::nodecompat::js_trim;\n",
       "src/headless.rs": "use crate::nodecompat::js_trim;\n",
       "src/session/planted_ok.rs": "use crate::llm::types::Message;\n",
+      "src/tui/scan.rs": "use crate::tui::look::{self, Role};\nuse std::fmt::Write;\nfn f() -> String { look::paint(Role::Str, \"x\") }\n",
+      "src/tui/markdown.rs": "use crate::tui::scan::Scan;\nuse super::look;\n",
+      "src/tui/look.rs": "pub fn paint(role: Role, text: &str) -> String { text.to_string() }\n",
     });
+    expect(fresh("imports", checkImports, root)).toEqual([]);
+  });
+
+  test("a scan.rs that names only look through a grouped crate path and super is not flagged", () => {
+    const root = planted({ "src/tui/scan.rs": "use crate::{tui::look};\nuse super::look::Role;\n" });
+    expect(fresh("imports", checkImports, root)).toEqual([]);
+  });
+
+  test("a test file beside scan is judged as a test and may name what it needs", () => {
+    const root = planted({ "src/tui/scan/tests.rs": "use super::*;\nuse crate::tui::look;\nuse crate::tui::renderer;\nfn f() { look::paint(Role::Str, \"x\"); }\n" });
     expect(fresh("imports", checkImports, root)).toEqual([]);
   });
 
@@ -465,6 +502,16 @@ describe("glyphs fails on its planted violations", () => {
   test.each(cases)("%s", (_name, text) => {
     const root = planted({ "src/agent/planted.rs": text });
     expect(fresh("glyphs", checkGlyphs, root).join("\n")).toContain("src/agent/planted.rs");
+  });
+
+  test("an SGR literal planted in scan.rs is flagged", () => {
+    const root = planted({ "src/tui/scan.rs": 'const A: &str = "\\x1b[32m";\n' });
+    expect(fresh("glyphs", checkGlyphs, root).join("\n")).toContain("src/tui/scan.rs: an SGR escape outside look.rs");
+  });
+
+  test("a glyph planted in scan.rs is flagged", () => {
+    const root = planted({ "src/tui/scan.rs": 'const A: &str = "\u2502";\n' });
+    expect(fresh("glyphs", checkGlyphs, root).join("\n")).toContain("src/tui/scan.rs: a glyph outside look.rs");
   });
 
   test("look.rs may hold them all and the modifyOtherKeys codes in terminal.rs are not flagged", () => {

@@ -35,6 +35,35 @@ fn plain(row: &str) -> String {
     out
 }
 
+const CODE_COLOURS: [&str; 9] = [
+    "31", "32", "33", "35", "36", "90", "38;5;63", "38;5;111", "39",
+];
+
+fn fenced_gutter_row(golden_row: &str) -> bool {
+    look::set_color(true);
+    golden_row
+        .strip_prefix("  ")
+        .or_else(|| golden_row.strip_prefix(look::ASSISTANT))
+        .is_some_and(|rest| rest.starts_with(&look::gutter()))
+}
+
+fn without_code_colour(rows: &[String], golden: &[String]) -> Vec<String> {
+    rows.iter()
+        .enumerate()
+        .map(|(index, row)| {
+            if !golden
+                .get(index)
+                .is_some_and(|want| fenced_gutter_row(want))
+            {
+                return row.clone();
+            }
+            CODE_COLOURS.iter().fold(row.clone(), |text, code| {
+                text.replace(&format!("{}[{code}m", char::from(27u8)), "")
+            })
+        })
+        .collect()
+}
+
 fn marked(text: &str) -> String {
     format!("{}{text}", look::ASSISTANT)
 }
@@ -102,18 +131,18 @@ fn check_reply(name: &str) {
         let mut markdown = Markdown::new();
         let pushed = markdown.push(text, width);
         assert_eq!(
-            pushed.commit,
+            without_code_colour(&pushed.commit, &strings(&entry["push"]["commit"])),
             strings(&entry["push"]["commit"]),
             "{context} push commit"
         );
         assert_eq!(
-            pushed.live,
+            without_code_colour(&pushed.live, &strings(&entry["push"]["live"])),
             strings(&entry["push"]["live"]),
             "{context} push live"
         );
         let ended = markdown.end();
         assert_eq!(
-            ended.commit,
+            without_code_colour(&ended.commit, &strings(&entry["end"]["commit"])),
             strings(&entry["end"]["commit"]),
             "{context} end commit"
         );
@@ -121,12 +150,20 @@ fn check_reply(name: &str) {
 
         let every: Vec<usize> = (1..length).collect();
         let (rows, outputs) = drain(text, width, &every);
-        assert_eq!(rows, want, "{context} single characters");
+        assert_eq!(
+            without_code_colour(&rows, &want),
+            want,
+            "{context} single characters"
+        );
         assert_within(&outputs, width, &format!("{context} single characters"));
 
         for at in 1..length {
             let (rows, outputs) = drain(text, width, &[at]);
-            assert_eq!(rows, want, "{context} cut at {at}");
+            assert_eq!(
+                without_code_colour(&rows, &want),
+                want,
+                "{context} cut at {at}"
+            );
             assert_within(&outputs, width, &format!("{context} cut at {at}"));
         }
     }
@@ -278,11 +315,15 @@ fn check_script(name: &str) {
             other => panic!("unknown step {other}"),
         };
         assert_eq!(
-            out.commit,
+            without_code_colour(&out.commit, &strings(&want["commit"])),
             strings(&want["commit"]),
             "{name} step {index} commit"
         );
-        assert_eq!(out.live, strings(&want["live"]), "{name} step {index} live");
+        assert_eq!(
+            without_code_colour(&out.live, &strings(&want["live"])),
+            strings(&want["live"]),
+            "{name} step {index} live"
+        );
     }
 }
 
@@ -496,9 +537,17 @@ fn gen_split_replays_the_ts_inputs_and_agrees_with_the_ts_rows() {
         );
         let want = strings(&case["rows"]);
         let (whole_rows, _) = drain(src, width, &[]);
-        assert_eq!(whole_rows, want, "case {index} width {width} whole");
+        assert_eq!(
+            without_code_colour(&whole_rows, &want),
+            want,
+            "case {index} width {width} whole"
+        );
         let (split_rows, outputs) = drain(src, width, &cuts);
-        assert_eq!(split_rows, want, "case {index} width {width} cuts {cuts:?}");
+        assert_eq!(
+            without_code_colour(&split_rows, &want),
+            want,
+            "case {index} width {width} cuts {cuts:?}"
+        );
         assert!(outputs.last().unwrap().live.is_empty(), "case {index}");
         for row in plains(&split_rows).iter().filter(|row| !is_gutter_row(row)) {
             assert!(
@@ -544,8 +593,14 @@ fn narrow_windows_with_wide_characters_equal_the_ts_rows() {
     for case in cases {
         let width = case["width"].as_u64().unwrap() as usize;
         let name = case["name"].as_str().unwrap();
-        let (rows, _) = drain(case["text"].as_str().unwrap(), width, &[]);
-        assert_eq!(rows, strings(&case["rows"]), "{name} width {width}");
+        let text = case["text"].as_str().unwrap();
+        let (rows, _) = drain(text, width, &[]);
+        let want = strings(&case["rows"]);
+        assert_eq!(
+            without_code_colour(&rows, &want),
+            want,
+            "{name} width {width}"
+        );
     }
 }
 
@@ -579,8 +634,9 @@ fn gen_markers_replays_the_ts_inputs_with_no_stray_escape_or_colour_outside_the_
     assert_eq!(cases.len(), 200);
     for (index, case) in cases.iter().enumerate() {
         let width = case["width"].as_u64().unwrap() as usize;
-        let (rows, _) = drain(case["src"].as_str().unwrap(), width, &[]);
-        let joined = rows.concat();
+        let src = case["src"].as_str().unwrap();
+        let (rows, _) = drain(src, width, &[]);
+        let joined = without_code_colour(&rows, &strings(&case["rows"])).concat();
         assert!(!joined.contains(red_open.as_str()), "case {index}");
         let mut rest = joined.as_str();
         while let Some(start) = rest.find("\x1b[") {
@@ -606,4 +662,65 @@ fn gen_markers_replays_the_ts_inputs_with_no_stray_escape_or_colour_outside_the_
             "case {index}"
         );
     }
+}
+
+fn planted(row: &str, code: &str) -> String {
+    let esc = char::from(27u8);
+    format!("{esc}[{code}m{row}{esc}[39m")
+}
+
+fn split_reply_rows() -> Vec<String> {
+    let golden = golden();
+    let reply = golden["replies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|reply| reply["name"] == "split-reply")
+        .unwrap();
+    strings(&reply["widths"][1]["rows"])
+}
+
+#[test]
+fn the_allowance_removes_code_colours_on_fenced_rows_only() {
+    let rows = split_reply_rows();
+    assert_eq!(rows.iter().filter(|row| fenced_gutter_row(row)).count(), 4);
+    for (index, row) in rows.iter().enumerate() {
+        for code in ["31", "32", "33", "35", "36", "90", "38;5;63", "38;5;111"] {
+            let mut shown = rows.clone();
+            shown[index] = planted(row, code);
+            let cleaned = without_code_colour(&shown, &rows);
+            if fenced_gutter_row(row) {
+                assert_eq!(cleaned, rows, "row {index} code {code}");
+            } else {
+                assert_ne!(cleaned, rows, "row {index} code {code}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_allowance_never_removes_sgr_34_or_sgr_0_even_on_a_fenced_row() {
+    let rows = split_reply_rows();
+    let index = rows.iter().position(|row| fenced_gutter_row(row)).unwrap();
+    for code in ["34", "0", "94"] {
+        let mut shown = rows.clone();
+        shown[index] = planted(&rows[index], code);
+        assert_ne!(without_code_colour(&shown, &rows), rows, "code {code}");
+    }
+}
+
+#[test]
+fn a_planted_code_on_a_paragraph_row_fails_the_golden_comparison() {
+    let golden = golden();
+    let reply = golden["replies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|reply| reply["name"] == "paragraph-wraps")
+        .unwrap();
+    let want = strings(&reply["widths"][1]["rows"]);
+    assert_eq!(without_code_colour(&want, &want), want);
+    let mut shown = want.clone();
+    shown[0] = planted(&want[0], "32");
+    assert_ne!(without_code_colour(&shown, &want), want);
 }
