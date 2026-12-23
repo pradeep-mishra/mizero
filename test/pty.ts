@@ -28,6 +28,8 @@ export async function drive(h: Awaited<ReturnType<typeof createHarness>>, spec: 
 function emulate(bytes: string, cols: number, rows: number) {
   const buf: string[][] = [[]];
   const flags: boolean[][] = [[]];
+  const styles: string[][] = [[]];
+  let on = new Set<string>();
   let reverse = false;
   let top = 0;
   let y = 0;
@@ -37,6 +39,7 @@ function emulate(bytes: string, cols: number, rows: number) {
     y++;
     buf[y] ??= [];
     flags[y] ??= [];
+    styles[y] ??= [];
     if (y - top >= rows) top++;
   };
   for (const [t, params = "", cmd] of bytes.matchAll(/\x1b\[([?>\d;]*)([A-Za-z])|[\s\S]/gu)) {
@@ -50,25 +53,49 @@ function emulate(bytes: string, cols: number, rows: number) {
     else if (cmd === "K") {
       buf[y].length = params === "2" ? 0 : Math.min(xe, buf[y].length);
       if (flags[y]) flags[y].length = Math.min(flags[y].length, buf[y].length);
+      if (styles[y]) styles[y].length = Math.min(styles[y].length, buf[y].length);
     }
     else if (cmd === "L") {
       buf.splice(y, 0, ...Array.from({ length: n }, () => []));
       buf.length = Math.min(buf.length, top + rows);
       flags.splice(y, 0, ...Array.from({ length: n }, () => []));
       flags.length = buf.length;
+      styles.splice(y, 0, ...Array.from({ length: n }, () => []));
+      styles.length = buf.length;
     } else if (cmd === "M") {
       buf.splice(y, n);
       flags.splice(y, n);
+      styles.splice(y, n);
     }
     else if (cmd === "J") {
       buf[y].length = Math.min(xe, buf[y].length);
       buf.length = y + 1;
       flags.length = y + 1;
+      styles.length = y + 1;
       if (flags[y]) flags[y].length = Math.min(flags[y].length, buf[y].length);
+      if (styles[y]) styles[y].length = Math.min(styles[y].length, buf[y].length);
     } else if (cmd === "m") {
-      if (!params.startsWith(">")) for (const code of params === "" ? ["0"] : params.split(";")) {
-        if (code === "7") reverse = true;
-        else if (code === "27" || code === "0") reverse = false;
+      if (!params.startsWith(">")) {
+        const parts = params === "" ? ["0"] : params.split(";");
+        for (let i = 0; i < parts.length; i++) {
+          const code = parts[i]!;
+          if (code === "7") reverse = true;
+          else if (code === "27" || code === "0") reverse = false;
+          if (code === "38" && parts[i + 1] === "5") {
+            for (const k of [...on]) if (isForeground(k)) on.delete(k);
+            on.add(`38;5;${parts[i + 2]}`);
+            i += 2;
+          } else if (code === "0") on = new Set();
+          else if (code === "22") (on.delete("1"), on.delete("2"));
+          else if (code === "23") on.delete("3");
+          else if (code === "24") on.delete("4");
+          else if (code === "27") on.delete("7");
+          else if (code === "39") {
+            for (const k of [...on]) if (isForeground(k)) on.delete(k);
+          } else if (code === "49") {
+            for (const k of [...on]) if (/^(4[0-7]|10[0-7])$/.test(k)) on.delete(k);
+          } else on.add(code);
+        }
       }
     } else if (params === "?25") cursorVisible = cmd === "h";
     else if (cmd) continue;
@@ -85,20 +112,54 @@ function emulate(bytes: string, cols: number, rows: number) {
       buf[y][x] = t;
       flags[y] ??= [];
       flags[y]![x] = reverse;
+      styles[y] ??= [];
+      styles[y]![x] = [...on].sort().join(",");
       if (w === 2) {
         buf[y][x + 1] = "";
         flags[y]![x + 1] = reverse;
+        styles[y]![x + 1] = styles[y]![x]!;
       }
       x += w;
     }
   }
   const lines = buf.map((r) => Array.from(r, (c) => c ?? " ").join("").trimEnd());
-  return { lines, cursor: { row: y - top, col: Math.min(x, cols - 1) }, cursorVisible, scrollback: top, flags };
+  return { lines, cursor: { row: y - top, col: Math.min(x, cols - 1) }, cursorVisible, scrollback: top, flags, styles };
 }
 
 export function screen(bytes: string, cols: number, rows: number) {
-  const { flags: _, ...rest } = emulate(bytes, cols, rows);
+  const { flags: _, styles: __, ...rest } = emulate(bytes, cols, rows);
   return rest;
+}
+
+const isForeground = (code: string) => /^(3[0-7]|9[0-7]|38;5;\d+)$/.test(code);
+
+export function codedRows(bytes: string, cols: number, rows: number) {
+  const { lines, styles } = emulate(bytes, cols, rows);
+  return lines.map((line, i) => {
+    let x = 0;
+    let out = "";
+    let last = "";
+    for (const ch of Array.from(line)) {
+      const label = styles[i]?.[x] ?? "";
+      if (label !== last) out += `{${label}}`;
+      last = label;
+      out += ch;
+      x += stringWidth(ch);
+    }
+    return last ? `${out}{}` : out;
+  });
+}
+
+export function cellStyles(bytes: string, cols: number, rows: number) {
+  const { lines, styles } = emulate(bytes, cols, rows);
+  return lines.map((line, i) => {
+    let x = 0;
+    return Array.from(line, (ch) => {
+      const cell = { text: ch, style: styles[i]?.[x] ?? "" };
+      x += stringWidth(ch);
+      return cell;
+    });
+  });
 }
 
 export function reverseCells(bytes: string, cols: number, rows: number) {
