@@ -50,7 +50,8 @@ const withoutCodeColour = (text: string, c: TuiCase) => (c.source ? removeCodeCo
 function rowsAt(out: string, end: number, c: TuiCase, sizes: Size[]) {
   const bytes = withoutCodeColour(Buffer.from(out).subarray(0, end).toString(), c);
   if (sizes.length === 1) return { ...screen(bytes, c.cols, c.rows), reverse: marked(bytes, c.cols, c.rows) };
-  const { lines, cols, rows, top } = emulate(out, end, sizes);
+  const shift = (at: number) => Buffer.byteLength(withoutCodeColour(Buffer.from(out).subarray(0, at).toString(), c));
+  const { lines, cols, rows, top } = emulate(withoutCodeColour(out, c), shift(end), sizes.map((size) => ({ ...size, at: shift(size.at) })));
   return { lines, cols, rows, top };
 }
 

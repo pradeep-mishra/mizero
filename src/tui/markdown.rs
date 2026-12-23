@@ -9,6 +9,7 @@ use super::inline::regex::Regex;
 use super::inline::{Kind, Token, lex_inline, lex_table};
 use super::look;
 use super::renderer::{settle, wrap_words};
+use super::scan::Scan;
 use super::width::text_width;
 
 #[cfg(test)]
@@ -37,6 +38,7 @@ struct State {
     kind: &'static str,
     gap: bool,
     fence: bool,
+    scan: Scan,
     orphans: Vec<String>,
 }
 
@@ -343,12 +345,14 @@ fn render(source: &str, state: &State, width: usize) -> (Vec<String>, State) {
     let content = line.trim_start_matches(is_space);
     if content.starts_with("```") {
         next.fence = !state.fence;
+        next.scan = Scan::new(content.trim_start_matches('`'));
         next.orphans = Vec::new();
     } else if state.fence {
         kind = "fence";
         let indent = &line[..line.len() - content.len()];
         let indent_width = indent.chars().count() as isize;
-        let parts = wrap_to(content, columns - 4 - indent_width);
+        let scanned = next.scan.line(&line);
+        let parts = wrap_to(&scanned[indent.len()..], columns - 4 - indent_width);
         let gutter = format!("  {}", look::gutter());
         let parts = if parts.is_empty() {
             vec![indent.to_string()]
@@ -587,6 +591,7 @@ impl Markdown {
                 kind: "",
                 gap: false,
                 fence: false,
+                scan: Scan::new(""),
                 orphans: Vec::new(),
             },
             rest: String::new(),

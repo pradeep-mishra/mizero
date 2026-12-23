@@ -108,9 +108,11 @@ fn every_one_of_the_28_keywords_is_one_magenta_span() {
 
 #[test]
 fn names_that_only_contain_a_keyword_or_differ_in_case_are_plain() {
-    for word in ["iffy", "format", "If", "Else", "FOR", "selfish", "nilly"] {
+    for word in ["iffy", "format", "FOR", "selfish", "nilly"] {
         assert_eq!(one(word), word, "{word}");
     }
+    assert_eq!(one("If"), cyan("If"));
+    assert_eq!(one("Else"), cyan("Else"));
 }
 
 #[test]

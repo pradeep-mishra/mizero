@@ -118,6 +118,35 @@ pub fn code(text: &str) -> String {
     )
 }
 
+#[derive(Clone, Copy)]
+pub enum Role {
+    Comment,
+    Str,
+    Number,
+    Keyword,
+    Call,
+    Type,
+    Added,
+    Removed,
+    Hunk,
+}
+
+pub fn paint(role: Role, text: &str) -> String {
+    let open = match role {
+        Role::Comment => "\x1b[90m",
+        Role::Str | Role::Added => "\x1b[32m",
+        Role::Number => "\x1b[33m",
+        Role::Keyword => "\x1b[35m",
+        Role::Type | Role::Hunk => "\x1b[36m",
+        Role::Removed => "\x1b[31m",
+        Role::Call => return code(text),
+    };
+    if !COLOR.load(Ordering::SeqCst) {
+        return text.to_string();
+    }
+    format!("{open}{text}{COLOR_CLOSE}")
+}
+
 pub fn link(text: &str) -> String {
     code(&underline(text))
 }

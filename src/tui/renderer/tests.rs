@@ -352,7 +352,16 @@ fn without_code_colour(frame: &str, golden: &str) -> String {
     }
     let mut out = String::new();
     for (index, part) in parts.iter().enumerate() {
-        if wanted[index].contains(&gutter) {
+        let want = wanted[index];
+        let on_gutter = want.contains(&gutter);
+        let overflow = index >= 2
+            && wanted[index - 1].is_empty()
+            && wanted[index - 2].contains(&gutter)
+            && !want.is_empty()
+            && !want.contains(char::from(27u8))
+            && !want.starts_with("  ")
+            && !want.starts_with(look::ASSISTANT);
+        if on_gutter || overflow {
             out.push_str(&CODE_COLOURS.iter().fold(part.to_string(), |text, code| {
                 text.replace(&format!("{}[{code}m", char::from(27u8)), "")
             }));
@@ -531,5 +540,43 @@ fn the_frame_allowance_keeps_sgr_34_and_sgr_0_on_a_gutter_segment() {
 #[test]
 fn a_planted_code_outside_a_gutter_segment_still_differs_from_the_golden_frame() {
     let (golden, shown) = planted_frame("32");
+    assert_ne!(without_code_colour(&shown, &golden), golden);
+}
+
+fn overflow_frames(code: &str) -> (String, String) {
+    look::set_color(true);
+    let esc = char::from(27u8);
+    let golden = format!(
+        "{esc}[2K  {}wwww\r\n`\r\n  paragraph\r\n{esc}[2K  {}short\r\n\r\nstray",
+        look::gutter(),
+        look::gutter()
+    );
+    let shown = golden
+        .replace("\n`", &format!("\n{esc}[{code}m`{esc}[39m"))
+        .replace("paragraph", &format!("{esc}[{code}mparagraph{esc}[39m"))
+        .replace("stray", &format!("{esc}[{code}mstray{esc}[39m"));
+    (golden, shown)
+}
+
+#[test]
+fn a_colour_on_the_gutterless_overflow_of_a_fenced_row_is_removed() {
+    for code in ["31", "32", "33", "35", "36", "90", "38;5;63", "38;5;111"] {
+        let (golden, shown) = overflow_frames(code);
+        let cleaned = without_code_colour(&shown, &golden);
+        assert!(cleaned.contains("\n`\r"), "{code}");
+        assert!(cleaned.contains(&format!("[{code}mparagraph")), "{code}");
+        assert!(cleaned.contains(&format!("[{code}mstray")), "{code}");
+    }
+}
+
+#[test]
+fn an_overflow_colour_of_sgr_34_stays() {
+    let (golden, shown) = overflow_frames("34");
+    assert!(without_code_colour(&shown, &golden).contains("[34m`"));
+}
+
+#[test]
+fn a_planted_code_on_a_row_that_is_not_an_overflow_still_differs_from_the_golden_frame() {
+    let (golden, shown) = overflow_frames("32");
     assert_ne!(without_code_colour(&shown, &golden), golden);
 }

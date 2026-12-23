@@ -62,7 +62,7 @@ const steps = [
   { after: 400 },
   { until: "run this command?" },
   { after: 400, send: "y" },
-  { until: "let a = 1" },
+  { until: "a = " },
   { after: 300 },
   { until: "out 42" },
   { after: 300, send: "\x0f" },

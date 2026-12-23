@@ -392,6 +392,7 @@ export const lookCases: TuiCase[] = [
     cols: 100,
     rows: 46,
     server: [streamed(corpusBlocks, spread(corpusBlocks))],
+    source: corpusBlocks,
     steps: [ready, press("go"), press("\r"), { until: END, after: 900, quiet: true }, { after: 300, cols: 40, rows: 24 }, { after: 600, quiet: true }, { after: 300, cols: 100, rows: 46 }, { after: 600, quiet: true }, ...exitNow],
   },
 ];
