@@ -724,3 +724,555 @@ fn a_planted_code_on_a_paragraph_row_fails_the_golden_comparison() {
     shown[0] = planted(&want[0], "32");
     assert_ne!(without_code_colour(&shown, &want), want);
 }
+
+fn colours() {
+    look::set_color(true);
+    look::set_background(1.0);
+}
+
+fn span(code: &str, text: &str) -> String {
+    let esc = char::from(27u8);
+    format!("{esc}[{code}m{text}{esc}[39m")
+}
+
+fn grey(text: &str) -> String {
+    span("90", text)
+}
+
+fn green(text: &str) -> String {
+    span("32", text)
+}
+
+fn yellow(text: &str) -> String {
+    span("33", text)
+}
+
+fn magenta(text: &str) -> String {
+    span("35", text)
+}
+
+fn blue(text: &str) -> String {
+    span("38;5;63", text)
+}
+
+fn cyan(text: &str) -> String {
+    span("36", text)
+}
+
+fn red(text: &str) -> String {
+    span("31", text)
+}
+
+fn code_row(content: &str) -> String {
+    colours();
+    format!("  {}{content}", look::gutter())
+}
+
+fn reply_with(info: &str, lines: &[&str]) -> String {
+    format!("intro\n\n```{info}\n{}\n```\n\nafter\n", lines.join("\n"))
+}
+
+fn rows_of_block(content: &[String]) -> Vec<String> {
+    let mut rows = vec![marked("intro"), String::new()];
+    rows.extend(content.iter().map(|line| code_row(line)));
+    rows.push(String::new());
+    rows.push("  after".to_string());
+    rows
+}
+
+fn colour_open_at_end(row: &str) -> bool {
+    let mut open = false;
+    let mut rest = row;
+    while let Some(start) = rest.find("\x1b[") {
+        rest = &rest[start + 2..];
+        let end = rest.find('m').unwrap();
+        match &rest[..end] {
+            "31" | "32" | "33" | "35" | "36" | "90" | "38;5;63" | "38;5;111" => open = true,
+            "39" => open = false,
+            _ => {}
+        }
+        rest = &rest[end..];
+    }
+    open
+}
+
+fn assert_coloured_rows_are_closed_and_gutter_first(rows: &[String], context: &str) {
+    colours();
+    for row in rows.iter().filter(|row| fenced_gutter_row(row)) {
+        assert!(
+            row.starts_with(&format!("  {}", look::gutter()))
+                || row.starts_with(&format!("{}{}", look::ASSISTANT, look::gutter())),
+            "{context}: a colour before the gutter: {row:?}"
+        );
+        assert!(
+            !colour_open_at_end(row),
+            "{context}: colour open at the end: {row:?}"
+        );
+    }
+}
+
+fn check_language(info: &str, source: &[&str], content: Vec<String>) {
+    colours();
+    let reply = reply_with(info, source);
+    let (rows, _) = drain(&reply, 100, &[]);
+    assert_eq!(rows, rows_of_block(&content), "{info:?} at 100");
+    for width in [20, 40, 100] {
+        let (rows, _) = drain(&reply, width, &[]);
+        assert_coloured_rows_are_closed_and_gutter_first(&rows, &format!("{info:?} at {width}"));
+        let shown: String = plains(&rows)
+            .iter()
+            .filter(|row| is_gutter_row(row))
+            .map(|row| row.split_once("\u{2502} ").unwrap().1.replace(' ', ""))
+            .collect();
+        assert_eq!(
+            shown,
+            source
+                .concat()
+                .replace(char::from(27u8), "^[")
+                .replace(' ', ""),
+            "{info:?} at {width}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_block_has_its_exact_rows_with_codes() {
+    check_language(
+        "rust",
+        &[
+            "fn main() {",
+            "    let n = 30; // count",
+            "    println!(\"hi {}\", Some(n));",
+            "}",
+        ],
+        vec![
+            format!("{} {}() {{", magenta("fn"), blue("main")),
+            format!(
+                "    {} n = {}; {}",
+                magenta("let"),
+                yellow("30"),
+                grey("// count")
+            ),
+            format!("    println!({}, {}(n));", green("\"hi {}\""), cyan("Some")),
+            "}".to_string(),
+        ],
+    );
+}
+
+#[test]
+fn a_python_block_has_its_exact_rows_with_codes() {
+    check_language(
+        "python",
+        &[
+            "def add(a, b):",
+            "    # sum",
+            "    return a + 1.5 if True else None",
+        ],
+        vec![
+            format!("{} {}(a, b):", magenta("def"), blue("add")),
+            format!("    {}", grey("# sum")),
+            format!(
+                "    {} a + {} {} {} {} {}",
+                magenta("return"),
+                yellow("1.5"),
+                magenta("if"),
+                cyan("True"),
+                magenta("else"),
+                magenta("None")
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_javascript_block_with_a_backtick_string_and_a_block_comment_over_lines() {
+    check_language(
+        "js",
+        &["const s = `a", "b ${x}`; /* note", "more */ let y = 2;"],
+        vec![
+            format!("{} s = {}", magenta("const"), green("`a")),
+            format!("{}; {}", green("b ${x}`"), grey("/* note")),
+            format!(
+                "{} {} y = {};",
+                grey("more */"),
+                magenta("let"),
+                yellow("2")
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_shell_block_has_its_exact_rows_with_codes() {
+    check_language(
+        "sh",
+        &["# build", "echo \"done\" --release", "ls --all 2>&1"],
+        vec![
+            grey("# build"),
+            format!("echo {} --release", green("\"done\"")),
+            format!("ls --all {}>&{}", yellow("2"), yellow("1")),
+        ],
+    );
+}
+
+#[test]
+fn a_sql_block_has_its_exact_rows_with_codes() {
+    check_language(
+        "sql",
+        &["-- users", "SELECT name FROM users WHERE id = 7;"],
+        vec![
+            grey("-- users"),
+            format!("SELECT name FROM users WHERE id = {};", yellow("7")),
+        ],
+    );
+}
+
+#[test]
+fn an_unnamed_block_has_its_exact_rows_with_codes() {
+    check_language(
+        "",
+        &["Total: 12 items, 'quoted'"],
+        vec![format!(
+            "{}: {} items, {}",
+            cyan("Total"),
+            yellow("12"),
+            green("'quoted'")
+        )],
+    );
+}
+
+#[test]
+fn ansi_bytes_in_a_block_show_as_caret_text_and_the_visible_text_is_scanned() {
+    let esc = char::from(27u8);
+    let line = format!("{esc}[31mraw{esc}[0m");
+    check_language(
+        "",
+        &[&line],
+        vec![format!("^[[{}^[[{}", yellow("31mraw"), yellow("0m"))],
+    );
+}
+
+#[test]
+fn a_long_string_at_20_columns_wraps_into_rows_that_each_carry_and_close_the_colour() {
+    colours();
+    let reply = reply_with("", &["s = \"aaa bbb ccc ddd eee fff ggg hhh\""]);
+    let (rows, _) = drain(&reply, 20, &[]);
+    assert_eq!(
+        rows,
+        rows_of_block(&[
+            format!("s = {}", green("\"aaa bbb ccc")),
+            green("ddd eee fff ggg"),
+            green("hhh\""),
+        ])
+    );
+}
+
+fn diff_rows(info: &str, source: &[&str], content: Vec<String>) {
+    colours();
+    let (rows, _) = drain(&reply_with(info, source), 100, &[]);
+    assert_eq!(rows, rows_of_block(&content), "{info:?}");
+}
+
+#[test]
+fn a_block_with_the_info_word_diff_is_coloured_by_line() {
+    diff_rows(
+        "diff",
+        &[
+            "--- a/x",
+            "+++ b/x",
+            "@@ -1 +1 @@",
+            "-let a",
+            "+let b",
+            " ctx",
+        ],
+        vec![
+            red("--- a/x"),
+            green("+++ b/x"),
+            cyan("@@ -1 +1 @@"),
+            red("-let a"),
+            green("+let b"),
+            " ctx".to_string(),
+        ],
+    );
+}
+
+#[test]
+fn a_block_whose_first_line_starts_with_a_hunk_mark_is_a_diff() {
+    diff_rows(
+        "",
+        &["@@ -1 +1 @@", "+x", "-y", "z"],
+        vec![cyan("@@ -1 +1 @@"), green("+x"), red("-y"), "z".to_string()],
+    );
+}
+
+#[test]
+fn a_block_whose_first_line_is_diff_git_is_a_diff() {
+    diff_rows(
+        "",
+        &["diff --git a/f b/f", "+x"],
+        vec!["diff --git a/f b/f".to_string(), green("+x")],
+    );
+}
+
+#[test]
+fn a_block_that_starts_with_dashes_and_no_info_word_gets_token_colours() {
+    diff_rows(
+        "",
+        &["--- a/x", "+1"],
+        vec!["--- a/x".to_string(), format!("+{}", yellow("1"))],
+    );
+}
+
+#[test]
+fn a_rust_block_with_plus_and_minus_lines_gets_no_diff_colours() {
+    diff_rows(
+        "rust",
+        &["+ let x", "-1"],
+        vec![
+            format!("+ {} x", magenta("let")),
+            format!("-{}", yellow("1")),
+        ],
+    );
+}
+
+#[test]
+fn text_after_the_closing_fence_and_the_next_block_carry_no_colour_from_an_open_string() {
+    colours();
+    let reply = "intro\n\n```\nlet q = `open\n```\ntext let 1\n\n```\nplain words 1\n```\n";
+    let (rows, _) = drain(reply, 100, &[]);
+    assert_eq!(
+        rows,
+        [
+            marked("intro"),
+            String::new(),
+            code_row(&format!("{} q = {}", magenta("let"), green("`open"))),
+            String::new(),
+            "  text let 1".to_string(),
+            String::new(),
+            code_row(&format!("plain words {}", yellow("1"))),
+        ]
+    );
+}
+
+#[test]
+fn an_unclosed_fence_ends_coloured_as_far_as_it_went() {
+    colours();
+    let (rows, outputs) = drain("intro\n\n```\nlet a = 1 // c\nfoo(2)", 100, &[]);
+    assert_eq!(
+        rows,
+        [
+            marked("intro"),
+            String::new(),
+            code_row(&format!(
+                "{} a = {} {}",
+                magenta("let"),
+                yellow("1"),
+                grey("// c")
+            )),
+            code_row(&format!("{}({})", blue("foo"), yellow("2"))),
+        ]
+    );
+    assert!(outputs.last().unwrap().live.is_empty());
+}
+
+#[test]
+fn an_empty_block_and_a_block_of_blank_lines_are_the_rows_of_22f8391() {
+    colours();
+    let gutter_row = format!("  {}", look::gutter());
+    let cases: [(&str, Vec<String>); 3] = [
+        (
+            "intro\n\n```\n```\n\nafter\n",
+            vec![marked("intro"), String::new(), "  after".to_string()],
+        ),
+        (
+            "intro\n\n```\n\n\n```\n\nafter\n",
+            vec![
+                marked("intro"),
+                String::new(),
+                gutter_row.clone(),
+                gutter_row.clone(),
+                String::new(),
+                "  after".to_string(),
+            ],
+        ),
+        (
+            "intro\n\n```\n   \n\t\n```\n\nafter\n",
+            vec![
+                marked("intro"),
+                String::new(),
+                format!("{gutter_row}   "),
+                format!("{gutter_row}  "),
+                String::new(),
+                "  after".to_string(),
+            ],
+        ),
+    ];
+    for (reply, want) in cases {
+        for width in [20, 40, 100] {
+            let (rows, _) = drain(reply, width, &[]);
+            assert_eq!(rows, want, "{reply:?} at {width}");
+        }
+    }
+}
+
+fn mixed_reply() -> String {
+    [
+        "intro\n\n```rust\nfn main() {\n    let n = 30; // count\n    println!(\"hi {}\", Some(n));\n}\n```\n\n",
+        "```js\nconst s = `a\nb ${x}`; /* note\nmore */ let y = 2;\n```\n\n",
+        "```python\ndef add(a, b):\n    # sum\n    return a + 1.5 if True else None\n```\n\n",
+        "```sh\n# build\necho \"done\" --release\n```\n\n",
+        "```diff\n@@ -1 +1 @@\n-let a\n+let b\n```\n\n",
+        "```\nlet s = \"aaa bbb ccc ddd eee fff ggg hhh\" // tail\n```\n\nafter let 1\n",
+    ]
+    .concat()
+}
+
+#[test]
+fn a_reply_cut_at_every_character_position_equals_the_whole_reply_rows_and_codes() {
+    colours();
+    let reply = mixed_reply();
+    let length = reply.chars().count();
+    for width in [20, 40] {
+        let (whole, _) = drain(&reply, width, &[]);
+        assert_coloured_rows_are_closed_and_gutter_first(&whole, &format!("whole at {width}"));
+        for at in 1..length {
+            let (rows, _) = drain(&reply, width, &[at]);
+            assert_eq!(rows, whole, "width {width} cut at {at}");
+        }
+    }
+}
+
+#[test]
+fn a_reply_cut_at_forty_seeded_random_multi_chunk_points_equals_the_whole_reply() {
+    colours();
+    let reply = mixed_reply();
+    let length = reply.chars().count();
+    let mut state: u64 = 12345;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 33) as usize
+    };
+    for width in [20, 40, 100] {
+        let (whole, _) = drain(&reply, width, &[]);
+        for case in 0..40 {
+            let count = 2 + next() % 7;
+            let mut cuts: Vec<usize> = (0..count).map(|_| 1 + next() % (length - 1)).collect();
+            cuts.sort_unstable();
+            cuts.dedup();
+            let (rows, outputs) = drain(&reply, width, &cuts);
+            assert_eq!(rows, whole, "width {width} case {case} cuts {cuts:?}");
+            assert!(outputs.last().unwrap().live.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_live_code_row_cut_at_40_columns_rewraps_at_100_and_committed_rows_keep_their_wrap() {
+    colours();
+    let mut markdown = Markdown::new();
+    let first = markdown.push(
+        "intro\n\n```\nlet s = \"aaa bbb ccc ddd eee fff ggg hhh",
+        40,
+    );
+    assert_eq!(first.commit, [marked("intro")]);
+    assert_eq!(
+        first.live,
+        [
+            String::new(),
+            code_row(&format!(
+                "{} s = {}",
+                magenta("let"),
+                green("\"aaa bbb ccc ddd eee fff ggg")
+            )),
+            code_row(&green("hhh")),
+        ]
+    );
+    let widened = markdown.push("", 100);
+    assert_eq!(
+        widened.live,
+        [
+            String::new(),
+            code_row(&format!(
+                "{} s = {}",
+                magenta("let"),
+                green("\"aaa bbb ccc ddd eee fff ggg hhh")
+            ))
+        ]
+    );
+}
+
+#[test]
+fn committed_code_rows_keep_their_40_column_wrap_after_the_window_widens() {
+    colours();
+    let mut markdown = Markdown::new();
+    let first = markdown.push(
+        "intro\n\n```\nlet s = \"aaa bbb ccc ddd eee fff ggg hhh\"\nx",
+        40,
+    );
+    let second = markdown.push(" 1\n```\n", 100);
+    let ended = markdown.end();
+    let rows: Vec<String> = first
+        .commit
+        .iter()
+        .chain(&second.commit)
+        .chain(&ended.commit)
+        .cloned()
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            marked("intro"),
+            String::new(),
+            code_row(&format!(
+                "{} s = {}",
+                magenta("let"),
+                green("\"aaa bbb ccc ddd eee fff ggg")
+            )),
+            code_row(&green("hhh\"")),
+            code_row(&format!("x {}", yellow("1"))),
+        ]
+    );
+}
+
+#[test]
+fn with_colour_off_the_block_rows_are_the_golden_rows_without_any_code() {
+    if std::env::var_os("MIZERO_MARKDOWN_OFF_CHILD").is_some() {
+        let golden = golden();
+        let mut checked = 0;
+        for reply in golden["replies"].as_array().unwrap() {
+            let text = reply["text"].as_str().unwrap();
+            if !text.contains("```") {
+                continue;
+            }
+            for entry in reply["widths"].as_array().unwrap() {
+                let width = entry["width"].as_u64().unwrap() as usize;
+                let mut markdown = Markdown::new();
+                let mut rows = markdown.push(text, width).commit;
+                rows.extend(markdown.end().commit);
+                assert_eq!(
+                    rows,
+                    plains(&strings(&entry["rows"])),
+                    "{} at {width}",
+                    reply["name"]
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 40, "{checked}");
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tui::markdown::tests::with_colour_off_the_block_rows_are_the_golden_rows_without_any_code",
+            "--test-threads=1",
+        ])
+        .env("MIZERO_MARKDOWN_OFF_CHILD", "1")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("1 passed"), "{text}");
+}
