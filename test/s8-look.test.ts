@@ -20,7 +20,7 @@ const rows = 30;
 const line = (tag: string, n: number) => (tag + "abcdefghij".repeat(n)).slice(0, n);
 const reasoning = [line("R1:", 1599), line("R2:", 1599), line("R3:", 1600)].join("\n");
 const frame = (delta: object) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`);
-const md = ["# Title\nuse `code` here\n```\nlet a = 1\n```\n- item\ndo", "ne now"];
+const md = ["# Title\nuse `code` here\n```\nlet a = 1\nfoo(1)\n```\n- item\ndo", "ne now"];
 const prompt = "  run this command? [y/N] enter or n refuses, esc stops the turn";
 const script = (): Step[] => [
   {
