@@ -56,11 +56,13 @@ export async function runReply(name: string, text: string, options: Options) {
   }
 }
 
-export function evidenceDir(...parts: string[]) {
-  const dir = join(".ril", "evidence", "S22", process.env.EVIDENCE_VERSION ?? "local", "t4", ...parts);
+export function evidenceDirFor(task: string, ...parts: string[]) {
+  const dir = join(".ril", "evidence", "S22", process.env.EVIDENCE_VERSION ?? "local", task, ...parts);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
+
+export const evidenceDir = (...parts: string[]) => evidenceDirFor("t4", ...parts);
 
 export function saveRows(dir: string, name: string, rows: string[]) {
   writeFileSync(join(dir, `${name.replace(/[^\w]+/g, "-")}.txt`), rows.join("\n") + "\n");
