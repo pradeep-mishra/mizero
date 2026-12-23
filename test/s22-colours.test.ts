@@ -46,17 +46,27 @@ const reply = [
   "```",
 ].join("\n");
 
+const indentReply = ["```js", "/**", " * Adds two numbers.", " * @param a", " */", "const s = `top", "    indented text", "    end`; x", "```"].join("\n");
+const wideReply = ["```js", "/*", "\u00a0\u00a0\u00a0text */", "let s = `a", "\u3000\u3000b`;", "```", "", "after wide"].join("\n");
+
 type Run = Awaited<ReturnType<typeof runReply>>;
 let lightRun: Run;
 let darkRun: Run;
+let indentRun: Run;
+let wideRun: Run;
 const dir = evidenceDir("colours");
 
 beforeAll(async () => {
-  [lightRun, darkRun] = await Promise.all([runReply("light", reply, { cols, rows, background: "light" }), runReply("dark", reply, { cols, rows, background: "dark" })]);
+  [lightRun, darkRun, indentRun, wideRun] = await Promise.all([
+    runReply("light", reply, { cols, rows, background: "light" }),
+    runReply("dark", reply, { cols, rows, background: "dark" }),
+    runReply("indent", indentReply, { cols, rows, background: "light" }),
+    runReply("wide", wideReply, { cols, rows, background: "light" }),
+  ]);
 }, 240000);
 
 afterAll(async () => {
-  for (const run of [lightRun, darkRun]) {
+  for (const run of [lightRun, darkRun, indentRun, wideRun]) {
     if (!run) continue;
     saveRows(dir, `${run.name}-rows`, codedRows(run.out, cols, rows));
     await run.h.cleanup(dir);
@@ -137,5 +147,36 @@ describe("S22: ANSI bytes and words outside code", () => {
       expect(at, text).toBeGreaterThanOrEqual(0);
       expect(grid[at]!.some((c) => hasForeground(c.style)), text).toBe(false);
     }
+  });
+});
+
+describe("S22: indented lines under a carried comment or string", () => {
+  const gutter = `${ESC}[2m\u2502 ${ESC}[22m`;
+
+  test("an indented JSDoc block shows its indent once, with the grey after the gutter and the indent, closed on the row", () => {
+    expect(indentRun.r.exit).toBe(0);
+    for (const row of [`${gutter}${grey("/**")}`, `${gutter} ${grey("* Adds two numbers.")}`, `${gutter} ${grey("* @param a")}`, `${gutter} ${grey("*/")}`]) expect(indentRun.out.includes(row), JSON.stringify(row)).toBe(true);
+  });
+
+  test("a 4-space indent under a carried backtick string shows once, with the green after the indent", () => {
+    for (const row of [`${gutter}${magenta("const")} s = ${green("`top")}`, `${gutter}    ${green("indented text")}`, `${gutter}    ${green("end`")}; x`])
+      expect(indentRun.out.includes(row), JSON.stringify(row)).toBe(true);
+  });
+
+  test("the indented block leaves no stray escape text on the screen and every row is closed", () => {
+    const shown = codedRows(indentRun.out, cols, rows).join("\n");
+    expect(/(?<!\{)\b90m|\b32m/.test(shown.replace(/\{[^}]*\}/g, ""))).toBe(false);
+    for (const segment of segmentsOf(indentRun.out)) {
+      expect(openColourAtEnd(segment), JSON.stringify(segment)).toBe(false);
+      expect(colourBeforeGutter(segment), JSON.stringify(segment)).toBe(false);
+    }
+  });
+
+  test("no-break and ideographic spaces as an indent do not crash the window and the text reaches the screen", () => {
+    expect(wideRun.r.exit).toBe(0);
+    const lines = codedRows(wideRun.out, cols, rows).map((line) => line.replace(/\{[^}]*\}/g, ""));
+    expect(lines.some((line) => line.includes("\u2502 \u00a0\u00a0\u00a0text */"))).toBe(true);
+    expect(lines.some((line) => line.includes("\u2502 \u3000\u3000b`;"))).toBe(true);
+    expect(lines.some((line) => line.includes("after wide"))).toBe(true);
   });
 });

@@ -305,6 +305,16 @@ describe("removeCodeColour", () => {
     expect(cleaned).toBe(`${E}2K  para ${E}32mword${E}39m${E}1B\r${E}2K  ${E}2m\u2502 ${E}22mlet n = 1;${E}1B\r${E}2K  ${E}2m\u2502 ${E}22m${E}34mlet`);
   });
 
+  test("a row without the gutter that only shares words with a fenced line keeps every code", async () => {
+    const wide = ["```", "alpha beta gamma", "see (https://e.com/omega)", "```"].join("\n");
+    const rows = [`     ${E}32mgamma${E}39m`, `  (${E}36mhttps://e.com/omega${E}39m)`, `${E}32malpha beta gamma${E}39m`];
+    expect(await strip(rows, wide)).toEqual([rows[0], rows[1], "alpha beta gamma"]);
+  });
+
+  test("a fence-first row that starts with the assistant bullet and the gutter is cleaned", async () => {
+    expect(await strip([`\u25cf ${E}2m\u2502 ${E}22m${E}35mlet${E}39m n = 1; // note`])).toEqual([`\u25cf ${E}2m\u2502 ${E}22mlet n = 1; // note`]);
+  });
+
   test("no fence in the source removes nothing", async () => {
     const rows = [`${E}35mlet${E}39m n = 1`];
     expect(await strip(rows, "let n = 1")).toEqual(rows);

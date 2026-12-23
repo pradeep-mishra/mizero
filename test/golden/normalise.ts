@@ -43,8 +43,11 @@ function fencedLines(source: string): string[] {
 export function removeCodeColour(rows: string[], source: string): string[] {
   const fenced = fencedLines(source);
   return rows.map((row) => {
-    const content = row.replace(ANY_CSI, "").replace(/^[ │]+/u, "").trimEnd();
-    return content && fenced.some((line) => line.includes(content)) ? row.replace(CODE_COLOUR, "") : row;
+    const plain = row.replace(ANY_CSI, "");
+    const content = plain.replace(/^[ │●]+/u, "").trimEnd();
+    const gutter = /^[ ●]*│ /u.test(plain);
+    const fencedRow = gutter ? fenced.some((line) => line.includes(content)) : fenced.some((line) => line.trim() === content);
+    return content && fencedRow ? row.replace(CODE_COLOUR, "") : row;
   });
 }
 

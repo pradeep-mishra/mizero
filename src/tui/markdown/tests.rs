@@ -1281,3 +1281,97 @@ fn with_colour_off_the_block_rows_are_the_golden_rows_without_any_code() {
     assert!(output.status.success(), "{text}");
     assert!(text.contains("1 passed"), "{text}");
 }
+
+#[test]
+fn an_indented_jsdoc_block_keeps_its_indent_once_with_the_comment_coloured_after_it() {
+    check_language(
+        "js",
+        &["/**", " * Adds two numbers.", " * @param a", " */"],
+        vec![
+            grey("/**"),
+            format!(" {}", grey("* Adds two numbers.")),
+            format!(" {}", grey("* @param a")),
+            format!(" {}", grey("*/")),
+        ],
+    );
+}
+
+#[test]
+fn an_indented_line_under_a_carried_backtick_string_keeps_its_indent_once() {
+    check_language(
+        "js",
+        &["const s = `top", "    indented text", "    end`; x"],
+        vec![
+            format!("{} s = {}", magenta("const"), green("`top")),
+            format!("    {}", green("indented text")),
+            format!("    {}; x", green("end`")),
+        ],
+    );
+}
+
+#[test]
+fn a_deep_indent_under_a_carried_comment_is_exact_and_the_same_at_every_cut() {
+    check_language(
+        "js",
+        &["/*", "        deep", "   */ let a = 1;"],
+        vec![
+            grey("/*"),
+            format!("        {}", grey("deep")),
+            format!("   {} {} a = {};", grey("*/"), magenta("let"), yellow("1")),
+        ],
+    );
+    let reply = reply_with("js", &["/*", "        deep", "   */ let a = 1;"]);
+    let whole = drain(&reply, 100, &[]).0;
+    for cut in 1..reply.chars().count() {
+        assert_eq!(drain(&reply, 100, &[cut]).0, whole, "cut {cut}");
+    }
+    let shown = plains(&whole);
+    assert!(
+        shown
+            .iter()
+            .all(|row| !row.contains("[90m") && !row.contains("90m")),
+        "{shown:?}"
+    );
+}
+
+fn check_wide_indent(info: &str, lines: &[&str]) {
+    colours();
+    let reply = reply_with(info, lines);
+    for width in [20, 40, 100] {
+        let (rows, _) = drain(&reply, width, &[]);
+        assert_coloured_rows_are_closed_and_gutter_first(&rows, &format!("{info:?} at {width}"));
+        let shown: Vec<String> = plains(&rows)
+            .iter()
+            .filter(|row| is_gutter_row(row))
+            .map(|row| {
+                row.split_once(&format!("{} ", look::TABLE_BAR))
+                    .unwrap()
+                    .1
+                    .to_string()
+            })
+            .collect();
+        if width == 100 {
+            assert_eq!(shown, lines, "{info:?}");
+        } else {
+            assert_eq!(
+                shown.concat().replace(' ', ""),
+                lines.concat().replace(' ', ""),
+                "{info:?} at {width}"
+            );
+        }
+        assert!(
+            rows.iter().all(|row| !plain(row).contains("90m")),
+            "{rows:?}"
+        );
+    }
+}
+
+#[test]
+fn three_no_break_spaces_under_a_carried_comment_render_without_a_panic() {
+    check_wide_indent("js", &["/*", "\u{a0}\u{a0}\u{a0}text */"]);
+}
+
+#[test]
+fn two_ideographic_spaces_under_a_carried_backtick_render_without_a_panic() {
+    check_wide_indent("js", &["let s = `a", "\u{3000}\u{3000}b`;"]);
+}

@@ -358,6 +358,7 @@ fn without_code_colour(frame: &str, golden: &str) -> String {
             && wanted[index - 1].is_empty()
             && wanted[index - 2].contains(&gutter)
             && !want.is_empty()
+            && !want.chars().all(|c| look::TABLE_LINE.contains(c))
             && !want.contains(char::from(27u8))
             && !want.starts_with("  ")
             && !want.starts_with(look::ASSISTANT);
@@ -579,4 +580,18 @@ fn an_overflow_colour_of_sgr_34_stays() {
 fn a_planted_code_on_a_row_that_is_not_an_overflow_still_differs_from_the_golden_frame() {
     let (golden, shown) = overflow_frames("32");
     assert_ne!(without_code_colour(&shown, &golden), golden);
+}
+
+#[test]
+fn a_code_on_the_strip_rule_row_after_a_fence_is_not_removed() {
+    look::set_color(true);
+    let esc = char::from(27u8);
+    let rule = look::TABLE_LINE.repeat(20);
+    let golden = format!("{esc}[2K  {}wwww\r\n{rule}", look::gutter());
+    for code in ["31", "32", "33", "35", "36", "90", "38;5;63", "38;5;111"] {
+        let shown = golden.replace(&rule, &format!("{esc}[{code}m{rule}{esc}[39m"));
+        let cleaned = without_code_colour(&shown, &golden);
+        assert!(cleaned.contains(&format!("[{code}m{rule}")), "{code}");
+        assert_ne!(cleaned, golden, "{code}");
+    }
 }
