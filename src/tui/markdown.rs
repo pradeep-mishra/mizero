@@ -351,8 +351,8 @@ fn render(source: &str, state: &State, width: usize) -> (Vec<String>, State) {
         kind = "fence";
         let indent = &line[..line.len() - content.len()];
         let indent_width = indent.chars().count() as isize;
-        let scanned = next.scan.line(&line);
-        let parts = wrap_to(&scanned[indent.len()..], columns - 4 - indent_width);
+        let scanned = next.scan.line(content);
+        let parts = wrap_to(&scanned, columns - 4 - indent_width);
         let gutter = format!("  {}", look::gutter());
         let parts = if parts.is_empty() {
             vec![indent.to_string()]

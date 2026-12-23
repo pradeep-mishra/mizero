@@ -140,9 +140,9 @@ impl Scan {
                 let to = end.unwrap_or(characters.len());
                 span(&mut out, Role::Comment, at, to);
                 at = to;
-            } else if characters[..at].iter().all(|before| before.is_whitespace())
-                && character == '-'
+            } else if character == '-'
                 && next == Some('-')
+                && characters[..at].iter().all(|before| before.is_whitespace())
                 && characters.get(at + 2).is_none_or(|&third| third == ' ')
             {
                 span(&mut out, Role::Comment, at, characters.len());
