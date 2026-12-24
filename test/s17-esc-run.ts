@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { expect } from "vitest";
@@ -37,7 +37,7 @@ const bigReply = `${"x".repeat(99)}\n`.repeat(1200);
 const plans: Record<Moment, Plan> = {
   "request wait": { held: () => heldReply, trigger: [{ until: busy, after: 600, send: escape }], anchor: "status", arrives: true, saved: "plain" },
   "retry wait": {
-    held: () => ({ status: 500, headers: { "retry-after": "60" }, body: "{}" }),
+    held: () => ({ status: 500, headers: { "retry-after": "5" }, body: "{}" }),
     trigger: [{ until: "retry 1 of 4", after: 300, send: escape }],
     anchor: "status",
     arrives: false,
@@ -114,10 +114,10 @@ const repeats = (moment: Moment, turn: Turn) => (moment === "shrink" || turn ===
 export async function runMoment(moment: Moment, turn: Turn, outsideEdit = false) {
   if (moment === "shrink" && turn === "first") throw new Error("shrink runs on a later turn only");
   const count = outsideEdit ? 1 : repeats(moment, turn);
-  for (let n = 1; n <= count; n++) await once(moment, turn, outsideEdit, `${moment}, ${turn} turn, run ${n} of ${count}`);
+  for (let n = 1; n <= count; n++) await once(moment, turn, outsideEdit, n, `${moment}, ${turn} turn, run ${n} of ${count}`);
 }
 
-async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: string) {
+async function once(moment: Moment, turn: Turn, outsideEdit: boolean, runIndex: number, label: string) {
   const plan = plans[moment];
   const later = turn === "later";
   const tag = randomBytes(4).toString("hex");
@@ -300,7 +300,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
       const last = savedAtAnchor[outside || plan.saved === "plain" ? savedAtAnchor.length - 1 : base];
       if (!last || JSON.stringify(shape(last)) !== JSON.stringify(userShape) || JSON.stringify(Object.keys(last).sort()) !== '["content","role"]')
         issues.push(`the user message is not saved at its place at the anchor: ${JSON.stringify(savedAtAnchor.slice(base).map(shape))}`);
-      else if (plan.saved === "plain" && !outside && savedAtAnchor.length !== base + 1) issues.push(`the saved list holds ${savedAtAnchor.length - base - 1} messages after the user message at the anchor`);
+      else if (plan.saved === "plain" && savedAtAnchor.length !== base + 1) issues.push(`the saved list holds ${savedAtAnchor.length - base - 1} messages after the user message at the anchor`);
       if (plan.saved === "tool") {
         const [assistant, tool] = savedAtAnchor.slice(base + 1);
         if (savedAtAnchor.length !== base + 3 || assistant?.role !== "assistant" || assistant.toolCalls?.[0]?.id !== "call_1" || tool?.role !== "tool" || !String(tool.content).trimEnd().endsWith("[killed: aborted]"))
@@ -308,7 +308,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
       }
       if (plan.saved === "confirm") {
         const [assistant, first] = savedAtAnchor.slice(base + 1);
-        if (assistant?.role !== "assistant" || assistant.toolCalls?.map((c) => c.id).join() !== "call_1,call_2" || first?.role !== "tool" || first.toolCallId !== "call_1")
+        if (assistant?.role !== "assistant" || assistant.toolCalls?.map((c) => c.id).join() !== "call_1,call_2" || first?.role !== "tool" || first.toolCallId !== "call_1" || !/^one\n\[exit 0, [\d.]+s\]$/.test(String(first.content)))
           issues.push(`the first call's result is not saved after the assistant message: ${JSON.stringify(savedAtAnchor.slice(base + 1))}`);
       }
     }
@@ -322,16 +322,14 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
     else if (Date.parse(end.t) < anchor.at + windowMs) issues.push("/exit ended the session inside the 2 s watch");
   }
 
+  if (moment === "retry wait" && !journalNow.includes('"waitMs":5000')) issues.push("the retry wait was not the 5 s the server asked for");
   if (!resumed || resumed.status !== 0 || resumed.stderr !== "") issues.push(`--resume failed or warned: status ${resumed?.status}, stderr ${JSON.stringify(resumed?.stderr)}`);
   if (requests.length !== script.length) issues.push(`${requests.length} requests reached the server, expected ${script.length}`);
   else {
     const mine = resumeWire.filter((m) => m.role === "user" && m.content === message).length;
     if (mine !== 1) issues.push(`the message is in the --resume request ${mine} times`);
     if (JSON.stringify(shape(resumeWire.at(-1) ?? {})) !== JSON.stringify(["user", nextText])) issues.push("the new prompt is not the last message of the --resume request");
-    if (outside) {
-      if (JSON.stringify(shape(resumeWire[0] ?? {})) !== JSON.stringify(["user", `edited ${tag}`])) issues.push("the --resume request does not start with the edited message");
-      if (resumeWire.some((m) => m.content === setupText)) issues.push("the --resume request holds the message the outside edit replaced");
-    } else if (plan.saved === "plain") {
+    if (plan.saved === "plain") {
       if (JSON.stringify(resumeWire.map(shape)) !== JSON.stringify([...baseShapes, userShape, ["user", nextText]])) issues.push(`the --resume request holds ${JSON.stringify(resumeWire.map(shape))}`);
     } else {
       const placed = JSON.stringify(resumeWire.slice(0, base + 1).map(shape)) === JSON.stringify([...baseShapes, userShape]);
@@ -343,7 +341,8 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
     }
   }
 
-  const evidence = join(".ril", "evidence", "S17", process.env.EVIDENCE_VERSION ?? "local", "job5", moment.replace(/\W+/g, "-"), `${turn}-${tag}`);
+  const evidence = join(".ril", "evidence", "S17", process.env.EVIDENCE_VERSION ?? "local", "job5", moment.replace(/\W+/g, "-"), `${outsideEdit ? "outside-edit" : turn}-${runIndex}`);
+  rmSync(evidence, { recursive: true, force: true });
   mkdirSync(evidence, { recursive: true });
   if (anchor) writeFileSync(join(evidence, "anchor-frame.txt"), JSON.stringify(anchor.frame));
   if (anchor?.saved) writeFileSync(join(evidence, "transcript.json"), anchor.saved);

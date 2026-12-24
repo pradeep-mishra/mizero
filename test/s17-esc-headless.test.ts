@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { Step } from "./fake-server";
@@ -78,7 +78,8 @@ async function session(label: string, script: Step[], start: (h: Awaited<ReturnT
         issues.push(`the --resume request holds ${resumeBody ? JSON.stringify(wireOf(resumeBody).map(shape)) : "nothing"} after ${h.server.requests.length} requests`);
     }
   } finally {
-    const out = join(".ril", "evidence", "S17", process.env.EVIDENCE_VERSION ?? "local", "job5", `headless-${label.replace(/\W+/g, "-")}`, typed.replace(" ", "-"));
+    const out = join(".ril", "evidence", "S17", process.env.EVIDENCE_VERSION ?? "local", "job5", `headless-${label.replace(/\W+/g, "-")}`);
+    rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
     if (transcript !== null) writeFileSync(join(out, "transcript.json"), transcript);
     if (resumeBody) writeFileSync(join(out, "resume-request.json"), resumeBody);
