@@ -6,7 +6,7 @@ import { expect } from "vitest";
 import type { Step } from "./fake-server";
 import { createHarness } from "./harness";
 import { drive } from "./pty";
-import { differences, plans, readIfThere, snapshot, stampDriver, turnSteps, type Moment, type Turn } from "./s17-esc-run";
+import { differences, markArrival, plans, readIfThere, snapshot, stampDriver, turnSteps, type Moment, type Turn } from "./s17-esc-run";
 
 export type QuitPath = "ctrl-c" | "/exit" | "SIGINT" | "SIGTERM" | "SIGHUP" | "stdin end";
 type Message = { role?: string; content?: unknown };
@@ -88,7 +88,9 @@ async function once(path: QuitPath, moment: Moment, turn: Turn, n: number, label
   Object.assign(held, plan.held(h.marker));
   const heldIndex = later ? 1 : 0;
   const trigger = plan.trigger[0] as { until: string; after: number };
-  const quit = quitSteps(path, trigger.until, trigger.after);
+  const arrivedFile = join(h.root, "arrived");
+  const arrivalTimer = markArrival(h, heldIndex, arrivedFile);
+  const quit = quitSteps(path, trigger.until, trigger.after).map((step, i) => (i === 0 ? { ...step, waitFile: arrivedFile } : step));
   const steps = [...turnSteps(later, setupText, message, "\x1b[2m1.2k/400k · "), ...quit];
   const quitIndex = steps.length - 1;
   const stampFile = join(h.root, "driver-start");
@@ -144,6 +146,7 @@ async function once(path: QuitPath, moment: Moment, turn: Turn, n: number, label
   } catch (e) {
     issues.push(String(e));
   }
+  clearInterval(arrivalTimer);
   const failure = await h.cleanup().then(
     () => undefined,
     (e) => e as Error,

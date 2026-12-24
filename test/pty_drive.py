@@ -53,6 +53,7 @@ chunks = []
 steps = spec["steps"]
 last = time.time()
 seen_at = None
+file_at = None
 start = last
 deadline = last + spec["timeoutMs"] / 1000
 hung_up = False
@@ -97,8 +98,10 @@ while time.time() < deadline:
             if found >= 0:
                 seen_at = time.time()
                 seen_end = found + len(s["until"].encode())
-        ready = "until" not in s or seen_at is not None
-        since = seen_at if "until" in s else last
+        if "waitFile" in s and file_at is None and os.path.exists(s["waitFile"]):
+            file_at = time.time()
+        ready = ("until" not in s or seen_at is not None) and ("waitFile" not in s or file_at is not None)
+        since = max((seen_at if "until" in s else last) or 0, file_at or 0)
         if ready and time.time() - since >= s.get("after", 0) / 1000:
             while pump(0):
                 pass
@@ -108,6 +111,7 @@ while time.time() < deadline:
             mark_times.append(time.time() - start)
             last = time.time()
             seen_at = None
+            file_at = None
             if len(marks) == len(steps):
                 deadline = min(deadline, max(start + spec.get("tailMs", spec["timeoutMs"]) / 1000, last + 5))
             if "cols" in s or "rows" in s:

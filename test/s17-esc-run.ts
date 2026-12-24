@@ -55,7 +55,7 @@ export const plans: Record<Moment, Plan> = {
     held: () => ({ text: textParts, split: [frameBytes({ content: textParts[0] })], gapMs: holdMs }),
     trigger: [{ until: "alpha line", after: 300, send: escape }],
     anchor: "stopped",
-    arrives: false,
+    arrives: true,
     saved: "plain",
   },
   "reasoning only": {
@@ -116,6 +116,18 @@ export const turnSteps = (later: boolean, setupText: string, message: string, id
   { after: 100, send: "\r" },
   ...(later ? [{ until: idleStatus }, { after: 200, send: message }, { after: 100, send: "\r" }] : []),
 ];
+
+export const markArrival = (h: Awaited<ReturnType<typeof createHarness>>, index: number, file: string) => {
+  const timer = setInterval(() => {
+    if (h.server.requests.length > index) {
+      writeFileSync(file, "");
+      clearInterval(timer);
+    }
+  }, 2);
+  return timer;
+};
+
+export const gated = (steps: object[], file: string) => steps.map((s, i) => (i === steps.length - 1 ? { ...s, waitFile: file } : s));
 
 export async function runMoment(moment: Moment, turn: Turn, outsideEdit = false) {
   if (moment === "shrink" && turn === "first") throw new Error("shrink runs on a later turn only");
@@ -235,9 +247,11 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, runIndex: 
     }
   };
 
+  const arrivedFile = join(h.root, "arrived");
+  const arrivalTimer = markArrival(h, heldIndex, arrivedFile);
   const steps = [
     ...turnSteps(later, setupText, message, idleStatus),
-    ...plan.trigger,
+    ...(plan.arrives ? gated(plan.trigger, arrivedFile) : plan.trigger),
     { after: windowMs + 600, send: "/exit" },
     { after: 300, send: "\r" },
   ];
@@ -271,6 +285,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, runIndex: 
     if (shrinking) writeFileSync(configPath, configOf({}));
     if (found) resumed = await h.run(["--resume", found.id, "-p", nextText], { timeoutMs: 20000 });
   } finally {
+    clearInterval(arrivalTimer);
     clearInterval(bytesTimer);
     clearInterval(transcriptTimer);
     closeSync(reader);
