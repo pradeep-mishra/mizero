@@ -20,7 +20,7 @@ use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -294,6 +294,7 @@ struct App {
     running: String,
     confirm: bool,
     asking: Option<Asking>,
+    turn_saved: Option<Receiver<()>>,
     answered: Option<(Sender<bool>, bool)>,
     skipped: bool,
     run: Vec<Class>,
@@ -810,6 +811,13 @@ impl App {
         begin_exit();
         self.renderer.lock().unwrap().clear();
         let _ = terminal::stop(&mut io::stdout());
+        if self.busy
+            && self.running.is_empty()
+            && self.asking.is_none()
+            && let Some(saved) = self.turn_saved.take()
+        {
+            let _ = saved.recv_timeout(Duration::from_millis(1500));
+        }
         journal(&self.dir(), "end", json!({ "reason": reason }));
         std::process::exit(code)
     }
@@ -857,6 +865,8 @@ impl App {
         let abort = Arc::clone(&self.abort);
         let events = self.events.clone();
         let confirm = self.confirm;
+        let (saved_sender, saved_receiver) = mpsc::channel();
+        self.turn_saved = Some(saved_receiver);
         std::thread::spawn(move || {
             let approve = |command: &str| {
                 if abort.load(Ordering::SeqCst) {
@@ -875,6 +885,7 @@ impl App {
             };
             let (session, result) =
                 command(session, &text, &emit, Arc::clone(&abort), approver, &fail);
+            let _ = saved_sender.send(());
             let name = text.split(' ').next().unwrap_or("").to_string();
             let _ = events.send(AppEvent::TurnDone(Box::new(session), result, name));
         });
@@ -1097,6 +1108,7 @@ pub fn run(args: &[String], model: Option<String>, resume: Option<String>) -> i3
         running: String::new(),
         confirm: args.iter().any(|arg| arg == "--confirm"),
         asking: None,
+        turn_saved: None,
         answered: None,
         skipped: false,
         run: Vec::new(),
