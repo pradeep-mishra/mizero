@@ -22,19 +22,19 @@ type Plan = {
 type Folder = Map<string, { mtime: bigint; bytes: Buffer } | null>;
 
 const escape = "\x1b";
-const busy = "esc to stop · ";
+export const busy = "esc to stop · ";
 const stopped = "stopped by esc, the reply above is incomplete";
 const approvalPrompt = "run this command?";
 const windowMs = 2000;
 const holdMs = 6000;
 const frameBytes = (delta: object) => Buffer.byteLength(`data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`);
 const call = (id: string, command: string) => ({ id, name: "bash", arguments: JSON.stringify({ command, description: "Wait a while" }) });
-const heldReply: Step = { text: "never", delayMs: holdMs };
-const textParts = ["alpha line\n", "beta line\n"];
+export const heldReply: Step = { text: "never", delayMs: holdMs };
+export const textParts = ["alpha line\n", "beta line\n"];
 const thought = "pondering the question";
 const bigReply = `${"x".repeat(99)}\n`.repeat(1200);
 
-const plans: Record<Moment, Plan> = {
+export const plans: Record<Moment, Plan> = {
   "request wait": { held: () => heldReply, trigger: [{ until: busy, after: 600, send: escape }], anchor: "status", arrives: true, saved: "plain" },
   "retry wait": {
     held: () => ({ status: 500, headers: { "retry-after": "5" }, body: "{}" }),
@@ -82,12 +82,12 @@ const plans: Record<Moment, Plan> = {
   },
 };
 
-const stampDriver = "import runpy,sys,time;f=sys.argv[1];sys.argv=sys.argv[2:];open(f,\"w\").write(repr(time.time()));runpy.run_path(sys.argv[0],run_name=\"__main__\")";
+export const stampDriver = "import runpy,sys,time;f=sys.argv[1];sys.argv=sys.argv[2:];open(f,\"w\").write(repr(time.time()));runpy.run_path(sys.argv[0],run_name=\"__main__\")";
 
-const walk = (dir: string, prefix = ""): string[] =>
+export const walk = (dir: string, prefix = ""): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
 
-const snapshot = (dir: string): Folder =>
+export const snapshot = (dir: string): Folder =>
   new Map(
     walk(dir).map((name) => {
       try {
@@ -98,7 +98,7 @@ const snapshot = (dir: string): Folder =>
     }),
   );
 
-const differences = (before: Folder, after: Folder, until: number) =>
+export const differences = (before: Folder, after: Folder, until: number) =>
   [...new Set([...before.keys(), ...after.keys()])].filter((name) => {
     const a = before.get(name);
     const b = after.get(name);
@@ -106,10 +106,16 @@ const differences = (before: Folder, after: Folder, until: number) =>
     return !a || !b || a.mtime !== b.mtime || !a.bytes.equals(b.bytes);
   });
 
-const readIfThere = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+export const readIfThere = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 const shape = (m: Message) => [m.role, m.content];
 const wireOf = (body: string) => (JSON.parse(body).messages as Message[]).filter((m) => m.role !== "system");
 const repeats = (moment: Moment, turn: Turn) => (moment === "shrink" || turn === "first" ? 20 : 5);
+
+export const turnSteps = (later: boolean, setupText: string, message: string, idleStatus: string) => [
+  { until: "❯ ", send: later ? setupText : message },
+  { after: 100, send: "\r" },
+  ...(later ? [{ until: idleStatus }, { after: 200, send: message }, { after: 100, send: "\r" }] : []),
+];
 
 export async function runMoment(moment: Moment, turn: Turn, outsideEdit = false) {
   if (moment === "shrink" && turn === "first") throw new Error("shrink runs on a later turn only");
@@ -230,9 +236,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, runIndex: 
   };
 
   const steps = [
-    { until: "❯ ", send: later ? setupText : message },
-    { after: 100, send: "\r" },
-    ...(later ? [{ until: idleStatus }, { after: 200, send: message }, { after: 100, send: "\r" }] : []),
+    ...turnSteps(later, setupText, message, idleStatus),
     ...plan.trigger,
     { after: windowMs + 600, send: "/exit" },
     { after: 300, send: "\r" },
