@@ -82,6 +82,8 @@ const plans: Record<Moment, Plan> = {
   },
 };
 
+const stampDriver = "import runpy,sys,time;f=sys.argv[1];sys.argv=sys.argv[2:];open(f,\"w\").write(repr(time.time()));runpy.run_path(sys.argv[0],run_name=\"__main__\")";
+
 const walk = (dir: string, prefix = ""): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
 
@@ -96,10 +98,11 @@ const snapshot = (dir: string): Folder =>
     }),
   );
 
-const differences = (before: Folder, after: Folder) =>
+const differences = (before: Folder, after: Folder, until: number) =>
   [...new Set([...before.keys(), ...after.keys()])].filter((name) => {
     const a = before.get(name);
     const b = after.get(name);
+    if (b && Number(b.mtime / 1000000n) > until) return false;
     return !a || !b || a.mtime !== b.mtime || !a.bytes.equals(b.bytes);
   });
 
@@ -221,7 +224,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
       }
     }
     if (anchor && found && !windowClosed) {
-      for (const name of differences(anchor.folder, snapshot(found.dir))) writesInWindow.add(name);
+      for (const name of differences(anchor.folder, snapshot(found.dir), anchor.at + windowMs)) writesInWindow.add(name);
       if (Date.now() >= anchor.at + windowMs) windowClosed = true;
     }
   };
@@ -235,12 +238,12 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
     { after: 300, send: "\r" },
   ];
   const escIndex = steps.findIndex((s) => "send" in s && s.send === escape);
-  const tapped = { ...h, run: (args: string[], opts: object) => h.run(["-c", 'python3 "$@" | tee "$0"', teeFile, ...args], { ...opts, bin: "sh" }) } as typeof h;
+  const tapped = { ...h, run: (args: string[], opts: object) => h.run(["-c", `python3 -c '${stampDriver}' "$0.start" "$@" | tee "$0"`, teeFile, ...args], { ...opts, bin: "sh" }) } as typeof h;
 
   const issues: string[] = [];
-  const startedAt = Date.now();
   const bytesTimer = setInterval(watchBytes, 1);
   const transcriptTimer = setInterval(watchTranscript, 5);
+  let driverStart = Number.NaN;
   let result: Awaited<ReturnType<typeof drive>> | undefined;
   let resumed: Awaited<ReturnType<typeof h.run>> | undefined;
   let journalNow = "";
@@ -258,6 +261,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
     clearInterval(transcriptTimer);
     pull();
     watchTranscript();
+    driverStart = Number(readIfThere(`${teeFile}.start`) ?? Number.NaN) * 1000;
     found = sessionDir();
     journalNow = found ? (readIfThere(join(found.dir, "journal.jsonl")) ?? "") : "";
     if (shrinking) writeFileSync(configPath, configOf({}));
@@ -282,10 +286,10 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
   if (invalidReads.length) issues.push(`transcript.json was invalid JSON ${invalidReads.length} times: ${invalidReads[0]}`);
   if (plan.arrives && result) {
     const arrived = requests[heldIndex];
-    if (!arrived || arrived.time > startedAt + result.markTimes[escIndex]! * 1000) issues.push("Esc was sent before the held request arrived at the server");
+    if (!arrived || !(arrived.time <= driverStart + result.markTimes[escIndex]! * 1000)) issues.push("Esc was sent before the held request arrived at the server");
     if (shrinking && arrived && "tools" in JSON.parse(arrived.body)) issues.push("the held request was not the summary request");
   }
-  if (outsideEdit && result && (!outside || outside.at > startedAt + result.markTimes[escIndex]! * 1000)) issues.push("the outside edit was not made before Esc");
+  if (outsideEdit && result && (!outside || !(outside.at <= driverStart + result.markTimes[escIndex]! * 1000))) issues.push("the outside edit was not made before Esc");
 
   if (anchor) {
     if (!savedAtAnchor) issues.push("transcript.json is absent at the anchor");
@@ -309,7 +313,7 @@ async function once(moment: Moment, turn: Turn, outsideEdit: boolean, label: str
       }
     }
     if (!windowClosed) issues.push("the 2 s watch did not complete");
-    if (writesInWindow.size) issues.push(`files changed in the 2 s after the anchor: ${[...writesInWindow].join(", ")}`);
+    if (writesInWindow.size) issues.push(`files changed in the 2 s after the anchor: ${[...writesInWindow].join(", ")}; the journal then ended ${JSON.stringify(journalNow.trimEnd().split("\n").slice(-2))}`);
     const atAnchor = anchor.folder.get("journal.jsonl")?.bytes.toString("utf8") ?? "";
     const added = journalNow.startsWith(atAnchor) ? journalNow.slice(atAnchor.length).split("\n").filter(Boolean) : [];
     const end = added.length === 1 ? JSON.parse(added[0]!) : undefined;
