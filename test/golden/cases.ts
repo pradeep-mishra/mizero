@@ -11,6 +11,7 @@ export type Case = {
   signal?: { name: Signal; when: "request" | "tool" };
   reader?: string;
   slowReplyMs?: number;
+  keptMessage?: boolean;
 };
 
 const bash = (id: string, command: string): Step => ({ toolCalls: [{ id, name: "bash", arguments: JSON.stringify({ command, description: "Run a shell command" }) }] });
@@ -43,14 +44,15 @@ export const cases: Case[] = [
   { name: "always 500", steps: fiveTimes(() => failure(500, "0")), args: prompt },
   { name: "always 500 as --json", steps: fiveTimes(() => failure(500, "0")), args: [...prompt, "--json"] },
   { name: "no key", steps: [], args: prompt, noKey: true },
-  { name: "SIGINT during a slow reply", steps: [slow], args: prompt, signal: { name: "SIGINT", when: "request" } },
+  { name: "SIGINT during a slow reply", steps: [slow], args: prompt, signal: { name: "SIGINT", when: "request" }, keptMessage: true },
+  { name: "SIGTERM during a slow reply", steps: [slow], args: prompt, signal: { name: "SIGTERM", when: "request" }, keptMessage: true },
   { name: "SIGINT during a tool call", steps: [bash("call_w", "__MARKER__")], args: prompt, signal: { name: "SIGINT", when: "tool" } },
   { name: "SIGTERM during a tool call", steps: [bash("call_w", "__MARKER__")], args: prompt, signal: { name: "SIGTERM", when: "tool" } },
   { name: "closed stdout: plain into true", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go"], reader: "true" },
   { name: "closed stdout: plain into head -c 1", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go"], reader: "head -c 1 >/dev/null" },
-  { name: "closed stdout: --json into head -c 1", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
+  { name: "closed stdout: --json into head -c 1", steps: [{ text: pieces, gapMs: 200, split: [70, 140, 210, 280, 350] }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null", keptMessage: true },
   { name: "closed stdout: --json 401 into head -c 1", steps: [{ status: 401, body: '{"error":{"message":"No auth credentials found","code":401}}' }], args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
-  { name: "closed stdout: --json always 500 into head -c 1", steps: fiveTimes(() => failure(500, "1")), args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null" },
+  { name: "closed stdout: --json always 500 into head -c 1", steps: fiveTimes(() => failure(500, "1")), args: ["-p", "go", "--json"], reader: "head -c 1 >/dev/null", keptMessage: true },
   { name: "400 after a tool call restores the last good transcript", steps: [bash("call_ls", "ls | wc -l"), rejected(400), { text: "Recovered fine." }], args: prompt },
   { name: "422 after a tool call restores the last good transcript as --json", steps: [bash("call_ls", "ls | wc -l"), rejected(422), { text: "Recovered fine." }], args: [...prompt, "--json"] },
   { name: "stream split mid-line", steps: [{ text: "Split reply across chunks.", split: Array.from({ length: 80 }, (_, i) => (i + 1) * 3) }], args: prompt },

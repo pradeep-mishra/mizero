@@ -266,6 +266,71 @@ describe("compare", () => {
   });
 });
 
+describe("allowKeptUserMessage", () => {
+  type Session = { files: string[]; transcript: string | null; meta: string | null; journal: string[]; stdout: string };
+  const typed = "go";
+  const user = (content: string) => ({ role: "user", content });
+  const assistant = { role: "assistant", content: "reply" };
+  const tool = { role: "tool", toolCallId: "call_1", content: "ok" };
+  const render = (list: unknown[]) => JSON.stringify(list, null, 2);
+  const meta = (hash: string, extra = "") => `{\n  "id": "<id>",\n  "transcriptHash": ${hash}${extra}\n}`;
+  const placeholder = '"<sha256 of its own transcript.json>"';
+  const later = (list: unknown[]): Session => ({ files: ["journal.jsonl", "meta.json", "transcript.json"], transcript: render(list), meta: meta(placeholder), journal: ['{"type":"start"}', '{"type":"end"}'], stdout: "" });
+  const missing: Session = { files: ["journal.jsonl", "meta.json"], transcript: null, meta: meta('""'), journal: ['{"type":"start"}', '{"type":"end"}'], stdout: "" };
+  const firstKept = (list: unknown[]): Session => ({ ...later(list) });
+  const verdict = async (ts: Session, rust: Session, text = typed) => {
+    const adjusted = (await loadModule("normalise")).allowKeptUserMessage(ts, rust, text) as Session;
+    return (await loadModule("compare")).compare(adjusted, rust).equal as boolean;
+  };
+  const base = [user("earlier"), assistant];
+
+  test("equal sessions pass", async () => {
+    expect(await verdict(later(base), later(base))).toBe(true);
+    expect(await verdict(missing, missing)).toBe(true);
+  });
+
+  test("Rust equal to TS plus one final user message equal to the typed text passes", async () => {
+    expect(await verdict(later(base), later([...base, user(typed)]))).toBe(true);
+  });
+
+  test("TS missing against Rust exactly the typed message passes, with the file entry and the own-hash transcriptHash", async () => {
+    expect(await verdict(missing, firstKept([user(typed)]))).toBe(true);
+  });
+
+  test("each of these differences still fails", async () => {
+    const cases: [string, Session, Session][] = [
+      ["a different text", later(base), later([...base, user("other")])],
+      ["a different text on a first turn", missing, firstKept([user("other")])],
+      ["two extra messages", later(base), later([...base, user(typed), user(typed)])],
+      ["an extra assistant message", later(base), later([...base, assistant])],
+      ["an extra tool message", later(base), later([...base, tool])],
+      ["the typed message then an assistant message", later(base), later([...base, user(typed), assistant])],
+      ["an extra message not last", later(base), later([base[0], user(typed), base[1]])],
+      ["a longer Rust list against a missing TS file", missing, firstKept([user(typed), assistant])],
+      ["two typed messages against a missing TS file", missing, firstKept([user(typed), user(typed)])],
+      ["an empty Rust list against a missing TS file", missing, firstKept([])],
+      ["the typed message with an extra key", later(base), later([...base, { ...user(typed), extra: 1 }])],
+      ["the typed message as an assistant message", later(base), later([...base, { role: "assistant", content: typed }])],
+      ["a changed earlier message", later(base), later([user("changed"), assistant, user(typed)])],
+      ["a Rust transcript that is not pretty-printed", later(base), { ...later([...base, user(typed)]), transcript: JSON.stringify([...base, user(typed)]) }],
+      ["a different meta.json key", missing, { ...firstKept([user(typed)]), meta: meta(placeholder, ',\n  "model": "x"') }],
+      ["a different meta.json value", missing, { ...firstKept([user(typed)]), meta: meta(placeholder).replace("<id>", "<other>") }],
+      ["a Rust hash that is not its own", missing, { ...firstKept([user(typed)]), meta: meta('"abc123"') }],
+      ["an extra journal line", missing, { ...firstKept([user(typed)]), journal: ['{"type":"start"}', '{"type":"retry"}', '{"type":"end"}'] }],
+      ["an extra file", missing, { ...firstKept([user(typed)]), files: ["journal.jsonl", "meta.json", "transcript.json", "transcript.last_good.json"] }],
+      ["a different stdout", later(base), { ...later([...base, user(typed)]), stdout: "x" }],
+      ["the file entry and the hash allowed on a later turn", later(base), { ...later([...base, user(typed)]), files: ["journal.jsonl", "meta.json", "transcript.json", "extra"] }],
+    ];
+    for (const [name, ts, rust] of cases) expect([name, await verdict(ts, rust)]).toEqual([name, false]);
+  });
+
+  test("a transcript.json entry on a case that is not routed through the step fails", async () => {
+    const compare = (await loadModule("compare")).compare;
+    expect(compare(missing, firstKept([user(typed)])).equal).toBe(false);
+    expect(compare(later(base), later([...base, user(typed)])).equal).toBe(false);
+  });
+});
+
 describe("removeCodeColour", () => {
   const E = "\x1b[";
   const source = ["Intro", "```rs", "let n = 1; // note", "```", "after"].join("\n");

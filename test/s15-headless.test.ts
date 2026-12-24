@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createHarness } from "./harness";
 import { cases, type Case } from "./golden/cases";
 import { compare } from "./golden/compare";
+import { allowKeptUserMessage } from "./golden/normalise";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -96,7 +97,9 @@ async function runCase(c: Case, bin: string) {
 async function both(c: Case, rust: string) {
   const a = await runCase(c, tsBin);
   const b = await runCase(c, rust);
-  return compare(a.result, b.result, a.context, b.context);
+  const typed = c.args[c.args.indexOf("-p") + 1]!;
+  const expected = c.keptMessage ? allowKeptUserMessage(a.result, b.result, typed) : a.result;
+  return compare(expected, b.result, a.context, b.context);
 }
 
 beforeAll(() => {

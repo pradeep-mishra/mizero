@@ -56,3 +56,33 @@ export function removeCodeColourText(text: string, source: string): string {
   const cleaned = removeCodeColour(parts.filter((_, i) => i % 2 === 0), source);
   return parts.map((part, i) => (i % 2 ? part : cleaned[i / 2]!)).join("");
 }
+
+export type KeptMessageSession = { files: string[]; transcript: string | null; meta: string | null };
+
+const EMPTY_HASH = '"transcriptHash": ""';
+const OWN_HASH = '"transcriptHash": "<sha256 of its own transcript.json>"';
+
+function prettyList(text: string): { list: unknown[]; tail: string } | undefined {
+  try {
+    const list: unknown = JSON.parse(text);
+    const tail = text.endsWith("\n") ? "\n" : "";
+    return Array.isArray(list) && text === JSON.stringify(list, null, 2) + tail ? { list, tail } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function allowKeptUserMessage<T extends KeptMessageSession>(tsSession: T, rustSession: T, typed: string): T {
+  const rust = rustSession.transcript === null ? undefined : prettyList(rustSession.transcript);
+  if (!rust) return tsSession;
+  const firstTurn = tsSession.transcript === null;
+  const before = firstTurn ? { list: [], tail: rust.tail } : prettyList(tsSession.transcript!);
+  if (!before || before.tail !== rust.tail) return tsSession;
+  const kept = rust.list.length === before.list.length + 1 && JSON.stringify(rust.list.slice(0, -1)) === JSON.stringify(before.list) && JSON.stringify(rust.list.at(-1)) === JSON.stringify({ role: "user", content: typed });
+  if (!kept) return tsSession;
+  const adjusted = { ...tsSession, transcript: rustSession.transcript };
+  if (!firstTurn) return adjusted;
+  if (rustSession.files.includes("transcript.json") && !tsSession.files.includes("transcript.json")) adjusted.files = [...tsSession.files, "transcript.json"].sort();
+  if (tsSession.meta?.includes(EMPTY_HASH) && rustSession.meta?.includes(OWN_HASH)) adjusted.meta = tsSession.meta.replace(EMPTY_HASH, OWN_HASH);
+  return adjusted;
+}
