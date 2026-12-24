@@ -460,26 +460,26 @@ fn submit_turns(
     emit: &dyn Fn(AgentEvent),
     abort: &Arc<AtomicBool>,
     approve: Option<&dyn Fn(&str) -> bool>,
+    saved: &mut usize,
+    notes: &mut Vec<Message>,
 ) -> Result<String, AgentError> {
     let started = Instant::now();
-    let mut saved = session.messages.len();
     session.messages.push(Message::User {
         content: text.to_string(),
     });
-    let mut notes: Vec<Message> = Vec::new();
     let mut reply = String::new();
     let mut can_revert = false;
     loop {
-        let edited = reload_edits(session, saved, &mut notes);
+        let edited = reload_edits(session, *saved, notes);
         if repair(&mut session.messages) || edited {
-            save_transcript_and_meta(session, &mut saved)?;
+            save_transcript_and_meta(session, saved)?;
         }
         let context = match session.last_input_tokens {
             Some(input) if input != 0.0 => input,
             _ => estimate(&session.system, &session.messages),
         };
         if context > session.context_window - RESERVE as f64
-            && shrink(session, "threshold", abort, emit, &mut saved)?
+            && shrink(session, "threshold", abort, emit, saved)?
         {
             can_revert = false;
         }
@@ -514,7 +514,7 @@ fn submit_turns(
             tried.push(error.kind);
             if revert.is_none()
                 && !(error.kind == ErrorKind::Overflow
-                    && shrink(session, "overflow", abort, emit, &mut saved)?)
+                    && shrink(session, "overflow", abort, emit, saved)?)
             {
                 return Err(AgentError::Provider(error));
             }
@@ -535,7 +535,7 @@ fn submit_turns(
                 session.last_input_tokens = None;
                 session.publish();
                 notes.clear();
-                save_transcript_and_meta(session, &mut saved)?;
+                save_transcript_and_meta(session, saved)?;
                 guarded_journal(
                     &session.dir,
                     "revert",
@@ -564,8 +564,8 @@ fn submit_turns(
             reasoning: (!answer.reasoning.is_empty()).then(|| answer.reasoning.clone()),
             tool_calls: (!answer.tool_calls.is_empty()).then(|| answer.tool_calls.clone()),
         });
-        reload_edits(session, saved, &mut notes);
-        save_transcript_and_meta(session, &mut saved)?;
+        reload_edits(session, *saved, notes);
+        save_transcript_and_meta(session, saved)?;
         let mut call = 0;
         for tool_call in &answer.tool_calls {
             let (command, outcome) = run_tool(session, tool_call, &mut call, emit, approve, abort)?;
@@ -582,7 +582,7 @@ fn submit_turns(
                     "output": outcome.path.display().to_string(),
                 }),
             );
-            reload_edits(session, saved, &mut notes);
+            reload_edits(session, *saved, notes);
             insert_tool_result(
                 &mut session.messages,
                 Message::Tool {
@@ -590,7 +590,7 @@ fn submit_turns(
                     content: outcome.content.clone(),
                 },
             );
-            save_transcript_and_meta(session, &mut saved)?;
+            save_transcript_and_meta(session, saved)?;
             emit(AgentEvent::ToolEnd {
                 id: tool_call.id.clone(),
                 output: outcome.content,
@@ -622,12 +622,12 @@ fn submit_turns(
             output: session.meta.output_tokens,
             ms: started.elapsed().as_millis() as u64,
         });
-        session.messages.append(&mut notes);
+        session.messages.append(notes);
         session.messages.push(Message::User {
             content: line.clone(),
         });
-        reload_edits(session, saved, &mut notes);
-        save_transcript_and_meta(session, &mut saved)?;
+        reload_edits(session, *saved, notes);
+        save_transcript_and_meta(session, saved)?;
         emit(AgentEvent::Status { line });
         if done {
             return Ok(joined);
@@ -683,7 +683,21 @@ pub fn submit(
     abort: Arc<AtomicBool>,
     approve: Option<&dyn Fn(&str) -> bool>,
 ) -> (Session, Result<String, AgentError>) {
-    let result = submit_turns(&mut session, text, emit, &abort, approve);
+    let mut saved = session.messages.len();
+    let mut notes: Vec<Message> = Vec::new();
+    let result = submit_turns(
+        &mut session,
+        text,
+        emit,
+        &abort,
+        approve,
+        &mut saved,
+        &mut notes,
+    );
+    if matches!(result, Err(AgentError::Aborted)) {
+        reload_edits(&mut session, saved, &mut notes);
+        let _ = save_transcript_and_meta(&mut session, &mut saved);
+    }
     (session, result)
 }
 
